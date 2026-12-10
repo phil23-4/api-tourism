@@ -70,6 +70,10 @@ yarn test:watch
 yarn coverage
 ```
 
+Tests require a dedicated MongoDB database whose name ends with `_test`, supplied through
+`MONGODB_TEST_URL`. The suite refuses to run against `MONGODB_URL` or any database that does
+not end with `_test`, so it cannot delete development or production data. See `.env.example`.
+
 Docker:
 
 ```bash

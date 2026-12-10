@@ -88,6 +88,8 @@ const deleteReview = {
   params: Joi.object().keys({
     userId: Joi.string().custom(objectId),
     reviewId: Joi.string().custom(objectId),
+    tourId: Joi.string().custom(objectId),
+    attractionId: Joi.string().custom(objectId),
   }),
 };
 

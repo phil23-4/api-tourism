@@ -8,6 +8,10 @@ describe('toJSON plugin', () => {
     connection = mongoose.createConnection();
   });
 
+  afterEach(async () => {
+    await connection.close();
+  });
+
   it('should replace _id with id', () => {
     const schema = mongoose.Schema();
     schema.plugin(toJSON);

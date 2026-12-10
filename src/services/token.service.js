@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const moment = require('moment');
 const httpStatus = require('http-status');
@@ -21,6 +22,7 @@ const generateToken = (userId, expires, type, secret = config.jwt.secret) => {
     iat: moment().unix(),
     exp: expires.unix(),
     type,
+    jti: crypto.randomUUID(),
   };
   return jwt.sign(payload, secret);
 };

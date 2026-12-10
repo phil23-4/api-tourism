@@ -21,6 +21,8 @@ const createReview = async (reviewBody) => {
 
   // 2) Create review
   const newReview = await Review.create(reviewBody);
+  // 3) Recalculate the rating cache for the reviewed target
+  await Review.calcAverageRatings(newReview.tour, newReview.attraction);
 
   return newReview;
 };
@@ -41,11 +43,13 @@ const updateReview = async (userId, reviewId, updateBody) => {
   if (!review) throw new ApiError(httpStatus.NOT_FOUND, 'Review does not exist!');
 
   // 2) Check if the one who want to update review is the review creator
-  if (review.user.toString() !== userId.toString()) {
+  const reviewerId = review.user && review.user._id ? review.user._id : review.user;
+  if (reviewerId.toString() !== userId.toString()) {
     throw new ApiError(httpStatus.FORBIDDEN, `You're not the original reviewer`);
   }
   Object.assign(review, updateBody);
   await review.save();
+  await Review.calcAverageRatings(review.tour, review.attraction);
   return review;
 };
 
@@ -60,10 +64,12 @@ const deleteReview = async (userId, reviewId) => {
   // 1) Check if review exists
   if (!review) throw new ApiError(httpStatus.NOT_FOUND, 'Review not found!');
   // 2) Check if the one who want to update review is the review creator
-  if (review.user.toString() !== userId.toString()) {
+  const reviewerId = review.user && review.user._id ? review.user._id : review.user;
+  if (reviewerId.toString() !== userId.toString()) {
     throw new ApiError(httpStatus.FORBIDDEN, `Only the original reviewer can delete review!`);
   }
-  await review.remove();
+  await review.deleteOne();
+  await Review.calcAverageRatings(review.tour, review.attraction);
   return null;
 };
 

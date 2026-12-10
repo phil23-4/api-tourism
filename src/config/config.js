@@ -8,8 +8,13 @@ const envVarsSchema = Joi.object()
   .keys({
     NODE_ENV: Joi.string().valid('production', 'development', 'test').required(),
     PORT: Joi.number().default(3000),
-    MONGODB_URL: Joi.string().required().description('Mongo DB url'),
-    MONGODB_ATLAS_URL: Joi.string().required().description('Mongo DB Atlas url'),
+    MONGODB_URL: Joi.string().uri().empty('').optional().description('Mongo DB url'),
+    MONGODB_ATLAS_URL: Joi.string().uri().empty('').optional().description('Optional Mongo DB Atlas fallback url'),
+    MONGODB_TEST_URL: Joi.string()
+      .uri()
+      .empty('')
+      .optional()
+      .description('Dedicated test database url; database name must end with _test'),
     DB_PASSWORD: Joi.string().description('Database password'),
     JWT_SECRET: Joi.string().required().description('JWT secret key'),
     JWT_ACCESS_EXPIRATION_MINUTES: Joi.number().default(30).description('minutes after which access tokens expire'),
@@ -32,6 +37,7 @@ const envVarsSchema = Joi.object()
     STRIPE_SECRET_KEY: Joi.string().description('Stripe secret key'),
     STRIPE_WEBHOOK_SECRET: Joi.string().description('Stripe webhook secret'),
   })
+  .or('MONGODB_URL', 'MONGODB_ATLAS_URL', 'MONGODB_TEST_URL')
   .unknown();
 
 const { value: envVars, error } = envVarsSchema.prefs({ errors: { label: 'key' } }).validate(process.env);
@@ -40,11 +46,18 @@ if (error) {
   throw new Error(`Config validation error: ${error.message}`);
 }
 
+const databaseUrl = envVars.MONGODB_URL || envVars.MONGODB_ATLAS_URL;
+
+if (envVars.NODE_ENV !== 'test' && !databaseUrl) {
+  throw new Error('Config validation error: "MONGODB_URL" or "MONGODB_ATLAS_URL" is required');
+}
+
 module.exports = {
   env: envVars.NODE_ENV,
   port: envVars.PORT,
   mongoose: {
-    url: envVars.MONGODB_ATLAS_URL,
+    url: databaseUrl,
+    testUrl: envVars.MONGODB_TEST_URL,
   },
   jwt: {
     secret: envVars.JWT_SECRET,

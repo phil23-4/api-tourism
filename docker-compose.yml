@@ -4,6 +4,8 @@ services:
   node-app:
     build: .
     image: zim-tourism-app
+    env_file:
+      - .env
     environment:
       - MONGODB_URL=mongodb://mongodb:27017/node-boilerplate
     ports:

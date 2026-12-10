@@ -8,7 +8,7 @@
   "author": "Phillip Francis Chapita <francis@phillipchapita.com>",
   "license": "MIT",
   "engines": {
-    "node": ">=12.0.0"
+    "node": ">=26.0.0"
   },
   "scripts": {
     "start": "pm2 start ecosystem.config.json --no-daemon",
@@ -93,7 +93,7 @@
     "eslint-plugin-security": "^1.4.0",
     "faker": "^5.1.0",
     "husky": "7.0.4",
-    "jest": "^26.0.1",
+    "jest": "^30.5.2",
     "lint-staged": "^11.0.0",
     "node-mocks-http": "^1.8.0",
     "nodemon": "^2.0.0",

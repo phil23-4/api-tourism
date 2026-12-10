@@ -83,26 +83,9 @@ reviewSchema.statics.calcAverageRatings = async function (tourId, attractionId) 
   }
 };
 // QUERY MIDDLEWARE:
-// findByIdAndUpdate
-// findByIdAndDelete
-reviewSchema.pre(/^findByIdAnd/, async function (next) {
-  this.rev = await this.findOne();
-  next();
-});
-
 reviewSchema.pre(/^find/, function (next) {
   this.populate({ path: 'user', select: 'username' });
   next();
-});
-
-reviewSchema.post('save', function () {
-  // this points to current review
-  this.constructor.calcAverageRatings(this.tour, this.attraction);
-});
-
-reviewSchema.post(/^findByIdAnd/, async function () {
-  // await this.findOne(); does NOT work here, query has already executed
-  await this.rev.constructor.calcAverageRatings(this.rev.tour, this.rev.attraction);
 });
 
 /**

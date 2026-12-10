@@ -36,7 +36,7 @@ const queryAll = async (Model, filter, options) => {
  * @throws {ApiError} - Throws an error if the document is not found.
  */
 const getDocById = async (Model, id, popOptions) => {
-  let query = await Model.findById(id);
+  let query = Model.findById(id);
   if (popOptions) query = query.populate(popOptions);
   const doc = await query;
 
@@ -74,10 +74,11 @@ const getOne = async (Model, param) => {
  * @throws {ApiError} - Throws an error if the document is not found.
  */
 const getDocBySlug = async (Model, slug, popOptions) => {
-  let query = await Model.findOne({ slug });
+  let query = Model.findOne({ slug });
   if (popOptions) query = query.populate(popOptions);
-  if (!query) throw new ApiError(httpStatus.NOT_FOUND, `${Model.modelName} not found`);
-  return query;
+  const doc = await query;
+  if (!doc) throw new ApiError(httpStatus.NOT_FOUND, `${Model.modelName} not found`);
+  return doc;
 };
 
 /**

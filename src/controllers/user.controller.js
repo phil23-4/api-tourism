@@ -2,7 +2,7 @@ const httpStatus = require('http-status');
 const pick = require('../utils/pick');
 const ApiError = require('../utils/ApiError');
 const catchAsync = require('../utils/catchAsync');
-const { User, Profile, Review } = require('../models');
+const { User, Profile, Review, Token } = require('../models');
 const { userService, factoryService } = require('../services');
 
 /**
@@ -48,11 +48,12 @@ const getUsers = catchAsync(async (req, res) => {
  * @throws {ApiError} - If user is not found
  */
 const getUser = catchAsync(async (req, res) => {
-  const user = await factoryService.getDocById(User, req.user.id, { path: 'profile' });
-  if (!user) {
-    throw new ApiError(httpStatus.NOT_FOUND, 'User not found');
+  const userId = req.params.userId || req.user.id;
+  if (req.user.role !== 'admin' && userId.toString() !== req.user.id.toString()) {
+    throw new ApiError(httpStatus.FORBIDDEN, 'Forbidden');
   }
-  res.status(httpStatus.FOUND).json({ status: 'success', user });
+  const user = await factoryService.getDocById(User, userId, { path: 'profile' });
+  res.status(httpStatus.OK).json({ status: 'success', user });
 });
 
 /**
@@ -121,11 +122,14 @@ const updateUser = catchAsync(async (req, res) => {
  * @returns {Promise<void>} - A promise that resolves when the user and profile are deleted.
  */
 const deleteUser = catchAsync(async (req, res) => {
-  const user = await factoryService.getDocById(User, req.user.id);
-  // Delete user
+  const target = await userService.getUserById(req.params.userId);
+  const profileId = target.profile && (target.profile._id || target.profile);
+
+  // Delete associated profile and owned records before the user document
+  if (profileId) await factoryService.deleteDocById(Profile, profileId);
+  await Token.deleteMany({ user: target.id });
+  await Review.deleteMany({ user: target.id });
   await userService.deleteUserById(req.params.userId);
-  // Delete associated profile
-  await factoryService.deleteDocById(Profile, user.profile);
 
   res.status(httpStatus.NO_CONTENT).send();
 });
@@ -144,10 +148,10 @@ const deleteUser = catchAsync(async (req, res) => {
  */
 const deleteMyAccount = catchAsync(async (req, res) => {
   // Find user document and deactivate it
-  const user = await userService.updateUserById(req.user.id, { active: 'false' });
-  await factoryService.updateDoc(Profile, user.profile, { profile_status: 'false' });
-  if (!user.active === true) {
-    throw new ApiError(httpStatus.NOT_FOUND, 'Account does not exist');
+  const user = await userService.updateUserById(req.user.id, { active: false });
+  const profileId = user.profile && (user.profile._id || user.profile);
+  if (profileId) {
+    await factoryService.updateDoc(Profile, profileId, { profile_status: false });
   }
   res.status(httpStatus.NO_CONTENT).send();
 });

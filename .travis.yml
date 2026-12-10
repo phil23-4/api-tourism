@@ -1,6 +1,6 @@
 language: node_js
 node_js:
-  - '12'
+  - '26'
 services:
   - mongodb
 cache: yarn
@@ -11,6 +11,7 @@ env:
   global:
     - PORT=3000
     - MONGODB_URL=mongodb://localhost:27017/node-boilerplate
+    - MONGODB_TEST_URL=mongodb://localhost:27017/node-boilerplate_test
     - JWT_SECRET=thisisasamplesecret
     - JWT_ACCESS_EXPIRATION_MINUTES=30
     - JWT_REFRESH_EXPIRATION_DAYS=30

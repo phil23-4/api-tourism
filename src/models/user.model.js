@@ -47,7 +47,7 @@ const userSchema = Schema(
       type: Boolean,
       default: false,
     },
-    active: { type: Boolean, default: true, select: false },
+    active: { type: Boolean, default: true, select: false, private: true },
     profile: {
       type: mongoose.Schema.ObjectId,
       ref: 'Profile',

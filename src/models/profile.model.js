@@ -43,7 +43,7 @@ const profileSchema = Schema(
         _id: false,
       },
     ],
-    profile_status: { type: Boolean, default: true, select: false },
+    profile_status: { type: Boolean, default: true, select: false, private: true },
     user: { type: mongoose.Schema.ObjectId, ref: 'User', required: [true, 'Profile must belong to a user.'], unique: true },
   },
   {
