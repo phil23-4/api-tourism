@@ -1,58 +1,54 @@
 const Joi = require('joi');
 const { objectId } = require('./custom.validation');
 
+const location = Joi.object().keys({
+  type: Joi.string().valid('Point').default('Point'),
+  coordinates: Joi.array().items(Joi.number()).length(2).required(),
+});
+
 const createDestination = {
   body: Joi.object().keys({
-    name: Joi.string().required(),
-    cover: Joi.string(),
+    name: Joi.string().trim().required(),
     summary: Joi.string().required(),
     description: Joi.string(),
     keywords: Joi.array().items(Joi.string()),
-    touristType: Joi.string(),
-    destinationLocation: Joi.object().keys({
-      type: Joi.string().required(),
-      coordinates: Joi.array().items(Joi.number().precision(8)),
-    }),
+    location: location.required(),
   }),
 };
 
 const getDestinations = {
   query: Joi.object().keys({
     name: Joi.string(),
-    destination: Joi.string(),
     sortBy: Joi.string(),
-    limit: Joi.number().integer(),
-    page: Joi.number().integer(),
+    limit: Joi.number().integer().min(1).max(100),
+    page: Joi.number().integer().min(1),
   }),
 };
 
 const getDestination = {
   params: Joi.object().keys({
-    destinationId: Joi.string().custom(objectId),
+    destinationId: Joi.string().custom(objectId).required(),
   }),
 };
 
 const updateDestination = {
   params: Joi.object().keys({
-    destinationId: Joi.required().custom(objectId),
+    destinationId: Joi.string().custom(objectId).required(),
   }),
-  body: Joi.object().keys({
-    name: Joi.string(),
-    cover: Joi.string(),
-    summary: Joi.string(),
-    description: Joi.string(),
-    keywords: Joi.array().items(Joi.string()),
-    touristType: Joi.string(),
-    destinationLocation: Joi.object().keys({
-      type: Joi.string(),
-      coordinates: Joi.array().items(Joi.number().precision(8)),
-    }),
-  }),
+  body: Joi.object()
+    .keys({
+      name: Joi.string().trim(),
+      summary: Joi.string(),
+      description: Joi.string(),
+      keywords: Joi.array().items(Joi.string()),
+      location,
+    })
+    .min(1),
 };
 
 const deleteDestination = {
   params: Joi.object().keys({
-    destinationId: Joi.string().custom(objectId),
+    destinationId: Joi.string().custom(objectId).required(),
   }),
 };
 

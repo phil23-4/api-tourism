@@ -4,7 +4,7 @@ const validate = require('../../middlewares/validate');
 const { destinationValidation } = require('../../validations');
 const { destinationController } = require('../../controllers');
 const { singleFile } = require('../../utils/multer');
-const sharp = require('../../utils/sharp');
+const parseJsonFields = require('../../middlewares/parseJsonFields');
 
 const router = express.Router();
 
@@ -22,9 +22,9 @@ router
   .route('/')
   .post(
     auth('manageDestinations'),
+    singleFile('tourism/destinations', 'cover'),
+    parseJsonFields(['location', 'keywords']),
     validate(destinationValidation.createDestination),
-    singleFile('cover'),
-    sharp.resizeCoverPhoto,
     createDestination
   )
   .get(validate(destinationValidation.getDestinations), getDestinations);
@@ -34,9 +34,9 @@ router
   .get(validate(destinationValidation.getDestination), getDestination)
   .patch(
     auth('manageDestinations'),
+    singleFile('tourism/destinations', 'cover'),
+    parseJsonFields(['location', 'keywords']),
     validate(destinationValidation.updateDestination),
-    singleFile('cover'),
-    sharp.resizeCoverPhoto,
     updateDestination
   )
   .delete(auth('manageDestinations'), validate(destinationValidation.deleteDestination), deleteDestination);

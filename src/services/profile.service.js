@@ -3,7 +3,7 @@ const httpStatus = require('http-status');
 const ApiError = require('../utils/ApiError');
 const factoryService = require('./factory.service');
 // Model
-const { Profile } = require('../models');
+const { Profile, User } = require('../models');
 
 /**
  * @desc    Create New Profile
@@ -37,4 +37,24 @@ const updateProfileById = async (profileId, updateBody) => {
   await profile.save();
   return profile;
 };
-module.exports = { createProfile, updateProfileById };
+/**
+ * Delete a profile only when it belongs to the caller, and clear the user link.
+ * @param {ObjectId} profileId
+ * @param {ObjectId} userId
+ * @returns {Promise<Profile>}
+ */
+const deleteProfile = async (profileId, userId) => {
+  const profile = await Profile.findById(profileId);
+  if (!profile) {
+    throw new ApiError(httpStatus.NOT_FOUND, 'Profile not found');
+  }
+  if (profile.user.toString() !== userId.toString()) {
+    throw new ApiError(httpStatus.FORBIDDEN, 'You are not the profile owner');
+  }
+
+  await profile.deleteOne();
+  await User.updateOne({ _id: userId, profile: profile._id }, { $unset: { profile: 1 } });
+  return profile;
+};
+
+module.exports = { createProfile, updateProfileById, deleteProfile };

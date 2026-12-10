@@ -7,6 +7,7 @@ const allRoles = {
     'manageDestinations',
     'manageAttractions',
     'manageReviews',
+    'deleteReview',
     'manageTours',
     'manageBookings',
   ],

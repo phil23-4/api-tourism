@@ -3,8 +3,8 @@ const httpStatus = require('http-status');
 const app = require('../../src/app');
 const setupTestDB = require('../utils/setupTestDB');
 const { Tour, Review } = require('../../src/models');
-const { userOne, userTwo, insertUsers } = require('../fixtures/user.fixture');
-const { userOneAccessToken, userTwoAccessToken } = require('../fixtures/token.fixture');
+const { userOne, userTwo, admin, insertUsers } = require('../fixtures/user.fixture');
+const { userOneAccessToken, userTwoAccessToken, adminAccessToken } = require('../fixtures/token.fixture');
 
 setupTestDB();
 
@@ -49,6 +49,52 @@ describe('Review routes', () => {
     });
   });
 
+  describe('PATCH /v1/tours/:tourId/reviews/:reviewId', () => {
+    test('should allow the original reviewer to update the review', async () => {
+      await insertUsers([userOne]);
+      const tour = await createTour();
+      const review = await Review.create({
+        review: 'A genuinely excellent experience',
+        rating: 5,
+        tour: tour._id,
+        user: userOne._id,
+      });
+
+      const res = await request(app)
+        .patch(`/v1/tours/${tour._id}/reviews/${review._id}`)
+        .set('Authorization', `Bearer ${userOneAccessToken}`)
+        .send({ rating: 4 })
+        .expect(httpStatus.OK);
+
+      expect(res.body.review.rating).toBe(4);
+
+      const updatedTour = await Tour.findById(tour._id);
+      expect(updatedTour.ratingsQuantity).toBe(1);
+      expect(updatedTour.ratingsAverage).toBe(4);
+    });
+  });
+
+  describe('PATCH /v1/reviews/:reviewId', () => {
+    test('should update a review through the flat route without a target param', async () => {
+      await insertUsers([userOne]);
+      const tour = await createTour();
+      const review = await Review.create({
+        review: 'A genuinely excellent experience',
+        rating: 5,
+        tour: tour._id,
+        user: userOne._id,
+      });
+
+      const res = await request(app)
+        .patch(`/v1/reviews/${review._id}`)
+        .set('Authorization', `Bearer ${userOneAccessToken}`)
+        .send({ rating: 4 })
+        .expect(httpStatus.OK);
+
+      expect(res.body.review.rating).toBe(4);
+    });
+  });
+
   describe('DELETE /v1/tours/:tourId/reviews/:reviewId', () => {
     test('should delete a review and recalculate the tour rating cache', async () => {
       await insertUsers([userOne]);
@@ -70,6 +116,24 @@ describe('Review routes', () => {
       const updatedTour = await Tour.findById(tour._id);
       expect(updatedTour.ratingsQuantity).toBe(0);
       expect(updatedTour.ratingsAverage).toBe(4.5);
+    });
+
+    test('should allow an admin to moderate another user review', async () => {
+      await insertUsers([userOne, admin]);
+      const tour = await createTour();
+      const review = await Review.create({
+        review: 'A genuinely excellent experience',
+        rating: 5,
+        tour: tour._id,
+        user: userOne._id,
+      });
+
+      await request(app)
+        .delete(`/v1/tours/${tour._id}/reviews/${review._id}`)
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .expect(httpStatus.OK);
+
+      expect(await Review.findById(review._id)).toBeNull();
     });
 
     test('should forbid deleting another user review', async () => {

@@ -57,16 +57,17 @@ const updateReview = async (userId, reviewId, updateBody) => {
  * @desc    Delete Review Using It's ID
  * @param   { String } reviewId - Review ID
  * @param   { String } userId - User ID
+ * @param   { Boolean } [isAdmin] - Admins may moderate any review
  * @returns { Object<message> }
  */
-const deleteReview = async (userId, reviewId) => {
+const deleteReview = async (userId, reviewId, isAdmin = false) => {
   const review = await Review.findById(reviewId);
   // 1) Check if review exists
   if (!review) throw new ApiError(httpStatus.NOT_FOUND, 'Review not found!');
   // 2) Check if the one who want to update review is the review creator
   const reviewerId = review.user && review.user._id ? review.user._id : review.user;
-  if (reviewerId.toString() !== userId.toString()) {
-    throw new ApiError(httpStatus.FORBIDDEN, `Only the original reviewer can delete review!`);
+  if (!isAdmin && reviewerId.toString() !== userId.toString()) {
+    throw new ApiError(httpStatus.FORBIDDEN, `Only the original reviewer or an admin can delete review!`);
   }
   await review.deleteOne();
   await Review.calcAverageRatings(review.tour, review.attraction);

@@ -111,12 +111,6 @@ const updateReview = catchAsync(async (req, res) => {
   if (req.params.tourId) req.body.tour = req.params.tourId;
   if (req.params.attractionId) req.body.attraction = req.params.attractionId;
   req.body.user = req.user.id;
-  if (!req.body.tour && !req.body.attraction) {
-    return res.status(httpStatus.BAD_REQUEST).json({
-      status: 'fail',
-      message: 'Please specify either a tour or attraction',
-    });
-  }
   const review = await reviewService.updateReview(req.user.id, req.params.reviewId, req.body);
   res.status(httpStatus.OK).json({ message: 'success', review });
 });
@@ -132,7 +126,7 @@ const updateReview = catchAsync(async (req, res) => {
  * @returns {Promise<void>}
  */
 const deleteReview = catchAsync(async (req, res) => {
-  await reviewService.deleteReview(req.user.id, req.params.reviewId);
+  await reviewService.deleteReview(req.user.id, req.params.reviewId, req.user.role === 'admin');
   res.status(httpStatus.OK).json({ message: 'review deleted successfully' });
 });
 

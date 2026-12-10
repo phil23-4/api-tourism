@@ -12,7 +12,9 @@ const { factoryService, profileService } = require('../services');
  * @returns   { JSON } - A JSON object representing the status and user
  */
 const createProfile = catchAsync(async (req, res) => {
-  if (!req.body.user) req.body.user = req.user.id;
+  req.body = req.body || {};
+  // Ownership is always derived from the authenticated user, never from the body.
+  req.body.user = req.user.id;
   if (req.file) {
     req.body.photo = {
       url: req.file.path,
@@ -53,7 +55,8 @@ const getProfile = catchAsync(async (req, res) => {
  * @returns   { JSON } - A JSON object representing the status, and user data
  */
 const updateProfile = catchAsync(async (req, res) => {
-  if (!req.body.user) req.body.user = req.user.id;
+  // Never allow a profile to be reassigned through the update body.
+  delete req.body.user;
   if (req.file) {
     req.body.photo = {
       url: req.file.path,
@@ -78,7 +81,7 @@ const updateProfile = catchAsync(async (req, res) => {
  * @returns   { JSON } - An empty JSON object
  */
 const deleteProfile = catchAsync(async (req, res) => {
-  await factoryService.deleteDocById(Profile, req.params.profileId);
+  await profileService.deleteProfile(req.params.profileId, req.user.id);
   res.status(httpStatus.NO_CONTENT).send();
 });
 

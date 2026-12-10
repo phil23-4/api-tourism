@@ -40,6 +40,7 @@ const aliasTopAttractions = (req, res, next) => {
  * @returns {Promise<void>} - Returns a promise that resolves to void.
  */
 const createAttraction = catchAsync(async (req, res) => {
+  req.files = req.files || {};
   if (req.file) {
     req.body.mainImage = {
       url: req.file.path,
@@ -83,7 +84,7 @@ const getAttractions = catchAsync(async (req, res) => {
   // To Allow for nested GET reviews on attraction (Hack)
   // let filter = {};
   // if (req.params.attractionId) filter = pick(req.query, ['name', 'ratingsAverage'], { attraction: req.params.attractionId });
-  const filter = pick(req.query, ['ratingsAverage', 'attractionName', 'slug', 'category']);
+  const filter = pick(req.query, ['ratingsAverage', 'attractionName', 'slug', 'category', 'destination']);
   const options = pick(req.query, ['sortBy', 'limit', 'page']);
   const attractions = await factoryService.queryAll(Attraction, filter, options);
   if (!attractions || attractions.results.length === 0) {
@@ -162,6 +163,7 @@ const getAttractionBySlug = catchAsync(async (req, res) => {
  * @returns {Promise<void>} A promise that resolves to void.
  */
 const updateAttraction = catchAsync(async (req, res) => {
+  req.files = req.files || {};
   // const updateData = pick(req.body, ['name', 'altName', 'mainImage', 'openingHours']);
   // Process main image
   if (req.files.mainImage) {

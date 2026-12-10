@@ -25,6 +25,7 @@ const { attractionController } = require('../../controllers');
 const reviewRoute = require('./review.route');
 const tourRoute = require('./tour.route');
 const { multipleFiles } = require('../../utils/multer');
+const parseJsonFields = require('../../middlewares/parseJsonFields');
 
 const router = express.Router();
 
@@ -63,11 +64,12 @@ router
   .route('/')
   .post(
     auth('manageAttractions'),
-    validate(attractionValidation.createAttraction),
     multipleFiles('tourism/attractions', [
       { name: 'mainImage', maxCount: 1 },
       { name: 'images', maxCount: 3 },
     ]),
+    parseJsonFields(['location', 'highlightSpots', 'mainImage', 'images']),
+    validate(attractionValidation.createAttraction),
     createAttraction
   )
   .get(validate(attractionValidation.getAttractions), getAttractions);
@@ -77,11 +79,12 @@ router
   .get(validate(attractionValidation.getAttraction), getAttraction)
   .patch(
     auth('manageAttractions'),
-    validate(attractionValidation.updateAttraction),
     multipleFiles('tourism/attractions', [
       { name: 'mainImage', maxCount: 1 },
       { name: 'images', maxCount: 3 },
     ]),
+    parseJsonFields(['location', 'highlightSpots', 'mainImage', 'images']),
+    validate(attractionValidation.updateAttraction),
     updateAttraction
   )
   .delete(auth('manageAttractions'), validate(attractionValidation.deleteAttraction), deleteAttraction);

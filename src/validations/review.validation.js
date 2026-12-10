@@ -71,7 +71,9 @@ const getReview = {
 
 const updateReview = {
   params: Joi.object().keys({
-    reviewId: Joi.string().custom(objectId),
+    reviewId: Joi.string().custom(objectId).required(),
+    tourId: Joi.string().custom(objectId),
+    attractionId: Joi.string().custom(objectId),
   }),
   body: Joi.object()
     .keys({

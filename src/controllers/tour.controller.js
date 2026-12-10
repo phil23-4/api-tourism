@@ -40,6 +40,7 @@ const aliasTopTours = (req, res, next) => {
  * @returns {Promise<void>} - Returns a promise that resolves to void.
  */
 const createTour = catchAsync(async (req, res) => {
+  req.files = req.files || {};
   if (req.params.attractionId) req.body.attraction = req.params.attractionId;
   if (!req.body.attraction) {
     return res.status(httpStatus.BAD_REQUEST).json({
@@ -138,6 +139,7 @@ const getTourBySlug = catchAsync(async (req, res) => {
 });
 
 const updateTour = catchAsync(async (req, res) => {
+  req.files = req.files || {};
   // Process main image
   if (req.files.mainImage) {
     req.body.mainImage = {

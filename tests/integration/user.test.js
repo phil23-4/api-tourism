@@ -73,6 +73,18 @@ describe('User routes', () => {
       expect(res.body.user.role).toBe('admin');
     });
 
+    test('should allow an admin to create a guide', async () => {
+      await insertUsers([admin]);
+
+      const res = await request(app)
+        .post('/v1/users')
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .send({ ...newUser, role: 'guide' })
+        .expect(httpStatus.CREATED);
+
+      expect(res.body.user.role).toBe('guide');
+    });
+
     test('should return 401 if access token is missing', async () => {
       await request(app).post('/v1/users').send(newUser).expect(httpStatus.UNAUTHORIZED);
     });
@@ -125,7 +137,7 @@ describe('User routes', () => {
         .expect(httpStatus.BAD_REQUEST);
     });
 
-    test('should return 400 if role is neither user nor admin', async () => {
+    test('should return 400 if the role is invalid', async () => {
       await insertUsers([admin]);
 
       await request(app)
@@ -154,6 +166,16 @@ describe('User routes', () => {
         totalResults: 3,
       });
       expect(res.body.users.results).toHaveLength(3);
+    });
+
+    test('should reject a limit above 100', async () => {
+      await insertUsers([admin]);
+
+      await request(app)
+        .get('/v1/users')
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .query({ limit: 101 })
+        .expect(httpStatus.BAD_REQUEST);
     });
 
     test('should return 401 if access token is missing', async () => {

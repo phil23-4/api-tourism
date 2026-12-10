@@ -5,6 +5,7 @@ const { tourValidation } = require('../../validations');
 const { tourController } = require('../../controllers');
 const reviewRoute = require('./review.route');
 const { multipleFiles } = require('../../utils/multer');
+const parseJsonFields = require('../../middlewares/parseJsonFields');
 
 const router = express.Router({ mergeParams: true });
 
@@ -34,11 +35,12 @@ router
   .get(validate(tourValidation.getTours), getTours)
   .post(
     auth('manageTours'),
-    // validate(tourValidation.createTour),
     multipleFiles('tourism/tours', [
       { name: 'mainImage', maxCount: 1 },
       { name: 'images', maxCount: 3 },
     ]),
+    parseJsonFields(['location', 'locations', 'startDates', 'guides', 'mainImage', 'images']),
+    validate(tourValidation.createTour),
     createTour
   );
 router
@@ -46,11 +48,12 @@ router
   .get(validate(tourValidation.getTour), getTour)
   .patch(
     auth('manageTours'),
-    validate(tourValidation.updateTour),
     multipleFiles('tourism/tours', [
       { name: 'mainImage', maxCount: 1 },
       { name: 'images', maxCount: 3 },
     ]),
+    parseJsonFields(['location', 'locations', 'startDates', 'guides', 'mainImage', 'images']),
+    validate(tourValidation.updateTour),
     updateTour
   )
   .delete(auth('manageTours'), validate(tourValidation.deleteTour), deleteTour);
