@@ -53,6 +53,18 @@ const verifyEmail = {
   }),
 };
 
+const accountRestoreRequest = {
+  body: Joi.object().keys({
+    email: Joi.string().email().required(),
+  }),
+};
+
+const accountRestoreConfirm = {
+  body: Joi.object().keys({
+    token: Joi.string().required(),
+  }),
+};
+
 const changePassword = {
   body: Joi.object().keys({
     currentPassword: Joi.string().required(),
@@ -68,5 +80,7 @@ module.exports = {
   forgotPassword,
   resetPassword,
   verifyEmail,
+  accountRestoreRequest,
+  accountRestoreConfirm,
   changePassword,
 };

@@ -35,6 +35,9 @@ const reviewSchema = Schema(
       ref: 'User',
       required: [true, 'Review must belong to a user.'],
     },
+    authorSnapshot: {
+      username: { type: String, trim: true },
+    },
     createdAt: {
       type: Date,
       default: Date.now,
@@ -51,6 +54,12 @@ const reviewSchema = Schema(
 reviewSchema.plugin(toJSON);
 reviewSchema.plugin(paginate);
 reviewSchema.plugin(softDelete);
+
+reviewSchema.virtual('authorDisplay').get(function () {
+  if (this.user && this.user.username) return this.user.username;
+  if (this.authorSnapshot && this.authorSnapshot.username) return this.authorSnapshot.username;
+  return 'Deleted user';
+});
 
 reviewSchema.index({ user: 1, tour: 1 }, { unique: true, partialFilterExpression: { tour: { $exists: true } } });
 reviewSchema.index({ user: 1, attraction: 1 }, { unique: true, partialFilterExpression: { attraction: { $exists: true } } });

@@ -36,6 +36,7 @@ const createReview = catchAsync(async (req, res) => {
   }
 
   req.body.createdBy = req.user.id;
+  req.body.authorSnapshot = { username: req.user.username };
   const review = await reviewService.createReview(req.body);
   res.status(httpStatus.CREATED).json({ status: 'success', review });
 });
@@ -132,14 +133,14 @@ const deleteReview = catchAsync(async (req, res) => {
   if (req.user.role !== 'admin' && reviewerId.toString() !== req.user.id.toString()) {
     throw new ApiError(httpStatus.FORBIDDEN, 'Only the original reviewer or an admin can delete review');
   }
-  await softDeleteService.deleteResource({
+  const result = await softDeleteService.deleteResource({
     type: 'review',
     id: req.params.reviewId,
     actor: req.user,
     reason: (req.body && req.body.reason) || req.query.reason,
     requestId: req.id,
   });
-  res.status(httpStatus.OK).json({ message: 'review deleted successfully' });
+  res.set('X-Deletion-Batch-Id', result.batchId).status(httpStatus.OK).json({ message: 'review deleted successfully' });
 });
 
 module.exports = { createReview, getReviews, getReview, updateReview, deleteReview };

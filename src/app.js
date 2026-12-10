@@ -45,7 +45,7 @@ app.use(compression());
 app.disable('x-powered-by');
 
 // enable cors
-const corsOptions = { exposedHeaders: ['X-Request-Id'] };
+const corsOptions = { exposedHeaders: ['X-Request-Id', 'X-Deletion-Batch-Id'] };
 app.use(cors(corsOptions));
 app.options('*', cors(corsOptions));
 

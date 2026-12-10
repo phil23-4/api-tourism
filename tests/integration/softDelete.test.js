@@ -3,8 +3,14 @@ const httpStatus = require('http-status');
 const app = require('../../src/app');
 const setupTestDB = require('../utils/setupTestDB');
 const { Attraction, AuditEvent, Destination, Profile, RestoreRequest, Review, Tour, User } = require('../../src/models');
-const { admin, userOne, userTwo, insertUsers } = require('../fixtures/user.fixture');
-const { adminAccessToken, userOneAccessToken, userTwoAccessToken } = require('../fixtures/token.fixture');
+const { admin, adminTwo, userOne, userTwo, insertUsers } = require('../fixtures/user.fixture');
+const emailService = require('../../src/services/email.service');
+const {
+  adminAccessToken,
+  adminTwoAccessToken,
+  userOneAccessToken,
+  userTwoAccessToken,
+} = require('../fixtures/token.fixture');
 
 setupTestDB();
 
@@ -53,11 +59,12 @@ describe('Soft delete and restore', () => {
     await insertUsers([admin, userOne]);
     const { destination, attraction, tour, review } = await seedCascade();
 
-    await request(app)
+    const deleted = await request(app)
       .delete(`/v1/destinations/${destination._id}`)
       .set('Authorization', `Bearer ${adminAccessToken}`)
       .expect(httpStatus.NO_CONTENT);
 
+    expect(deleted.headers['x-deletion-batch-id']).toBeDefined();
     expect(await Destination.findById(destination._id)).toBeNull();
     expect(await Attraction.findById(attraction._id)).toBeNull();
     expect(await Tour.findById(tour._id)).toBeNull();
@@ -67,6 +74,30 @@ describe('Soft delete and restore', () => {
     const events = await AuditEvent.find({ batchId: deletedDestination.deletionBatchId, action: 'content.deleted' });
     expect(events).toHaveLength(4);
     expect(events.map((event) => event.resourceType).sort()).toEqual(['attraction', 'destination', 'review', 'tour']);
+  });
+
+  test('lists deleted resources and audit events for admins', async () => {
+    await insertUsers([admin, userOne]);
+    const { attraction } = await seedCascade();
+
+    await request(app)
+      .delete(`/v1/attractions/${attraction._id}`)
+      .set('Authorization', `Bearer ${adminAccessToken}`)
+      .expect(httpStatus.NO_CONTENT);
+
+    const deleted = await request(app)
+      .get('/v1/restore-requests/deleted?resourceType=attraction')
+      .set('Authorization', `Bearer ${adminAccessToken}`)
+      .expect(httpStatus.OK);
+    expect(deleted.body.resources.totalResults).toBe(1);
+    expect(new Date(deleted.body.resources.results[0].deletedAt).getTime()).not.toBeNaN();
+
+    const audit = await request(app)
+      .get('/v1/audit-events?resourceType=attraction')
+      .set('Authorization', `Bearer ${adminAccessToken}`)
+      .expect(httpStatus.OK);
+    expect(audit.body.auditEvents.totalResults).toBeGreaterThan(0);
+    expect(new Date(audit.body.auditEvents.results[0].expireAt).getTime()).not.toBeNaN();
   });
 
   test('requires an owner request and admin approval to restore the batch top-down', async () => {
@@ -123,7 +154,9 @@ describe('Soft delete and restore', () => {
       .expect(httpStatus.NO_CONTENT);
 
     expect(await User.findById(userOne._id)).toBeNull();
-    expect(await Review.findById(review._id)).not.toBeNull();
+    const visibleReview = await Review.findById(review._id);
+    expect(visibleReview).not.toBeNull();
+    expect(visibleReview.authorDisplay).toBe(userOne.username);
     expect(await Profile.findOne({ user: userOne._id })).toBeNull();
 
     const deletedUser = await User.findById(userOne._id).select('+active').setOptions({ includeDeleted: true });
@@ -132,8 +165,8 @@ describe('Soft delete and restore', () => {
     expect(await AuditEvent.countDocuments({ action: 'user.deleted' })).toBe(1);
   });
 
-  test('allows an admin to restore a deleted user account', async () => {
-    await insertUsers([admin, userOne]);
+  test('allows an admin to restore a deleted user account after four-eyes approval', async () => {
+    await insertUsers([admin, adminTwo, userOne]);
     await seedCascade();
 
     await request(app)
@@ -151,11 +184,72 @@ describe('Soft delete and restore', () => {
       .patch(`/v1/restore-requests/${created.body.request._id}`)
       .set('Authorization', `Bearer ${adminAccessToken}`)
       .send({ status: 'approved' })
+      .expect(httpStatus.FORBIDDEN);
+
+    await request(app)
+      .patch(`/v1/restore-requests/${created.body.request._id}`)
+      .set('Authorization', `Bearer ${adminTwoAccessToken}`)
+      .send({ status: 'approved' })
       .expect(httpStatus.OK);
 
     const restored = await User.findById(userOne._id).select('+active');
     expect(restored).not.toBeNull();
     expect(restored.active).toBe(true);
+  });
+
+  test('anonymizes a purged user while retaining review attribution', async () => {
+    await insertUsers([admin, userOne]);
+    const { review } = await seedCascade();
+
+    await request(app)
+      .delete(`/v1/users/${userOne._id}`)
+      .set('Authorization', `Bearer ${userOneAccessToken}`)
+      .expect(httpStatus.NO_CONTENT);
+
+    await User.updateOne({ _id: userOne._id }, { $set: { deletedAt: new Date(Date.now() - 91 * 86400000) } });
+
+    const purged = await request(app)
+      .delete(`/v1/restore-requests/purge/user/${userOne._id}`)
+      .set('Authorization', `Bearer ${adminAccessToken}`)
+      .expect(httpStatus.OK);
+
+    expect(purged.body.anonymized).toBe(true);
+
+    const tombstone = await User.findById(userOne._id).select('+active').setOptions({ includeDeleted: true });
+    expect(tombstone.purgedAt).toBeInstanceOf(Date);
+    expect(tombstone.active).toBe(false);
+    expect(tombstone.email).not.toBe(userOne.email);
+
+    const retained = await Review.findById(review._id);
+    expect(retained).not.toBeNull();
+    expect(retained.authorDisplay).toBe(userOne.username);
+  });
+
+  test('creates an owner restore request through a verified email token', async () => {
+    await insertUsers([admin, userOne]);
+    const send = jest.spyOn(emailService, 'sendAccountRestoreEmail').mockResolvedValue();
+
+    await request(app)
+      .delete(`/v1/users/${userOne._id}`)
+      .set('Authorization', `Bearer ${userOneAccessToken}`)
+      .expect(httpStatus.NO_CONTENT);
+
+    await request(app).post('/v1/auth/restore-account').send({ email: userOne.email }).expect(httpStatus.NO_CONTENT);
+
+    expect(send).toHaveBeenCalledTimes(1);
+    const token = send.mock.calls[0][1];
+
+    const confirmed = await request(app).post('/v1/auth/restore-account/confirm').send({ token }).expect(httpStatus.CREATED);
+
+    expect(confirmed.body.request.requestedBy.toString()).toBe(userOne._id.toHexString());
+
+    await request(app)
+      .patch(`/v1/restore-requests/${confirmed.body.request._id}`)
+      .set('Authorization', `Bearer ${adminAccessToken}`)
+      .send({ status: 'approved' })
+      .expect(httpStatus.OK);
+
+    expect(await User.findById(userOne._id)).not.toBeNull();
   });
 
   test('blocks restoring a child while its parent is deleted', async () => {

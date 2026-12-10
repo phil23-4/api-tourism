@@ -59,7 +59,7 @@ profileSchema.plugin(softDelete);
 
 // QUERY MIDDLEWARE:
 profileSchema.pre('countDocuments', function (next) {
-  this.where({ profile_status: { $ne: false } });
+  if (!this.getOptions().includeDeleted) this.where({ profile_status: { $ne: false } });
   next();
 });
 

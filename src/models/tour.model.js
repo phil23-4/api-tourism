@@ -148,7 +148,7 @@ tourSchema.pre('save', function (next) {
 
 // QUERY MIDDLEWARE:
 tourSchema.pre('countDocuments', function (next) {
-  this.where({ secretTour: { $ne: true } });
+  if (!this.getOptions().includeDeleted) this.where({ secretTour: { $ne: true } });
   next();
 });
 

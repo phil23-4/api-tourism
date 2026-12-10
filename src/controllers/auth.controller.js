@@ -1,7 +1,9 @@
 const httpStatus = require('http-status');
 const catchAsync = require('../utils/catchAsync');
 const ApiError = require('../utils/ApiError');
-const { authService, userService, tokenService, emailService } = require('../services');
+const { authService, userService, tokenService, emailService, softDeleteService } = require('../services');
+const { Token } = require('../models');
+const { tokenTypes } = require('../config/tokens');
 
 const register = catchAsync(async (req, res) => {
   const user = await userService.createUser(req.body);
@@ -42,6 +44,30 @@ const resetPassword = catchAsync(async (req, res) => {
   }
   await authService.resetPassword(token, req.body.password);
   res.status(httpStatus.NO_CONTENT).send();
+});
+
+const requestAccountRestore = catchAsync(async (req, res) => {
+  const token = await tokenService.generateAccountRestoreToken(req.body.email);
+  if (token) {
+    await emailService.sendAccountRestoreEmail(req.body.email, token);
+  }
+  // Always 204 to avoid revealing whether an account exists and is deleted.
+  res.status(httpStatus.NO_CONTENT).send();
+});
+
+const confirmAccountRestore = catchAsync(async (req, res) => {
+  const token = req.body.token || req.query.token;
+  if (!token) throw new ApiError(httpStatus.BAD_REQUEST, 'An account restore token is required');
+  const user = await tokenService.verifyAccountRestoreToken(token);
+  const restoreRequest = await softDeleteService.requestRestore({
+    type: 'user',
+    id: user.id,
+    actor: { id: user.id, role: user.role },
+    reason: 'Verified email account restore request',
+    requestId: req.id,
+  });
+  await Token.deleteMany({ token, type: tokenTypes.RESTORE_ACCOUNT });
+  res.status(httpStatus.CREATED).json({ status: 'success', request: restoreRequest });
 });
 
 const sendVerificationEmail = catchAsync(async (req, res) => {
@@ -88,6 +114,8 @@ module.exports = {
   forgotPassword,
   resetPassword,
   changePassword,
+  requestAccountRestore,
+  confirmAccountRestore,
   sendVerificationEmail,
   verifyEmail,
 };

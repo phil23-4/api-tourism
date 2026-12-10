@@ -34,6 +34,15 @@ const admin = {
   isEmailVerified: false,
 };
 
+const adminTwo = {
+  _id: new mongoose.Types.ObjectId(),
+  username: faker.name.findName(),
+  email: faker.internet.email().toLowerCase(),
+  password,
+  role: 'admin',
+  isEmailVerified: false,
+};
+
 const insertUsers = async (users) => {
   await User.insertMany(users.map((user) => ({ ...user, password: hashedPassword })));
 };
@@ -42,5 +51,6 @@ module.exports = {
   userOne,
   userTwo,
   admin,
+  adminTwo,
   insertUsers,
 };

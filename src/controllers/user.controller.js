@@ -121,14 +121,14 @@ const updateUser = catchAsync(async (req, res) => {
  * @returns {Promise<void>} - A promise that resolves when the user and profile are deleted.
  */
 const deleteUser = catchAsync(async (req, res) => {
-  await softDeleteService.deleteResource({
+  const result = await softDeleteService.deleteResource({
     type: 'user',
     id: req.params.userId,
     actor: req.user,
     reason: (req.body && req.body.reason) || req.query.reason,
     requestId: req.id,
   });
-  res.status(httpStatus.NO_CONTENT).send();
+  res.set('X-Deletion-Batch-Id', result.batchId).status(httpStatus.NO_CONTENT).send();
 });
 
 /**

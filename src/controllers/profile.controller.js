@@ -94,14 +94,14 @@ const deleteProfile = catchAsync(async (req, res) => {
   if (profile.user.toString() !== req.user.id.toString()) {
     throw new ApiError(httpStatus.FORBIDDEN, 'You are not the profile owner');
   }
-  await softDeleteService.deleteResource({
+  const result = await softDeleteService.deleteResource({
     type: 'profile',
     id: req.params.profileId,
     actor: req.user,
     reason: (req.body && req.body.reason) || req.query.reason,
     requestId: req.id,
   });
-  res.status(httpStatus.NO_CONTENT).send();
+  res.set('X-Deletion-Batch-Id', result.batchId).status(httpStatus.NO_CONTENT).send();
 });
 
 module.exports = { createProfile, getProfile, updateProfile, deleteProfile };

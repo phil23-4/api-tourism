@@ -105,7 +105,7 @@ userSchema.pre('save', function (next) {
 
 // QUERY MIDDLEWARE:
 userSchema.pre('countDocuments', function (next) {
-  this.where({ active: { $ne: false } });
+  if (!this.getOptions().includeDeleted) this.where({ active: { $ne: false } });
   next();
 });
 

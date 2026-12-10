@@ -71,6 +71,16 @@ yarn coverage
 
 # one-off legacy index migration (run before deploying this schema)
 yarn migrate:indexes
+
+# purge records past DELETED_RETENTION_DAYS (run from cron)
+node scripts/purge-deleted.js
+
+# repair orphaned children after an interrupted non-transactional cascade
+node scripts/reconcile-soft-deletes.js
+
+# optional backfills for legacy records
+node scripts/backfill-created-by.js <adminUserId>
+node scripts/backfill-author-snapshots.js
 ```
 
 Tests require a dedicated MongoDB database whose name ends with `_test`, supplied through
@@ -319,7 +329,14 @@ Note: API request information (request url, response code, timestamp, etc.) are 
 - Deleted resources can be inspected by admins with `GET /v1/restore-requests/deleted/:resourceType/:id`.
 - After the retention period, admins can purge with `DELETE /v1/restore-requests/purge/:resourceType/:id`. Purge removes Cloudinary assets and is idempotent.
 - A pending restore request blocks purge for the deletion batch.
-- Deletions, restores, and purges are recorded in the append-only `AuditEvent` collection.
+- A different admin must approve a restore request created by an admin (four-eyes).
+- Account owners can request account restoration through a single-use email token: `POST /v1/auth/restore-account`, then `POST /v1/auth/restore-account/confirm`.
+- Deletions, restores, and purges are recorded in the append-only `AuditEvent` collection. Audit records are retained for `AUDIT_RETENTION_DAYS` (default `365`) and are readable by admins at `GET /v1/audit-events`.
+- Admins can list deleted records at `GET /v1/restore-requests/deleted?resourceType=...`.
+- Deleting returns `X-Deletion-Batch-Id`.
+- Reviews store an `authorSnapshot`; deleted authors are displayed from it. Purging a user with visible reviews anonymizes the account and retains the reviews.
+- Deactivation (`POST /v1/users/deactivate`) remains a separate, non-destructive state; only `deletedAt` records are purged after the retention period.
+- Restore is whole-batch; partial restore selection is intentionally not supported.
 
 Deleted users' reviews remain visible. Review author references may resolve to `null` once the author is deleted. Uniqueness keys are reserved while a record is soft-deleted and are only freed by purge. Because a deleted user cannot authenticate, account restoration is initiated by an admin; legacy content without `createdBy` is also admin-initiated.
 

@@ -11,6 +11,7 @@ const softDelete = (schema) => {
     deletionReason: { type: String, default: null, private: true },
     restoredAt: { type: Date, default: null, private: true },
     restoredBy: { type: Schema.Types.ObjectId, ref: 'User', default: null, private: true },
+    purgedAt: { type: Date, default: null, private: true },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', default: null, private: true },
   });
 

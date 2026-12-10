@@ -33,6 +33,19 @@ const migrate = async () => {
     .updateMany({ location: { $exists: true }, 'location.coordinates': { $exists: false } }, { $unset: { location: '' } });
   if (repair.modifiedCount) console.log(`Removed invalid partial tour locations: ${repair.modifiedCount}`);
 
+  const auditExpiry = await mongoose.connection.db
+    .collection('auditevents')
+    .updateMany({ $or: [{ expireAt: null }, { expireAt: { $exists: false } }] }, [
+      {
+        $set: {
+          expireAt: {
+            $add: ['$createdAt', config.softDelete.auditRetentionDays * 24 * 60 * 60 * 1000],
+          },
+        },
+      },
+    ]);
+  if (auditExpiry.modifiedCount) console.log(`Backfilled audit expiry: ${auditExpiry.modifiedCount}`);
+
   await Promise.all(Object.values(models).map((model) => model.init()));
   logger.info('Index migration complete');
   await mongoose.disconnect();

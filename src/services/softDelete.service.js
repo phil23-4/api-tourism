@@ -1,5 +1,7 @@
 const crypto = require('crypto');
+const bcrypt = require('bcryptjs');
 const httpStatus = require('http-status');
+const config = require('../config/config');
 const { Attraction, AuditEvent, Destination, Profile, RestoreRequest, Review, Token, Tour, User } = require('../models');
 const ApiError = require('../utils/ApiError');
 const uploadService = require('./upload.service');
@@ -45,6 +47,7 @@ const recordAudit = async ({
     parentResourceId,
     reason,
     metadata,
+    expireAt: new Date(Date.now() + config.softDelete.auditRetentionDays * 24 * 60 * 60 * 1000),
   });
 
 const uniqueById = (docs) => [...new Map(docs.map((doc) => [doc._id.toString(), doc])).values()];
@@ -149,6 +152,31 @@ const recalculateReviews = async (reviews) => {
   await Promise.all([...targets.values()].map(({ tour, attraction }) => Review.calcAverageRatings(tour, attraction)));
 };
 
+const listDeleted = async ({ type, page = 1, limit = 25 }) => {
+  const model = getModel(type);
+  const filter = { deletedAt: { $ne: null } };
+  const [results, totalResults] = await Promise.all([
+    model
+      .find(filter)
+      .setOptions({ includeDeleted: true })
+      .sort({ deletedAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit),
+    model.countDocuments(filter).setOptions({ includeDeleted: true }),
+  ]);
+  return {
+    results: results.map((doc) => {
+      const object = doc.toObject();
+      delete object.password;
+      return object;
+    }),
+    page,
+    limit,
+    totalPages: Math.ceil(totalResults / limit),
+    totalResults,
+  };
+};
+
 const deleteResource = async ({ type, id, actor, reason, requestId }) => {
   const model = getModel(type);
   const doc = await model.findById(id);
@@ -184,6 +212,14 @@ const deleteResource = async ({ type, id, actor, reason, requestId }) => {
   );
 
   if (type === 'user') {
+    // Capture the author name before the account can be anonymized later.
+    await Review.updateMany(
+      {
+        user: doc._id,
+        $or: [{ authorSnapshot: { $exists: false } }, { 'authorSnapshot.username': { $exists: false } }],
+      },
+      { $set: { 'authorSnapshot.username': doc.username } }
+    );
     // Reviews remain publicly visible when their author is deleted.
     await Token.deleteMany({ user: doc._id });
     await User.updateOne({ _id: doc._id }, { $unset: { profile: 1 } });
@@ -213,6 +249,9 @@ const findDeleted = async (type, id) => {
 const requestRestore = async ({ type, id, actor, reason, requestId }) => {
   const doc = await findDeleted(type, id);
   if (!doc) throw new ApiError(httpStatus.NOT_FOUND, 'Deleted resource not found');
+  if (doc.purgedAt) {
+    throw new ApiError(httpStatus.CONFLICT, 'Purged or anonymized accounts cannot be restored');
+  }
   if (!isOwner(type, doc, actor)) {
     throw new ApiError(httpStatus.FORBIDDEN, 'Only the owner or an admin can request restore');
   }
@@ -334,6 +373,7 @@ const restoreResource = async ({ request, actor, requestId }) => {
   const type = request.resourceType;
   const doc = await findDeleted(type, request.resourceId);
   if (!doc) throw new ApiError(httpStatus.NOT_FOUND, 'Deleted resource not found');
+  if (doc.purgedAt) throw new ApiError(httpStatus.CONFLICT, 'Purged or anonymized accounts cannot be restored');
   await ensureParentActive(type, doc);
 
   const batch = await collectRestoreBatch(type, doc);
@@ -374,6 +414,9 @@ const decideRestore = async ({ requestId, action, actor, decisionReason, traceId
   const request = await RestoreRequest.findById(requestId);
   if (!request) throw new ApiError(httpStatus.NOT_FOUND, 'Restore request not found');
   if (request.status !== 'pending') throw new ApiError(httpStatus.CONFLICT, 'Restore request is not pending');
+  if (request.requestedBy.toString() === actor.id.toString()) {
+    throw new ApiError(httpStatus.FORBIDDEN, 'A different admin must approve this request');
+  }
 
   if (action === 'approved') {
     await restoreResource({ request, actor, requestId: traceId });
@@ -402,16 +445,11 @@ const purgeResource = async ({ type, id, actor, requestId, retentionDays }) => {
   const doc = await findDeleted(type, id);
   if (!doc) throw new ApiError(httpStatus.NOT_FOUND, 'Deleted resource not found');
 
+  if (doc.purgedAt) throw new ApiError(httpStatus.CONFLICT, 'Resource has already been purged or anonymized');
+
   const cutoff = Date.now() - retentionDays * 24 * 60 * 60 * 1000;
   if (doc.deletedAt.getTime() > cutoff) {
     throw new ApiError(httpStatus.CONFLICT, `Resource is still inside the ${retentionDays}-day retention period`);
-  }
-
-  if (type === 'user') {
-    const reviewCount = await Review.countDocuments({ user: doc._id });
-    if (reviewCount > 0) {
-      throw new ApiError(httpStatus.CONFLICT, 'Cannot purge a user whose reviews must remain visible');
-    }
   }
 
   const pending = await RestoreRequest.findOne({
@@ -423,6 +461,55 @@ const purgeResource = async ({ type, id, actor, requestId, retentionDays }) => {
   if (pending) throw new ApiError(httpStatus.CONFLICT, 'A restore request is pending for this deletion batch');
 
   const batch = await collectRestoreBatch(type, doc);
+
+  if (type === 'user') {
+    const reviewCount = await Review.countDocuments({ user: doc._id }).setOptions({ includeDeleted: true });
+    if (reviewCount > 0) {
+      await Review.updateMany(
+        {
+          user: doc._id,
+          $or: [{ authorSnapshot: { $exists: false } }, { 'authorSnapshot.username': { $exists: false } }],
+        },
+        { $set: { 'authorSnapshot.username': doc.username } }
+      );
+      if (batch.profile) {
+        await uploadService.removeDocumentAssets(batch.profile);
+        await Profile.deleteOne({ _id: batch.profile._id });
+        await recordAudit({
+          action: 'content.purged',
+          resourceType: 'profile',
+          resourceId: batch.profile._id,
+          actor,
+          requestId,
+          batchId: doc.deletionBatchId,
+        });
+      }
+      await Token.deleteMany({ user: doc._id });
+      const randomPassword = await bcrypt.hash(crypto.randomUUID(), 10);
+      await User.updateOne(
+        { _id: doc._id },
+        {
+          $set: {
+            username: `deleted-${doc._id}`,
+            email: `deleted+${doc._id}@invalid.local`,
+            password: randomPassword,
+            active: false,
+            purgedAt: new Date(),
+          },
+        }
+      );
+      await recordAudit({
+        action: 'user.anonymized',
+        resourceType: 'user',
+        resourceId: doc._id,
+        actor,
+        requestId,
+        batchId: doc.deletionBatchId,
+        metadata: { reviewsRetained: reviewCount },
+      });
+      return { anonymized: true, purgedCount: batch.profile ? 1 : 0 };
+    }
+  }
   const purgeOrder = [
     ...batch.reviews.map((item) => ({ type: 'review', doc: item })),
     ...batch.tours.map((item) => ({ type: 'tour', doc: item })),
@@ -460,6 +547,7 @@ const purgeResource = async ({ type, id, actor, requestId, retentionDays }) => {
 module.exports = {
   RESOURCE_TYPES,
   getDeletedResource: findDeleted,
+  listDeleted,
   deleteResource,
   requestRestore,
   decideRestore,

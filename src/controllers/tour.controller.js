@@ -169,14 +169,14 @@ const updateTour = catchAsync(async (req, res) => {
 
 const deleteTour = catchAsync(async (req, res) => {
   const reason = (req.body && req.body.reason) || req.query.reason;
-  await softDeleteService.deleteResource({
+  const result = await softDeleteService.deleteResource({
     type: 'tour',
     id: req.params.tourId,
     actor: req.user,
     reason,
     requestId: req.id,
   });
-  res.status(httpStatus.NO_CONTENT).send();
+  res.set('X-Deletion-Batch-Id', result.batchId).status(httpStatus.NO_CONTENT).send();
 });
 
 const getToursWithin = catchAsync(async (req, res) => {

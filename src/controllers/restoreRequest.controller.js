@@ -36,6 +36,15 @@ const decide = catchAsync(async (req, res) => {
   res.status(httpStatus.OK).json({ status: 'success', request });
 });
 
+const listDeleted = catchAsync(async (req, res) => {
+  const resources = await softDeleteService.listDeleted({
+    type: req.query.resourceType,
+    page: req.query.page,
+    limit: req.query.limit,
+  });
+  res.status(httpStatus.OK).json({ status: 'success', resources });
+});
+
 const getDeleted = catchAsync(async (req, res) => {
   const resource = await softDeleteService.getDeletedResource(req.params.resourceType, req.params.id);
   if (!resource) throw new ApiError(httpStatus.NOT_FOUND, 'Deleted resource not found');
@@ -55,4 +64,4 @@ const purge = catchAsync(async (req, res) => {
   res.status(httpStatus.OK).json({ status: 'success', ...result });
 });
 
-module.exports = { create, list, decide, getDeleted, purge };
+module.exports = { create, list, decide, listDeleted, getDeleted, purge };

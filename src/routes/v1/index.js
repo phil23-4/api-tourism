@@ -8,6 +8,7 @@ const tourRoute = require('./tour.route');
 const reviewRoute = require('./review.route');
 const docsRoute = require('./docs.route');
 const restoreRequestRoute = require('./restoreRequest.route');
+const auditEventRoute = require('./auditEvent.route');
 const config = require('../../config/config');
 
 const router = express.Router();
@@ -41,6 +42,10 @@ const defaultRoutes = [
   {
     path: '/restore-requests',
     route: restoreRequestRoute,
+  },
+  {
+    path: '/audit-events',
+    route: auditEventRoute,
   },
 ];
 

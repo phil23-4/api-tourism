@@ -11,6 +11,12 @@ router.post('/login', validate(authValidation.login), authController.login);
 router.post('/logout', validate(authValidation.logout), authController.logout);
 router.post('/refresh-tokens', validate(authValidation.refreshTokens), authController.refreshTokens);
 router.post('/forgot-password', validate(authValidation.forgotPassword), authController.forgotPassword);
+router.post('/restore-account', validate(authValidation.accountRestoreRequest), authController.requestAccountRestore);
+router.post(
+  '/restore-account/confirm',
+  validate(authValidation.accountRestoreConfirm),
+  authController.confirmAccountRestore
+);
 router.post('/reset-password', validate(authValidation.resetPassword), authController.resetPassword);
 router.patch('/change-password', auth(), validate(authValidation.changePassword), authController.changePassword);
 router.post('/send-verification-email', auth(), authController.sendVerificationEmail);

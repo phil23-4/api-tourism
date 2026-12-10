@@ -243,14 +243,14 @@ const updateAttraction = catchAsync(async (req, res) => {
  */
 const deleteAttraction = catchAsync(async (req, res) => {
   const reason = (req.body && req.body.reason) || req.query.reason;
-  await softDeleteService.deleteResource({
+  const result = await softDeleteService.deleteResource({
     type: 'attraction',
     id: req.params.attractionId,
     actor: req.user,
     reason,
     requestId: req.id,
   });
-  res.status(httpStatus.NO_CONTENT).send();
+  res.set('X-Deletion-Batch-Id', result.batchId).status(httpStatus.NO_CONTENT).send();
 });
 
 /**

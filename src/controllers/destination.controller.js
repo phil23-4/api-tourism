@@ -93,14 +93,14 @@ const updateDestination = catchAsync(async (req, res) => {
  */
 const deleteDestination = catchAsync(async (req, res) => {
   const reason = (req.body && req.body.reason) || req.query.reason;
-  await softDeleteService.deleteResource({
+  const result = await softDeleteService.deleteResource({
     type: 'destination',
     id: req.params.destinationId,
     actor: req.user,
     reason,
     requestId: req.id,
   });
-  res.status(httpStatus.NO_CONTENT).send();
+  res.set('X-Deletion-Batch-Id', result.batchId).status(httpStatus.NO_CONTENT).send();
 });
 
 /**

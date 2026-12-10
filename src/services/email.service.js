@@ -40,6 +40,21 @@ If you did not request any password resets, then ignore this email.`;
 };
 
 /**
+ * Send account restore email
+ * @param {string} to
+ * @param {string} token
+ * @returns {Promise}
+ */
+const sendAccountRestoreEmail = async (to, token) => {
+  const subject = 'Restore your account';
+  const restoreUrl = `${config.clientUrl}/restore-account?token=${token}`;
+  const text = `Dear user,
+To request restoration of your deleted account, click on this link: ${restoreUrl}
+An administrator must approve the restoration. If you did not request this, ignore this email.`;
+  await sendEmail(to, subject, text);
+};
+
+/**
  * Send verification email
  * @param {string} to
  * @param {string} token
@@ -59,5 +74,6 @@ module.exports = {
   transport,
   sendEmail,
   sendResetPasswordEmail,
+  sendAccountRestoreEmail,
   sendVerificationEmail,
 };

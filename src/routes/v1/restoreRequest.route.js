@@ -14,6 +14,13 @@ router
 router.patch('/:requestId', auth('manageUsers'), validate(restoreRequestValidation.decide), restoreRequestController.decide);
 
 router.get(
+  '/deleted',
+  auth('manageUsers'),
+  validate(restoreRequestValidation.listDeleted),
+  restoreRequestController.listDeleted
+);
+
+router.get(
   '/deleted/:resourceType/:id',
   auth('manageUsers'),
   validate(restoreRequestValidation.purge),

@@ -30,6 +30,16 @@ const decide = {
   }),
 };
 
+const listDeleted = {
+  query: Joi.object().keys({
+    resourceType: Joi.string()
+      .valid(...RESOURCE_TYPES)
+      .required(),
+    page: Joi.number().integer().min(1),
+    limit: Joi.number().integer().min(1).max(100),
+  }),
+};
+
 const purge = {
   params: Joi.object().keys({
     resourceType: Joi.string()
@@ -39,4 +49,4 @@ const purge = {
   }),
 };
 
-module.exports = { create, list, decide, purge };
+module.exports = { create, list, decide, listDeleted, purge };

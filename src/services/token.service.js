@@ -1,9 +1,11 @@
 const crypto = require('crypto');
+const httpStatus = require('http-status');
 const jwt = require('jsonwebtoken');
 const moment = require('moment');
 const config = require('../config/config');
+const ApiError = require('../utils/ApiError');
 const userService = require('./user.service');
-const { Token } = require('../models');
+const { Token, User } = require('../models');
 const { tokenTypes } = require('../config/tokens');
 
 const getSignOptions = () => {
@@ -135,6 +137,39 @@ const generateResetPasswordToken = async (email) => {
 };
 
 /**
+ * Generate a single-use account restore token for a soft-deleted user.
+ * @param {string} email
+ * @returns {Promise<string|null>}
+ */
+const generateAccountRestoreToken = async (email) => {
+  const user = await User.findOne({ email, deletedAt: { $ne: null } }).setOptions({ includeDeleted: true });
+  if (!user || user.purgedAt) return null;
+
+  const expires = moment().add(config.jwt.resetPasswordExpirationMinutes, 'minutes');
+  const token = generateToken(user.id, expires, tokenTypes.RESTORE_ACCOUNT);
+  await saveToken(token, user.id, expires, tokenTypes.RESTORE_ACCOUNT);
+  return token;
+};
+
+/**
+ * Verify an account restore token and return the soft-deleted user.
+ * @param {string} token
+ * @returns {Promise<User>}
+ */
+const verifyAccountRestoreToken = async (token) => {
+  try {
+    const tokenDoc = await verifyToken(token, tokenTypes.RESTORE_ACCOUNT);
+    const user = await User.findOne({ _id: tokenDoc.user, deletedAt: { $ne: null } }).setOptions({
+      includeDeleted: true,
+    });
+    if (!user || user.purgedAt) throw new Error('Account cannot be restored');
+    return user;
+  } catch (error) {
+    throw new ApiError(httpStatus.UNAUTHORIZED, 'Account restore token is invalid or expired');
+  }
+};
+
+/**
  * Generate verify email token
  * @param {User} user
  * @returns {Promise<string>}
@@ -153,5 +188,7 @@ module.exports = {
   isTokenPasswordCurrent,
   generateAuthTokens,
   generateResetPasswordToken,
+  generateAccountRestoreToken,
+  verifyAccountRestoreToken,
   generateVerifyEmailToken,
 };
