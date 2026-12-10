@@ -8,3 +8,4 @@ module.exports.attractionService = require('./attraction.service');
 module.exports.reviewService = require('./review.service');
 module.exports.tourService = require('./tour.service');
 module.exports.factoryService = require('./factory.service');
+module.exports.uploadService = require('./upload.service');

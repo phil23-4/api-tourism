@@ -35,15 +35,13 @@ const updateDestination = {
   params: Joi.object().keys({
     destinationId: Joi.string().custom(objectId).required(),
   }),
-  body: Joi.object()
-    .keys({
-      name: Joi.string().trim(),
-      summary: Joi.string(),
-      description: Joi.string(),
-      keywords: Joi.array().items(Joi.string()),
-      location,
-    })
-    .min(1),
+  body: Joi.object().keys({
+    name: Joi.string().trim(),
+    summary: Joi.string(),
+    description: Joi.string(),
+    keywords: Joi.array().items(Joi.string()),
+    location,
+  }),
 };
 
 const deleteDestination = {

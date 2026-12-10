@@ -3,7 +3,7 @@ const pick = require('../utils/pick');
 const ApiError = require('../utils/ApiError');
 const catchAsync = require('../utils/catchAsync');
 const { Destination } = require('../models');
-const { factoryService, distanceService } = require('../services');
+const { factoryService, distanceService, uploadService } = require('../services');
 
 /**
  * @desc      Create New Destination Controller
@@ -20,6 +20,7 @@ const createDestination = catchAsync(async (req, res) => {
     };
   }
   const destination = await factoryService.createOne(Destination, req.body);
+  req.uploadCommitted = true;
   res.status(httpStatus.CREATED).send(destination);
 });
 
@@ -71,13 +72,17 @@ const getDestination = catchAsync(async (req, res) => {
  * @returns   { JSON } - A JSON object representing the status and the destination
  */
 const updateDestination = catchAsync(async (req, res) => {
+  req.body = req.body || {};
   if (req.file) {
     req.body.cover = {
       url: req.file.path,
       publicId: req.file.filename,
     };
   }
+  const existing = await factoryService.getDocById(Destination, req.params.destinationId);
   const destination = await factoryService.updateDocById(Destination, req.params.destinationId, req.body);
+  req.uploadCommitted = true;
+  await uploadService.removeReplacedAssets(uploadService.collectAssets(existing), uploadService.collectAssets(destination));
   res.status(httpStatus.OK).json({ status: 'success', destination });
 });
 
@@ -89,7 +94,8 @@ const updateDestination = catchAsync(async (req, res) => {
  * @returns   { JSON } - An empty JSON object
  */
 const deleteDestination = catchAsync(async (req, res) => {
-  await factoryService.deleteDocById(Destination, req.params.destinationId);
+  const destination = await factoryService.deleteDocById(Destination, req.params.destinationId);
+  await uploadService.removeDocumentAssets(destination);
   res.status(httpStatus.NO_CONTENT).json();
 });
 

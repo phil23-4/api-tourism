@@ -5,6 +5,8 @@ const { destinationValidation } = require('../../validations');
 const { destinationController } = require('../../controllers');
 const { singleFile } = require('../../utils/multer');
 const parseJsonFields = require('../../middlewares/parseJsonFields');
+const uploadFiles = require('../../middlewares/upload');
+const { TRANSFORMATIONS } = require('../../services/upload.service');
 
 const router = express.Router();
 
@@ -25,6 +27,7 @@ router
     singleFile('tourism/destinations', 'cover'),
     parseJsonFields(['location', 'keywords']),
     validate(destinationValidation.createDestination),
+    uploadFiles({ transformation: TRANSFORMATIONS.cover }),
     createDestination
   )
   .get(validate(destinationValidation.getDestinations), getDestinations);
@@ -37,6 +40,7 @@ router
     singleFile('tourism/destinations', 'cover'),
     parseJsonFields(['location', 'keywords']),
     validate(destinationValidation.updateDestination),
+    uploadFiles({ transformation: TRANSFORMATIONS.cover }),
     updateDestination
   )
   .delete(auth('manageDestinations'), validate(destinationValidation.deleteDestination), deleteDestination);

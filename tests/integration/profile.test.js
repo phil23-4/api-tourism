@@ -3,10 +3,16 @@ const httpStatus = require('http-status');
 const app = require('../../src/app');
 const setupTestDB = require('../utils/setupTestDB');
 const { User, Profile } = require('../../src/models');
+const uploadService = require('../../src/services/upload.service');
 const { userOne, userTwo, insertUsers } = require('../fixtures/user.fixture');
 const { userOneAccessToken, userTwoAccessToken } = require('../fixtures/token.fixture');
 
 setupTestDB();
+
+const png = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl1sAAAAASUVORK5CYII=',
+  'base64'
+);
 
 const createProfile = (token, body) => request(app).post('/v1/profiles').set('Authorization', `Bearer ${token}`).send(body);
 
@@ -42,6 +48,31 @@ describe('Profile routes', () => {
       expect(res.body.newProfile.personal_info).toMatchObject({ firstName: 'Rudo', lastName: 'Moyo' });
       expect(res.body.newProfile.emergency_contacts).toHaveLength(1);
       expect(res.body.newProfile.emergency_contacts[0].name).toBe('Tariro');
+    });
+
+    test('should upload a profile photo with the user-photo transformation', async () => {
+      await insertUsers([userOne]);
+      const upload = jest.spyOn(uploadService, 'uploadBuffer').mockResolvedValue({
+        path: 'https://res.cloudinary.com/demo/image/upload/tourism/users/photo.png',
+        url: 'https://res.cloudinary.com/demo/image/upload/tourism/users/photo.png',
+        filename: 'tourism/users/photo',
+        publicId: 'tourism/users/photo',
+      });
+
+      const res = await request(app)
+        .post('/v1/profiles')
+        .set('Authorization', `Bearer ${userOneAccessToken}`)
+        .attach('photo', png, 'photo.png')
+        .expect(httpStatus.CREATED);
+
+      expect(res.body.newProfile.photo.publicId).toBe('tourism/users/photo');
+      expect(upload).toHaveBeenCalledWith(
+        expect.objectContaining({ fieldname: 'photo' }),
+        expect.objectContaining({
+          folder: 'tourism/users',
+          transformation: uploadService.TRANSFORMATIONS.userPhoto,
+        })
+      );
     });
 
     test('should return 401 without an access token', async () => {

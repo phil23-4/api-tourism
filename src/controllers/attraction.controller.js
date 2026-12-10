@@ -3,7 +3,7 @@ const pick = require('../utils/pick');
 const ApiError = require('../utils/ApiError');
 const catchAsync = require('../utils/catchAsync');
 const { Attraction } = require('../models');
-const { factoryService, attractionService, distanceService } = require('../services');
+const { factoryService, attractionService, distanceService, uploadService } = require('../services');
 
 /**
  * Middleware to set default query parameters for fetching top attractions.
@@ -16,6 +16,23 @@ const { factoryService, attractionService, distanceService } = require('../servi
  * @param {Object} res - The response object.
  * @param {Function} next - The next middleware function.
  */
+const attachHighlightImages = (req) => {
+  if (!req.files.highlightImages || !req.files.highlightImages.length) return;
+  const spots = req.body.highlightSpots || [];
+  if (spots.length !== req.files.highlightImages.length) {
+    throw new ApiError(httpStatus.BAD_REQUEST, 'Provide exactly one highlight image per highlight spot, in the same order');
+  }
+  req.body.highlightSpots = spots.map((spot, index) => ({
+    ...spot,
+    image: [
+      {
+        url: req.files.highlightImages[index].path,
+        publicId: req.files.highlightImages[index].filename,
+      },
+    ],
+  }));
+};
+
 const aliasTopAttractions = (req, res, next) => {
   req.query.limit = '5';
   req.query.sortBy = '-ratingsAverage';
@@ -48,7 +65,7 @@ const createAttraction = catchAsync(async (req, res) => {
     };
   }
   // Process main image
-  if (req.files.mainImage) {
+  if (req.files.mainImage && req.files.mainImage.length) {
     req.body.mainImage = {
       url: req.files.mainImage[0].path,
       publicId: req.files.mainImage[0].filename,
@@ -56,13 +73,15 @@ const createAttraction = catchAsync(async (req, res) => {
   }
 
   // Process multiple images
-  if (req.files.images) {
+  if (req.files.images && req.files.images.length) {
     req.body.images = req.files.images.map((file) => ({
       url: file.path,
       publicId: file.filename,
     }));
   }
+  attachHighlightImages(req);
   const attraction = await factoryService.createOne(Attraction, req.body);
+  req.uploadCommitted = true;
   res.status(httpStatus.CREATED).json({ status: 'success', attraction });
 });
 
@@ -164,9 +183,10 @@ const getAttractionBySlug = catchAsync(async (req, res) => {
  */
 const updateAttraction = catchAsync(async (req, res) => {
   req.files = req.files || {};
+  req.body = req.body || {};
   // const updateData = pick(req.body, ['name', 'altName', 'mainImage', 'openingHours']);
   // Process main image
-  if (req.files.mainImage) {
+  if (req.files.mainImage && req.files.mainImage.length) {
     req.body.mainImage = {
       url: req.files.mainImage[0].path,
       publicId: req.files.mainImage[0].filename,
@@ -174,12 +194,13 @@ const updateAttraction = catchAsync(async (req, res) => {
   }
 
   // Process multiple images
-  if (req.files.images) {
+  if (req.files.images && req.files.images.length) {
     req.body.images = req.files.images.map((file) => ({
       url: file.path,
       publicId: file.filename,
     }));
   }
+  attachHighlightImages(req);
   // if (req.files.image) {
   //   req.body.highlightSpots.forEach((spot, i) => {
   //     spot.image = req.files.image.map((file) => ({
@@ -188,10 +209,22 @@ const updateAttraction = catchAsync(async (req, res) => {
   //     }));
   //   });
   // }
-  const attraction = await factoryService.updateDoc(Attraction, req.params.attractionId, req.body);
-  if (!attraction) {
-    throw new ApiError(httpStatus.NOT_FOUND, 'Attraction not found');
+  const existing = await factoryService.getDocById(Attraction, req.params.attractionId);
+  // Keep existing spot images when text-only highlight updates are submitted.
+  if (
+    (!req.files.highlightImages || !req.files.highlightImages.length) &&
+    Array.isArray(req.body.highlightSpots) &&
+    existing.highlightSpots &&
+    existing.highlightSpots.length === req.body.highlightSpots.length
+  ) {
+    req.body.highlightSpots = req.body.highlightSpots.map((spot, index) => ({
+      ...spot,
+      image: (existing.highlightSpots[index].image || []).map(({ url, publicId }) => ({ url, publicId })),
+    }));
   }
+  const attraction = await factoryService.updateDoc(Attraction, req.params.attractionId, req.body);
+  req.uploadCommitted = true;
+  await uploadService.removeReplacedAssets(uploadService.collectAssets(existing), uploadService.collectAssets(attraction));
   res.status(httpStatus.OK).json({ message: 'Attraction Updated Successfully!', data: attraction });
 });
 
@@ -209,7 +242,8 @@ const updateAttraction = catchAsync(async (req, res) => {
  * @returns {Promise<void>} - A promise that resolves when the attraction is deleted
  */
 const deleteAttraction = catchAsync(async (req, res) => {
-  await factoryService.deleteDocById(Attraction, req.params.attractionId);
+  const attraction = await factoryService.deleteDocById(Attraction, req.params.attractionId);
+  await uploadService.removeDocumentAssets(attraction);
   res.status(httpStatus.NO_CONTENT).json();
 });
 

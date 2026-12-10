@@ -3,7 +3,7 @@ const pick = require('../utils/pick');
 const ApiError = require('../utils/ApiError');
 const catchAsync = require('../utils/catchAsync');
 const { User, Profile, Review, Token } = require('../models');
-const { userService, factoryService } = require('../services');
+const { userService, factoryService, uploadService } = require('../services');
 
 /**
  * Creates a new user.
@@ -126,10 +126,12 @@ const deleteUser = catchAsync(async (req, res) => {
   const profileId = target.profile && (target.profile._id || target.profile);
 
   // Delete associated profile and owned records before the user document
+  const profile = profileId ? await factoryService.getDocById(Profile, profileId) : null;
   if (profileId) await factoryService.deleteDocById(Profile, profileId);
   await Token.deleteMany({ user: target.id });
   await Review.deleteMany({ user: target.id });
   await userService.deleteUserById(req.params.userId);
+  if (profile) await uploadService.removeDocumentAssets(profile);
 
   res.status(httpStatus.NO_CONTENT).send();
 });

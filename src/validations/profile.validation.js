@@ -53,13 +53,11 @@ const updateProfile = {
   params: Joi.object().keys({
     profileId: Joi.string().custom(objectId).required(),
   }),
-  body: Joi.object()
-    .keys({
-      personal_info: personalInfo,
-      contact_details: contactDetails,
-      emergency_contacts: Joi.array().items(emergencyContact),
-    })
-    .min(1),
+  body: Joi.object().keys({
+    personal_info: personalInfo,
+    contact_details: contactDetails,
+    emergency_contacts: Joi.array().items(emergencyContact),
+  }),
 };
 
 const deleteProfile = {

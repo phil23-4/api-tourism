@@ -5,6 +5,8 @@ const auth = require('../../middlewares/auth');
 const profileValidation = require('../../validations/profile.validation');
 const { singleFile } = require('../../utils/multer');
 const parseJsonFields = require('../../middlewares/parseJsonFields');
+const uploadFiles = require('../../middlewares/upload');
+const { TRANSFORMATIONS } = require('../../services/upload.service');
 
 const router = express.Router({ mergeParams: true });
 
@@ -16,6 +18,7 @@ router
     singleFile('tourism/users', 'photo'),
     parseJsonFields(['personal_info', 'contact_details', 'emergency_contacts']),
     validate(profileValidation.createProfile),
+    uploadFiles({ transformation: TRANSFORMATIONS.userPhoto }),
     profileController.createProfile
   )
   .patch(
@@ -23,6 +26,7 @@ router
     singleFile('tourism/users', 'photo'),
     parseJsonFields(['personal_info', 'contact_details', 'emergency_contacts']),
     validate(profileValidation.updateProfile),
+    uploadFiles({ transformation: TRANSFORMATIONS.userPhoto }),
     profileController.updateProfile
   )
   .delete(auth('manageUser'), validate(profileValidation.deleteProfile), profileController.deleteProfile);

@@ -2,7 +2,7 @@ const httpStatus = require('http-status');
 const ApiError = require('../utils/ApiError');
 const catchAsync = require('../utils/catchAsync');
 const { User, Profile } = require('../models');
-const { factoryService, profileService } = require('../services');
+const { factoryService, profileService, uploadService } = require('../services');
 
 /**
  * @desc      Create New User Profile
@@ -23,7 +23,9 @@ const createProfile = catchAsync(async (req, res) => {
   }
 
   const newProfile = await profileService.createProfile(req.body);
-  // Link profile to user
+  // Commit the asset before the secondary link write; if the link fails the
+  // profile still references a valid photo and can be repaired.
+  req.uploadCommitted = true;
   await factoryService.updateDocById(User, req.user.id, { profile: newProfile._id });
   res.status(httpStatus.CREATED).json({ status: 'success', newProfile });
 });
@@ -55,6 +57,7 @@ const getProfile = catchAsync(async (req, res) => {
  * @returns   { JSON } - A JSON object representing the status, and user data
  */
 const updateProfile = catchAsync(async (req, res) => {
+  req.body = req.body || {};
   // Never allow a profile to be reassigned through the update body.
   delete req.body.user;
   if (req.file) {
@@ -70,6 +73,11 @@ const updateProfile = catchAsync(async (req, res) => {
   // const updateData = pick(req.body, ['personal_info.firstName', 'personal_info.lastName', 'personal_info.age', 'photo']);
 
   const updatedProfile = await factoryService.updateDoc(Profile, req.params.profileId, req.body);
+  req.uploadCommitted = true;
+  await uploadService.removeReplacedAssets(
+    uploadService.collectAssets(profile),
+    uploadService.collectAssets(updatedProfile)
+  );
   res.status(httpStatus.OK).json({ status: 'success', data: updatedProfile });
 });
 
@@ -81,7 +89,8 @@ const updateProfile = catchAsync(async (req, res) => {
  * @returns   { JSON } - An empty JSON object
  */
 const deleteProfile = catchAsync(async (req, res) => {
-  await profileService.deleteProfile(req.params.profileId, req.user.id);
+  const profile = await profileService.deleteProfile(req.params.profileId, req.user.id);
+  await uploadService.removeDocumentAssets(profile);
   res.status(httpStatus.NO_CONTENT).send();
 });
 

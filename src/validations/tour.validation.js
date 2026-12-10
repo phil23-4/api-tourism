@@ -1,11 +1,6 @@
 const Joi = require('joi');
 const { objectId } = require('./custom.validation');
 
-const image = Joi.object().keys({
-  url: Joi.string().uri(),
-  publicId: Joi.string(),
-});
-
 const location = Joi.object().keys({
   type: Joi.string().valid('Point').default('Point'),
   coordinates: Joi.array().items(Joi.number()).length(2),
@@ -28,8 +23,6 @@ const createTour = {
     priceDiscount: Joi.number().min(0),
     summary: Joi.string(),
     description: Joi.string().required(),
-    mainImage: image,
-    images: Joi.array().items(image),
     startDates: Joi.array().items(Joi.date()).min(1).required(),
     secretTour: Joi.boolean(),
     location,
@@ -85,27 +78,23 @@ const updateTour = {
   params: Joi.object().keys({
     tourId: Joi.string().custom(objectId).required(),
   }),
-  body: Joi.object()
-    .keys({
-      name: Joi.string().trim().min(10).max(40),
-      duration: Joi.number().integer().min(1),
-      maxGroupSize: Joi.number().integer().min(1),
-      difficulty: Joi.string().valid('easy', 'medium', 'difficult'),
-      price: Joi.number().min(0),
-      priceDiscount: Joi.number().min(0),
-      category: Joi.string(),
-      summary: Joi.string(),
-      description: Joi.string(),
-      mainImage: image,
-      images: Joi.array().items(image),
-      startDates: Joi.array().items(Joi.date()),
-      secretTour: Joi.boolean(),
-      location,
-      locations: Joi.array().items(location),
-      guides: Joi.array().items(Joi.string().custom(objectId)),
-      attraction: Joi.string().custom(objectId),
-    })
-    .min(1),
+  body: Joi.object().keys({
+    name: Joi.string().trim().min(10).max(40),
+    duration: Joi.number().integer().min(1),
+    maxGroupSize: Joi.number().integer().min(1),
+    difficulty: Joi.string().valid('easy', 'medium', 'difficult'),
+    price: Joi.number().min(0),
+    priceDiscount: Joi.number().min(0),
+    category: Joi.string(),
+    summary: Joi.string(),
+    description: Joi.string(),
+    startDates: Joi.array().items(Joi.date()),
+    secretTour: Joi.boolean(),
+    location,
+    locations: Joi.array().items(location),
+    guides: Joi.array().items(Joi.string().custom(objectId)),
+    attraction: Joi.string().custom(objectId),
+  }),
 };
 
 const deleteTour = {

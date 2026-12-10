@@ -3,6 +3,7 @@ const httpStatus = require('http-status');
 const app = require('../../src/app');
 const setupTestDB = require('../utils/setupTestDB');
 const { admin, userOne, insertUsers } = require('../fixtures/user.fixture');
+const uploadService = require('../../src/services/upload.service');
 const { adminAccessToken, userOneAccessToken } = require('../fixtures/token.fixture');
 
 setupTestDB();
@@ -14,6 +15,11 @@ const validDestination = {
   keywords: ['waterfall', 'nature'],
   location: { type: 'Point', coordinates: [25.852, -17.924] },
 };
+
+const png = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl1sAAAAASUVORK5CYII=',
+  'base64'
+);
 
 const createDestination = (token, body) =>
   request(app).post('/v1/destinations').set('Authorization', `Bearer ${token}`).send(body);
@@ -63,6 +69,34 @@ describe('Destination routes', () => {
 
       expect(res.body.name).toBe('Multipart Destination');
       expect(res.body.location.coordinates).toEqual([31.05, -17.83]);
+    });
+
+    test('should upload a destination cover with the cover transformation', async () => {
+      await insertUsers([admin]);
+      const upload = jest.spyOn(uploadService, 'uploadBuffer').mockResolvedValue({
+        path: 'https://res.cloudinary.com/demo/image/upload/tourism/destinations/cover.png',
+        url: 'https://res.cloudinary.com/demo/image/upload/tourism/destinations/cover.png',
+        filename: 'tourism/destinations/cover',
+        publicId: 'tourism/destinations/cover',
+      });
+
+      const res = await request(app)
+        .post('/v1/destinations')
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .field('name', 'Uploaded Destination')
+        .field('summary', 'Summary')
+        .field('location', JSON.stringify({ type: 'Point', coordinates: [31.05, -17.83] }))
+        .attach('cover', png, 'cover.png')
+        .expect(httpStatus.CREATED);
+
+      expect(res.body.cover.publicId).toBe('tourism/destinations/cover');
+      expect(upload).toHaveBeenCalledWith(
+        expect.objectContaining({ fieldname: 'cover' }),
+        expect.objectContaining({
+          folder: 'tourism/destinations',
+          transformation: uploadService.TRANSFORMATIONS.cover,
+        })
+      );
     });
 
     test('should return 403 for a non-admin', async () => {

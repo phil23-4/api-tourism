@@ -3,7 +3,7 @@ const pick = require('../utils/pick');
 const ApiError = require('../utils/ApiError');
 const catchAsync = require('../utils/catchAsync');
 const { Tour } = require('../models');
-const { factoryService, tourService, distanceService } = require('../services');
+const { factoryService, tourService, distanceService, uploadService } = require('../services');
 
 /**
  * Middleware to set default query parameters for fetching top tours.
@@ -55,7 +55,7 @@ const createTour = catchAsync(async (req, res) => {
     };
   }
   // Process main image
-  if (req.files.mainImage) {
+  if (req.files.mainImage && req.files.mainImage.length) {
     req.body.mainImage = {
       url: req.files.mainImage[0].path,
       publicId: req.files.mainImage[0].filename,
@@ -63,13 +63,14 @@ const createTour = catchAsync(async (req, res) => {
   }
 
   // Process multiple images
-  if (req.files.images) {
+  if (req.files.images && req.files.images.length) {
     req.body.images = req.files.images.map((file) => ({
       url: file.path,
       publicId: file.filename,
     }));
   }
   const tour = await factoryService.createOne(Tour, req.body);
+  req.uploadCommitted = true;
   res.status(httpStatus.CREATED).json({ status: 'success', tour });
 });
 
@@ -140,8 +141,9 @@ const getTourBySlug = catchAsync(async (req, res) => {
 
 const updateTour = catchAsync(async (req, res) => {
   req.files = req.files || {};
+  req.body = req.body || {};
   // Process main image
-  if (req.files.mainImage) {
+  if (req.files.mainImage && req.files.mainImage.length) {
     req.body.mainImage = {
       url: req.files.mainImage[0].path,
       publicId: req.files.mainImage[0].filename,
@@ -149,22 +151,23 @@ const updateTour = catchAsync(async (req, res) => {
   }
 
   // Process multiple images
-  if (req.files.images) {
+  if (req.files.images && req.files.images.length) {
     req.body.images = req.files.images.map((file) => ({
       url: file.path,
       publicId: file.filename,
     }));
   }
 
+  const existing = await factoryService.getDocById(Tour, req.params.tourId);
   const tour = await factoryService.updateDocById(Tour, req.params.tourId, req.body);
-  if (!tour) {
-    throw new ApiError(httpStatus.NOT_FOUND, 'Tour not found');
-  }
+  req.uploadCommitted = true;
+  await uploadService.removeReplacedAssets(uploadService.collectAssets(existing), uploadService.collectAssets(tour));
   res.status(httpStatus.OK).json({ message: 'Tour Updated Successfully!', data: tour });
 });
 
 const deleteTour = catchAsync(async (req, res) => {
-  await factoryService.deleteDocById(Tour, req.params.tourId);
+  const tour = await factoryService.deleteDocById(Tour, req.params.tourId);
+  await uploadService.removeDocumentAssets(tour);
   res.status(httpStatus.NO_CONTENT).json();
 });
 

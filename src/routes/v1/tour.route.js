@@ -6,6 +6,7 @@ const { tourController } = require('../../controllers');
 const reviewRoute = require('./review.route');
 const { multipleFiles } = require('../../utils/multer');
 const parseJsonFields = require('../../middlewares/parseJsonFields');
+const uploadFiles = require('../../middlewares/upload');
 
 const router = express.Router({ mergeParams: true });
 
@@ -41,6 +42,7 @@ router
     ]),
     parseJsonFields(['location', 'locations', 'startDates', 'guides', 'mainImage', 'images']),
     validate(tourValidation.createTour),
+    uploadFiles(),
     createTour
   );
 router
@@ -54,6 +56,7 @@ router
     ]),
     parseJsonFields(['location', 'locations', 'startDates', 'guides', 'mainImage', 'images']),
     validate(tourValidation.updateTour),
+    uploadFiles(),
     updateTour
   )
   .delete(auth('manageTours'), validate(tourValidation.deleteTour), deleteTour);
