@@ -6,6 +6,7 @@ const Attraction = require('./attraction.model');
 const { Schema } = mongoose;
 // Plugins
 const { toJSON, paginate } = require('./plugins');
+const softDelete = require('./plugins/softDelete.plugin');
 
 const reviewSchema = Schema(
   {
@@ -49,6 +50,7 @@ const reviewSchema = Schema(
 // add plugin that converts mongoose to json
 reviewSchema.plugin(toJSON);
 reviewSchema.plugin(paginate);
+reviewSchema.plugin(softDelete);
 
 reviewSchema.index({ user: 1, tour: 1 }, { unique: true, partialFilterExpression: { tour: { $exists: true } } });
 reviewSchema.index({ user: 1, attraction: 1 }, { unique: true, partialFilterExpression: { attraction: { $exists: true } } });
@@ -61,7 +63,7 @@ reviewSchema.statics.calcAverageRatings = async function (tourId, attractionId) 
 
   const stats = await this.aggregate([
     {
-      $match: { [tourId ? 'tour' : 'attraction']: id },
+      $match: { [tourId ? 'tour' : 'attraction']: id, deletedAt: null },
     },
     {
       $group: {

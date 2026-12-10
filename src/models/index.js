@@ -5,3 +5,5 @@ module.exports.Attraction = require('./attraction.model');
 module.exports.Destination = require('./destination.model');
 module.exports.Tour = require('./tour.model');
 module.exports.Review = require('./review.model');
+module.exports.AuditEvent = require('./auditEvent.model');
+module.exports.RestoreRequest = require('./restoreRequest.model');

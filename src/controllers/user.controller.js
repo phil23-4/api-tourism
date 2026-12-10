@@ -2,8 +2,8 @@ const httpStatus = require('http-status');
 const pick = require('../utils/pick');
 const ApiError = require('../utils/ApiError');
 const catchAsync = require('../utils/catchAsync');
-const { User, Profile, Review, Token } = require('../models');
-const { userService, factoryService, uploadService } = require('../services');
+const { User, Profile, Review } = require('../models');
+const { userService, factoryService, softDeleteService } = require('../services');
 
 /**
  * Creates a new user.
@@ -121,17 +121,13 @@ const updateUser = catchAsync(async (req, res) => {
  * @returns {Promise<void>} - A promise that resolves when the user and profile are deleted.
  */
 const deleteUser = catchAsync(async (req, res) => {
-  const target = await userService.getUserById(req.params.userId);
-  const profileId = target.profile && (target.profile._id || target.profile);
-
-  // Delete associated profile and owned records before the user document
-  const profile = profileId ? await factoryService.getDocById(Profile, profileId) : null;
-  if (profileId) await factoryService.deleteDocById(Profile, profileId);
-  await Token.deleteMany({ user: target.id });
-  await Review.deleteMany({ user: target.id });
-  await userService.deleteUserById(req.params.userId);
-  if (profile) await uploadService.removeDocumentAssets(profile);
-
+  await softDeleteService.deleteResource({
+    type: 'user',
+    id: req.params.userId,
+    actor: req.user,
+    reason: (req.body && req.body.reason) || req.query.reason,
+    requestId: req.id,
+  });
   res.status(httpStatus.NO_CONTENT).send();
 });
 

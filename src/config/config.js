@@ -19,6 +19,7 @@ const envVarsSchema = Joi.object()
     MONGODB_CONNECT_RETRY_DELAY_MS: Joi.number().integer().min(0).default(5000),
     MONGODB_SERVER_SELECTION_TIMEOUT_MS: Joi.number().integer().min(1).default(5000),
     SHUTDOWN_TIMEOUT_MS: Joi.number().integer().min(1).default(10000),
+    DELETED_RETENTION_DAYS: Joi.number().integer().min(1).default(90),
     DB_PASSWORD: Joi.string().description('Database password'),
     JWT_SECRET: Joi.string().required().description('JWT secret key'),
     JWT_ISSUER: Joi.string().optional().description('Optional JWT issuer claim'),
@@ -69,6 +70,7 @@ module.exports = {
     serverSelectionTimeoutMs: envVars.MONGODB_SERVER_SELECTION_TIMEOUT_MS,
   },
   shutdownTimeoutMs: envVars.SHUTDOWN_TIMEOUT_MS,
+  softDelete: { retentionDays: envVars.DELETED_RETENTION_DAYS },
   jwt: {
     secret: envVars.JWT_SECRET,
     issuer: envVars.JWT_ISSUER,

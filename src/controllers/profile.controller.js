@@ -2,7 +2,7 @@ const httpStatus = require('http-status');
 const ApiError = require('../utils/ApiError');
 const catchAsync = require('../utils/catchAsync');
 const { User, Profile } = require('../models');
-const { factoryService, profileService, uploadService } = require('../services');
+const { factoryService, profileService, uploadService, softDeleteService } = require('../services');
 
 /**
  * @desc      Create New User Profile
@@ -15,6 +15,7 @@ const createProfile = catchAsync(async (req, res) => {
   req.body = req.body || {};
   // Ownership is always derived from the authenticated user, never from the body.
   req.body.user = req.user.id;
+  req.body.createdBy = req.user.id;
   if (req.file) {
     req.body.photo = {
       url: req.file.path,
@@ -89,8 +90,17 @@ const updateProfile = catchAsync(async (req, res) => {
  * @returns   { JSON } - An empty JSON object
  */
 const deleteProfile = catchAsync(async (req, res) => {
-  const profile = await profileService.deleteProfile(req.params.profileId, req.user.id);
-  await uploadService.removeDocumentAssets(profile);
+  const profile = await factoryService.getDocById(Profile, req.params.profileId);
+  if (profile.user.toString() !== req.user.id.toString()) {
+    throw new ApiError(httpStatus.FORBIDDEN, 'You are not the profile owner');
+  }
+  await softDeleteService.deleteResource({
+    type: 'profile',
+    id: req.params.profileId,
+    actor: req.user,
+    reason: (req.body && req.body.reason) || req.query.reason,
+    requestId: req.id,
+  });
   res.status(httpStatus.NO_CONTENT).send();
 });
 

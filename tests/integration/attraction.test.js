@@ -245,7 +245,7 @@ describe('Attraction routes', () => {
       );
     });
 
-    test('should remove all assets when the attraction is deleted', async () => {
+    test('should soft delete the attraction and retain its assets', async () => {
       await insertUsers([admin]);
       jest.spyOn(uploadService, 'uploadBuffer').mockResolvedValue(uploadedAsset('tourism/attractions/delete-me'));
       const remove = jest.spyOn(uploadService, 'removeDocumentAssets').mockResolvedValue();
@@ -263,9 +263,11 @@ describe('Attraction routes', () => {
         .set('Authorization', `Bearer ${adminAccessToken}`)
         .expect(httpStatus.NO_CONTENT);
 
-      expect(remove).toHaveBeenCalledWith(
-        expect.objectContaining({ mainImage: expect.objectContaining({ publicId: 'tourism/attractions/delete-me' }) })
-      );
+      expect(remove).not.toHaveBeenCalled();
+      expect(await Attraction.findById(created.body.attraction.id)).toBeNull();
+      const raw = await Attraction.findById(created.body.attraction.id).setOptions({ includeDeleted: true });
+      expect(raw.deletedAt).toBeInstanceOf(Date);
+      expect(raw.mainImage.publicId).toBe('tourism/attractions/delete-me');
     });
 
     test('should reject non-image uploads before Cloudinary', async () => {

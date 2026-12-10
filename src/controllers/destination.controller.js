@@ -3,7 +3,7 @@ const pick = require('../utils/pick');
 const ApiError = require('../utils/ApiError');
 const catchAsync = require('../utils/catchAsync');
 const { Destination } = require('../models');
-const { factoryService, distanceService, uploadService } = require('../services');
+const { factoryService, distanceService, uploadService, softDeleteService } = require('../services');
 
 /**
  * @desc      Create New Destination Controller
@@ -19,6 +19,7 @@ const createDestination = catchAsync(async (req, res) => {
       publicId: req.file.filename,
     };
   }
+  req.body.createdBy = req.user.id;
   const destination = await factoryService.createOne(Destination, req.body);
   req.uploadCommitted = true;
   res.status(httpStatus.CREATED).send(destination);
@@ -91,9 +92,15 @@ const updateDestination = catchAsync(async (req, res) => {
  * @returns   { JSON } - An empty JSON object
  */
 const deleteDestination = catchAsync(async (req, res) => {
-  const destination = await factoryService.deleteDocById(Destination, req.params.destinationId);
-  await uploadService.removeDocumentAssets(destination);
-  res.status(httpStatus.NO_CONTENT).json();
+  const reason = (req.body && req.body.reason) || req.query.reason;
+  await softDeleteService.deleteResource({
+    type: 'destination',
+    id: req.params.destinationId,
+    actor: req.user,
+    reason,
+    requestId: req.id,
+  });
+  res.status(httpStatus.NO_CONTENT).send();
 });
 
 /**
@@ -117,7 +124,7 @@ const getDestinationsWithin = catchAsync(async (req, res) => {
  * @returns   { JSON } - A JSON object representing the status, number of results found and destinations
  */
 const getDestinationDistances = catchAsync(async (req, res) => {
-  const distance = await distanceService.getDistances(Destination, req.params);
+  const distance = await distanceService.getDistances(Destination, req.params, { match: { deletedAt: null } });
   res.status(httpStatus.OK).json({ results: distance.length, distance });
 });
 

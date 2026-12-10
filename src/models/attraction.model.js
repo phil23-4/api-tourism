@@ -3,6 +3,7 @@ const slugify = require('slugify');
 
 const { Schema } = mongoose;
 const { toJSON, paginate } = require('./plugins');
+const softDelete = require('./plugins/softDelete.plugin');
 
 const attractionSchema = Schema(
   {
@@ -98,6 +99,7 @@ const attractionSchema = Schema(
 // add plugin that converts mongoose to json
 attractionSchema.plugin(toJSON);
 attractionSchema.plugin(paginate);
+attractionSchema.plugin(softDelete);
 
 attractionSchema.index({ slug: 1 });
 attractionSchema.index({ location: '2dsphere' });
@@ -107,12 +109,14 @@ attractionSchema.virtual('reviews', {
   ref: 'Review',
   foreignField: 'attraction',
   localField: '_id',
+  match: { deletedAt: null },
 });
 
 attractionSchema.virtual('tours', {
   ref: 'Tour',
   foreignField: 'attraction',
   localField: '_id',
+  match: { deletedAt: null },
 });
 
 // DOCUMENT MIDDLEWARE: runs before .save() and .create() !.update()
@@ -123,10 +127,13 @@ attractionSchema.pre('save', function (next) {
 
 // QUERY MIDDLEWARE:
 attractionSchema.pre(/^find/, function (next) {
-  this.populate({
-    path: 'destination',
-    select: 'name',
-  });
+  if (!this.getOptions().includeDeleted) {
+    this.populate({
+      path: 'destination',
+      select: 'name',
+      match: { deletedAt: null },
+    });
+  }
   next();
 });
 /**

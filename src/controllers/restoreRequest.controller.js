@@ -1,0 +1,58 @@
+const httpStatus = require('http-status');
+const catchAsync = require('../utils/catchAsync');
+const config = require('../config/config');
+const ApiError = require('../utils/ApiError');
+const { RestoreRequest } = require('../models');
+const { softDeleteService } = require('../services');
+
+const create = catchAsync(async (req, res) => {
+  const request = await softDeleteService.requestRestore({
+    type: req.body.resourceType,
+    id: req.body.resourceId,
+    actor: req.user,
+    reason: req.body.reason,
+    requestId: req.id,
+  });
+  res.status(httpStatus.CREATED).json({ status: 'success', request });
+});
+
+const list = catchAsync(async (req, res) => {
+  const filter = {};
+  if (req.query.status) filter.status = req.query.status;
+  if (req.query.resourceType) filter.resourceType = req.query.resourceType;
+
+  const requests = await RestoreRequest.find(filter).sort({ createdAt: -1 }).limit(100).populate('requestedBy', 'username');
+  res.status(httpStatus.OK).json({ status: 'success', requests });
+});
+
+const decide = catchAsync(async (req, res) => {
+  const request = await softDeleteService.decideRestore({
+    requestId: req.params.requestId,
+    action: req.body.status,
+    actor: req.user,
+    decisionReason: req.body.decisionReason,
+    traceId: req.id,
+  });
+  res.status(httpStatus.OK).json({ status: 'success', request });
+});
+
+const getDeleted = catchAsync(async (req, res) => {
+  const resource = await softDeleteService.getDeletedResource(req.params.resourceType, req.params.id);
+  if (!resource) throw new ApiError(httpStatus.NOT_FOUND, 'Deleted resource not found');
+  const object = resource.toObject();
+  delete object.password;
+  res.status(httpStatus.OK).json({ status: 'success', resource: object });
+});
+
+const purge = catchAsync(async (req, res) => {
+  const result = await softDeleteService.purgeResource({
+    type: req.params.resourceType,
+    id: req.params.id,
+    actor: req.user,
+    requestId: req.id,
+    retentionDays: config.softDelete.retentionDays,
+  });
+  res.status(httpStatus.OK).json({ status: 'success', ...result });
+});
+
+module.exports = { create, list, decide, getDeleted, purge };

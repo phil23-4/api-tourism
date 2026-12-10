@@ -4,7 +4,7 @@ const applyRangeFilter = require('../utils/rangeFilter');
 const ApiError = require('../utils/ApiError');
 const catchAsync = require('../utils/catchAsync');
 const { Tour } = require('../models');
-const { factoryService, tourService, distanceService, uploadService } = require('../services');
+const { factoryService, tourService, distanceService, uploadService, softDeleteService } = require('../services');
 
 /**
  * Middleware to set default query parameters for fetching top tours.
@@ -70,6 +70,7 @@ const createTour = catchAsync(async (req, res) => {
       publicId: file.filename,
     }));
   }
+  req.body.createdBy = req.user.id;
   const tour = await factoryService.createOne(Tour, req.body);
   req.uploadCommitted = true;
   res.status(httpStatus.CREATED).json({ status: 'success', tour });
@@ -167,9 +168,15 @@ const updateTour = catchAsync(async (req, res) => {
 });
 
 const deleteTour = catchAsync(async (req, res) => {
-  const tour = await factoryService.deleteDocById(Tour, req.params.tourId);
-  await uploadService.removeDocumentAssets(tour);
-  res.status(httpStatus.NO_CONTENT).json();
+  const reason = (req.body && req.body.reason) || req.query.reason;
+  await softDeleteService.deleteResource({
+    type: 'tour',
+    id: req.params.tourId,
+    actor: req.user,
+    reason,
+    requestId: req.id,
+  });
+  res.status(httpStatus.NO_CONTENT).send();
 });
 
 const getToursWithin = catchAsync(async (req, res) => {
@@ -179,7 +186,7 @@ const getToursWithin = catchAsync(async (req, res) => {
 
 const getTourDistances = catchAsync(async (req, res) => {
   const distance = await distanceService.getDistances(Tour, req.params, {
-    match: { secretTour: { $ne: true } },
+    match: { secretTour: { $ne: true }, deletedAt: null },
   });
   res.status(httpStatus.OK).json({ results: distance.length, distance });
 });

@@ -3,6 +3,7 @@ const slugify = require('slugify');
 
 const { Schema } = mongoose;
 const { toJSON, paginate } = require('./plugins');
+const softDelete = require('./plugins/softDelete.plugin');
 
 const destinationSchema = Schema(
   {
@@ -45,6 +46,7 @@ const destinationSchema = Schema(
 // add plugin that converts mongoose to json
 destinationSchema.plugin(toJSON);
 destinationSchema.plugin(paginate);
+destinationSchema.plugin(softDelete);
 
 destinationSchema.index({ slug: 1 });
 destinationSchema.index({ location: '2dsphere' });
@@ -54,6 +56,7 @@ destinationSchema.virtual('includesAttraction', {
   ref: 'Attraction',
   foreignField: 'destination',
   localField: '_id',
+  match: { deletedAt: null },
 });
 
 // DOCUMENT MIDDLEWARE: runs before .save() and .create() !.update()

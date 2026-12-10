@@ -139,12 +139,13 @@ describe('Review routes', () => {
     test('should delete a review and recalculate the tour rating cache', async () => {
       await insertUsers([userOne]);
       const tour = await createTour();
-      const review = await Review.create({
-        review: 'A genuinely excellent experience',
-        rating: 5,
-        tour: tour._id,
-        user: userOne._id,
-      });
+
+      const created = await request(app)
+        .post(`/v1/tours/${tour._id}/reviews`)
+        .set('Authorization', `Bearer ${userOneAccessToken}`)
+        .send({ review: 'A genuinely excellent experience', rating: 5 })
+        .expect(httpStatus.CREATED);
+      const review = { _id: created.body.review.id };
 
       await request(app)
         .delete(`/v1/tours/${tour._id}/reviews/${review._id}`)

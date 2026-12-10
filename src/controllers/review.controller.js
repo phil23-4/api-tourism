@@ -3,7 +3,7 @@ const pick = require('../utils/pick');
 const ApiError = require('../utils/ApiError');
 const catchAsync = require('../utils/catchAsync');
 const { Review } = require('../models');
-const { factoryService, reviewService } = require('../services');
+const { factoryService, reviewService, softDeleteService } = require('../services');
 
 /**
  * Create a new review.
@@ -35,6 +35,7 @@ const createReview = catchAsync(async (req, res) => {
     });
   }
 
+  req.body.createdBy = req.user.id;
   const review = await reviewService.createReview(req.body);
   res.status(httpStatus.CREATED).json({ status: 'success', review });
 });
@@ -125,7 +126,19 @@ const updateReview = catchAsync(async (req, res) => {
  * @returns {Promise<void>}
  */
 const deleteReview = catchAsync(async (req, res) => {
-  await reviewService.deleteReview(req.user.id, req.params.reviewId, req.user.role === 'admin');
+  const review = await Review.findById(req.params.reviewId);
+  if (!review) throw new ApiError(httpStatus.NOT_FOUND, 'Review not found');
+  const reviewerId = review.user && review.user._id ? review.user._id : review.user;
+  if (req.user.role !== 'admin' && reviewerId.toString() !== req.user.id.toString()) {
+    throw new ApiError(httpStatus.FORBIDDEN, 'Only the original reviewer or an admin can delete review');
+  }
+  await softDeleteService.deleteResource({
+    type: 'review',
+    id: req.params.reviewId,
+    actor: req.user,
+    reason: (req.body && req.body.reason) || req.query.reason,
+    requestId: req.id,
+  });
   res.status(httpStatus.OK).json({ message: 'review deleted successfully' });
 });
 

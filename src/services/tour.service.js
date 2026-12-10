@@ -18,6 +18,7 @@ const getTourStats = async () => {
     {
       $match: {
         secretTour: { $ne: true },
+        deletedAt: null,
         ratingsAverage: { $gte: 4.5 },
       },
     },
@@ -70,6 +71,7 @@ const getMonthlyPlan = async (year) => {
     {
       $match: {
         secretTour: { $ne: true },
+        deletedAt: null,
         startDates: {
           $gte: new Date(`${year}-01-01`),
           $lte: new Date(`${year}-12-31`),

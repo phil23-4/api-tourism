@@ -4,7 +4,7 @@ const applyRangeFilter = require('../utils/rangeFilter');
 const ApiError = require('../utils/ApiError');
 const catchAsync = require('../utils/catchAsync');
 const { Attraction } = require('../models');
-const { factoryService, attractionService, distanceService, uploadService } = require('../services');
+const { factoryService, attractionService, distanceService, uploadService, softDeleteService } = require('../services');
 
 /**
  * Middleware to set default query parameters for fetching top attractions.
@@ -81,6 +81,7 @@ const createAttraction = catchAsync(async (req, res) => {
     }));
   }
   attachHighlightImages(req);
+  req.body.createdBy = req.user.id;
   const attraction = await factoryService.createOne(Attraction, req.body);
   req.uploadCommitted = true;
   res.status(httpStatus.CREATED).json({ status: 'success', attraction });
@@ -241,9 +242,15 @@ const updateAttraction = catchAsync(async (req, res) => {
  * @returns {Promise<void>} - A promise that resolves when the attraction is deleted
  */
 const deleteAttraction = catchAsync(async (req, res) => {
-  const attraction = await factoryService.deleteDocById(Attraction, req.params.attractionId);
-  await uploadService.removeDocumentAssets(attraction);
-  res.status(httpStatus.NO_CONTENT).json();
+  const reason = (req.body && req.body.reason) || req.query.reason;
+  await softDeleteService.deleteResource({
+    type: 'attraction',
+    id: req.params.attractionId,
+    actor: req.user,
+    reason,
+    requestId: req.id,
+  });
+  res.status(httpStatus.NO_CONTENT).send();
 });
 
 /**
@@ -271,7 +278,7 @@ const getAttractionsWithin = catchAsync(async (req, res) => {
  * @returns {Promise<void>} - Returns a promise that resolves to void
  */
 const getAttractionDistances = catchAsync(async (req, res) => {
-  const distance = await distanceService.getDistances(Attraction, req.params);
+  const distance = await distanceService.getDistances(Attraction, req.params, { match: { deletedAt: null } });
   res.status(httpStatus.OK).json({ results: distance.length, distance });
 });
 
@@ -298,7 +305,7 @@ const attractionStats = catchAsync(async (req, res) => {
  * @returns {Promise<void>} - Returns a promise that resolves to void
  */
 const getAttractionCategories = catchAsync(async (req, res) => {
-  const categories = await Attraction.distinct('category');
+  const categories = await Attraction.distinct('category', { deletedAt: null });
   if (!categories || categories.length === 0) {
     throw new ApiError(httpStatus.NOT_FOUND, 'No categories found');
   }

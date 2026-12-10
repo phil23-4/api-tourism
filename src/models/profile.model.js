@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 
 const { Schema } = mongoose;
 const { toJSON, paginate } = require('./plugins');
+const softDelete = require('./plugins/softDelete.plugin');
 
 const profileSchema = Schema(
   {
@@ -54,6 +55,7 @@ const profileSchema = Schema(
 // add plugin that converts mongoose to json
 profileSchema.plugin(toJSON);
 profileSchema.plugin(paginate);
+profileSchema.plugin(softDelete);
 
 // QUERY MIDDLEWARE:
 profileSchema.pre('countDocuments', function (next) {
@@ -63,7 +65,7 @@ profileSchema.pre('countDocuments', function (next) {
 
 profileSchema.pre(/^find/, function (next) {
   //  this points to the current query
-  this.find({ profile_status: { $ne: false } });
+  if (!this.getOptions().includeDeleted) this.find({ profile_status: { $ne: false } });
   this.start = Date.now();
   next();
 });

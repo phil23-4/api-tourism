@@ -3,6 +3,7 @@ const slugify = require('slugify');
 
 const { Schema } = mongoose;
 const { toJSON, paginate } = require('./plugins');
+const softDelete = require('./plugins/softDelete.plugin');
 
 const tourSchema = Schema(
   {
@@ -116,6 +117,7 @@ const tourSchema = Schema(
 // add plugin that converts mongoose to json
 tourSchema.plugin(toJSON);
 tourSchema.plugin(paginate);
+tourSchema.plugin(softDelete);
 
 tourSchema.index({ price: 1, ratingsAverage: -1 });
 tourSchema.index({ slug: 1 });
@@ -129,6 +131,7 @@ tourSchema.virtual('reviews', {
   ref: 'Review',
   foreignField: 'tour',
   localField: '_id',
+  match: { deletedAt: null },
 });
 
 // DOCUMENT MIDDLEWARE: runs before .save() and .create()
@@ -150,7 +153,7 @@ tourSchema.pre('countDocuments', function (next) {
 });
 
 tourSchema.pre(/^find/, function (next) {
-  this.find({ secretTour: { $ne: true } });
+  if (!this.getOptions().includeDeleted) this.find({ secretTour: { $ne: true } });
   this.start = Date.now();
   next();
 });
@@ -159,6 +162,7 @@ tourSchema.pre(/^find/, function (next) {
   this.populate({
     path: 'guides',
     select: '-__v -passwordChangedAt',
+    match: { deletedAt: null },
   });
   next();
 });

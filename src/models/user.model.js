@@ -4,6 +4,7 @@ const bcrypt = require('bcryptjs');
 
 const { Schema } = mongoose;
 const { toJSON, paginate } = require('./plugins');
+const softDelete = require('./plugins/softDelete.plugin');
 const { roles } = require('../config/roles');
 
 const userSchema = Schema(
@@ -63,6 +64,7 @@ const userSchema = Schema(
 // add plugin that converts mongoose to json
 userSchema.plugin(toJSON);
 userSchema.plugin(paginate);
+userSchema.plugin(softDelete);
 
 /**
  * Check if email is taken
@@ -109,14 +111,18 @@ userSchema.pre('countDocuments', function (next) {
 
 userSchema.pre(/^find/, function (next) {
   //  this points to the current query
-  this.find({ active: { $ne: false } });
+  if (!this.getOptions().includeDeleted) this.find({ active: { $ne: false } });
 
   this.start = Date.now();
   next();
 });
 
 userSchema.pre(/^find/, function (next) {
-  this.populate({ path: 'profile', select: 'personal_info.firstName personal_info.lastName photo.url' });
+  this.populate({
+    path: 'profile',
+    select: 'personal_info.firstName personal_info.lastName photo.url',
+    match: { deletedAt: null },
+  });
   next();
 });
 // // Check if user changed password after the token was issued

@@ -19,6 +19,7 @@ const getAttractionStats = async () => {
   const stats = await Attraction.aggregate([
     {
       $match: {
+        deletedAt: null,
         ratingsAverage: {
           $gte: 4.5,
         },
@@ -33,6 +34,7 @@ const getAttractionStats = async () => {
             $match: {
               $expr: { $eq: ['$attraction', '$$attractionId'] },
               secretTour: { $ne: true },
+              deletedAt: null,
             },
           },
           { $count: 'count' },

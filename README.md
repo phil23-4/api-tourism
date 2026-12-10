@@ -310,6 +310,19 @@ This app uses pm2 in production mode, which is already configured to store the l
 
 Note: API request information (request url, response code, timestamp, etc.) are also automatically logged (using [morgan](https://github.com/expressjs/morgan)).
 
+## Soft Deletion and Restore
+
+`DELETE` endpoints soft delete records. Deleted content is hidden from normal queries, aggregations, geo results, and virtual populations for `DELETED_RETENTION_DAYS` (default `90`). Uploaded assets are retained during this period.
+
+- Owners initiate a restore with `POST /v1/restore-requests` (`resourceType`, `resourceId`, `reason`).
+- Admins list pending requests with `GET /v1/restore-requests` and approve/reject with `PATCH /v1/restore-requests/:requestId`.
+- Deleted resources can be inspected by admins with `GET /v1/restore-requests/deleted/:resourceType/:id`.
+- After the retention period, admins can purge with `DELETE /v1/restore-requests/purge/:resourceType/:id`. Purge removes Cloudinary assets and is idempotent.
+- A pending restore request blocks purge for the deletion batch.
+- Deletions, restores, and purges are recorded in the append-only `AuditEvent` collection.
+
+Deleted users' reviews remain visible. Review author references may resolve to `null` once the author is deleted. Uniqueness keys are reserved while a record is soft-deleted and are only freed by purge. Because a deleted user cannot authenticate, account restoration is initiated by an admin; legacy content without `createdBy` is also admin-initiated.
+
 ## Health Checks
 
 The service exposes two unauthenticated probes:

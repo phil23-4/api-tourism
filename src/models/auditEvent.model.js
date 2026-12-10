@@ -1,0 +1,43 @@
+const mongoose = require('mongoose');
+
+const { Schema } = mongoose;
+
+const auditEventSchema = new Schema(
+  {
+    action: {
+      type: String,
+      required: true,
+      enum: [
+        'content.deleted',
+        'content.restored',
+        'content.purged',
+        'restore.requested',
+        'restore.approved',
+        'restore.rejected',
+        'user.deleted',
+      ],
+    },
+    resourceType: {
+      type: String,
+      required: true,
+      enum: ['user', 'profile', 'attraction', 'tour', 'destination', 'review'],
+    },
+    resourceId: { type: Schema.Types.ObjectId, required: true },
+    actorId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    actorRole: { type: String, default: null },
+    requestId: { type: String, default: null },
+    batchId: { type: String, default: null },
+    parentResourceId: { type: Schema.Types.ObjectId, default: null },
+    reason: { type: String, default: null },
+    metadata: { type: Schema.Types.Mixed, default: {} },
+  },
+  { timestamps: { createdAt: true, updatedAt: false } }
+);
+
+auditEventSchema.index({ resourceType: 1, resourceId: 1, createdAt: -1 });
+auditEventSchema.index({ batchId: 1 });
+auditEventSchema.index({ action: 1, createdAt: -1 });
+auditEventSchema.index({ actorId: 1, createdAt: -1 });
+
+const AuditEvent = mongoose.model('AuditEvent', auditEventSchema);
+module.exports = AuditEvent;
