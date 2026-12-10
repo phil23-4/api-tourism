@@ -16,7 +16,7 @@ const { Attraction } = require('../models');
  * @returns {Promise<Array<Object>>} A promise that resolves to an array of objects containing attraction statistics.
  */
 const getAttractionStats = async () => {
-  const stats = Attraction.aggregate([
+  const stats = await Attraction.aggregate([
     {
       $match: {
         ratingsAverage: {
@@ -25,20 +25,33 @@ const getAttractionStats = async () => {
       },
     },
     {
+      $lookup: {
+        from: 'tours',
+        let: { attractionId: '$_id' },
+        pipeline: [
+          {
+            $match: {
+              $expr: { $eq: ['$attraction', '$$attractionId'] },
+              secretTour: { $ne: true },
+            },
+          },
+          { $count: 'count' },
+        ],
+        as: 'tourCounts',
+      },
+    },
+    {
+      $addFields: {
+        tourCount: { $ifNull: [{ $arrayElemAt: ['$tourCounts.count', 0] }, 0] },
+      },
+    },
+    {
       $group: {
         _id: '$destination',
-        'Number of attractions': {
-          $sum: 1,
-        },
-        'Number of tours': {
-          $sum: '$tours',
-        },
-        'Number of Ratings': {
-          $sum: '$ratingsQuantity',
-        },
-        'Average Rating': {
-          $avg: '$ratingsAverage',
-        },
+        numberOfAttractions: { $sum: 1 },
+        numberOfTours: { $sum: '$tourCount' },
+        numberOfRatings: { $sum: '$ratingsQuantity' },
+        averageRating: { $avg: '$ratingsAverage' },
       },
     },
     {
@@ -46,24 +59,23 @@ const getAttractionStats = async () => {
         from: 'destinations',
         localField: '_id',
         foreignField: '_id',
-        as: 'Destination',
+        as: 'destination',
       },
     },
     {
       $unwind: {
-        path: '$Destination',
+        path: '$destination',
+        preserveNullAndEmptyArrays: true,
       },
     },
     {
       $project: {
         _id: 0,
-        'Number of attractions': 1,
-        'Number of Ratings': 1,
-        'Number of tours': 1,
-        'Average Rating': 1,
-        Destination: {
-          name: 1,
-        },
+        'Number of attractions': '$numberOfAttractions',
+        'Number of tours': '$numberOfTours',
+        'Number of Ratings': '$numberOfRatings',
+        'Average Rating': { $round: ['$averageRating', 1] },
+        Destination: { name: '$destination.name' },
       },
     },
     {

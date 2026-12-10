@@ -37,7 +37,13 @@ const createAttraction = {
 const getAttractions = {
   query: Joi.object().keys({
     attractionName: Joi.string(),
-    ratingsAverage: Joi.number().min(1).max(5),
+    ratingsAverage: Joi.alternatives().try(
+      Joi.number().min(1).max(5),
+      Joi.object({
+        gte: Joi.number().min(1).max(5),
+        lte: Joi.number().min(1).max(5),
+      })
+    ),
     category: Joi.string(),
     slug: Joi.string(),
     destination: Joi.string().custom(objectId),

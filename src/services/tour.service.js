@@ -17,7 +17,8 @@ const getTourStats = async () => {
   const stats = await Tour.aggregate([
     {
       $match: {
-        rating: { $gte: 4.5 },
+        secretTour: { $ne: true },
+        ratingsAverage: { $gte: 4.5 },
       },
     },
     {
@@ -25,7 +26,7 @@ const getTourStats = async () => {
         _id: { $toUpper: '$difficulty' },
         numTours: { $sum: 1 },
         averageRating: {
-          $avg: '$rating',
+          $avg: '$ratingsAverage',
         },
         averagePrice: {
           $avg: '$price',
@@ -36,6 +37,11 @@ const getTourStats = async () => {
         maxPrice: {
           $max: '$price',
         },
+      },
+    },
+    {
+      $addFields: {
+        averageRating: { $round: ['$averageRating', 1] },
       },
     },
     {
@@ -63,6 +69,7 @@ const getMonthlyPlan = async (year) => {
     { $unwind: '$startDates' },
     {
       $match: {
+        secretTour: { $ne: true },
         startDates: {
           $gte: new Date(`${year}-01-01`),
           $lte: new Date(`${year}-12-31`),

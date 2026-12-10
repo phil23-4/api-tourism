@@ -102,6 +102,11 @@ userSchema.pre('save', function (next) {
 });
 
 // QUERY MIDDLEWARE:
+userSchema.pre('countDocuments', function (next) {
+  this.where({ active: { $ne: false } });
+  next();
+});
+
 userSchema.pre(/^find/, function (next) {
   //  this points to the current query
   this.find({ active: { $ne: false } });

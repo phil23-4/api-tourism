@@ -13,11 +13,13 @@ const { Review } = require('../models');
  * @returns { Promise<review> }
  */
 const createReview = async (reviewBody) => {
-  const checkUser = await Review.find({ user: reviewBody.user, attraction: reviewBody.attraction });
+  const target = reviewBody.tour ? { tour: reviewBody.tour } : { attraction: reviewBody.attraction };
+  const existingReview = await Review.findOne({ user: reviewBody.user, ...target });
 
-  // 1) Check if the user make a review before on that attraction
-  if (checkUser.length !== 0)
-    throw new ApiError(httpStatus.FORBIDDEN, `You've already reviewed this attraction!  Use update instead.`);
+  // 1) One review per user per tour/attraction
+  if (existingReview) {
+    throw new ApiError(httpStatus.CONFLICT, 'You have already reviewed this item. Use update instead.');
+  }
 
   // 2) Create review
   const newReview = await Review.create(reviewBody);

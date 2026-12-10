@@ -1,5 +1,6 @@
 const httpStatus = require('http-status');
 const pick = require('../utils/pick');
+const applyRangeFilter = require('../utils/rangeFilter');
 const ApiError = require('../utils/ApiError');
 const catchAsync = require('../utils/catchAsync');
 const { Tour } = require('../models');
@@ -114,10 +115,10 @@ const getTours = catchAsync(async (req, res) => {
       'name',
     ]);
   }
+  applyRangeFilter(filter, ['ratingsAverage']);
   const options = pick(req.query, ['sortBy', 'limit', 'page']);
   const tour = await factoryService.queryAll(Tour, filter, options);
-  if (!tour || tour.results.length === 0) throw new ApiError(httpStatus.NOT_FOUND, 'No tours Found');
-  res.status(httpStatus.OK).json({ message: 'success', tour });
+  res.status(httpStatus.OK).json({ status: 'success', tour });
 });
 
 const getTour = catchAsync(async (req, res) => {
@@ -177,17 +178,19 @@ const getToursWithin = catchAsync(async (req, res) => {
 });
 
 const getTourDistances = catchAsync(async (req, res) => {
-  const distance = await distanceService.getDistances(Tour, req.params);
+  const distance = await distanceService.getDistances(Tour, req.params, {
+    match: { secretTour: { $ne: true } },
+  });
   res.status(httpStatus.OK).json({ results: distance.length, distance });
 });
 
 const tourStats = catchAsync(async (req, res) => {
-  const stats = await tourService.getAttractionStats();
+  const stats = await tourService.getTourStats();
   res.status(httpStatus.OK).json({ stats });
 });
 
 const tourMonthlyPlan = catchAsync(async (req, res) => {
-  const year = req.params.year * 1;
+  const year = Number(req.params.year);
   const plan = await tourService.getMonthlyPlan(year);
   res.status(httpStatus.OK).json({ plan });
 });

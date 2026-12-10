@@ -6,43 +6,54 @@ const ApiError = require('../utils/ApiError');
  * @param {Object} destinationParams
  * @returns {Promise<Model>}
  */
-const getPlacesWithin = async (Model, destinationParams) => {
-  // "/places-within/233/center/34.111745,-118.113491/unit/mi",
-  const { distance, latLng, unit } = destinationParams;
-  const [lat, lng] = latLng.split(',');
-
-  if (!lat || !lng) {
-    throw new ApiError(httpStatus.BAD_REQUEST, 'Please provide latitude and longitude in the format lat, lng');
+const parseCoordinates = ({ latLng }) => {
+  if (typeof latLng !== 'string') {
+    throw new ApiError(httpStatus.BAD_REQUEST, 'Please provide latitude and longitude in the format lat,lng');
   }
 
-  const radius = unit === 'mi' ? distance / 3963.2 : distance / 6378.1;
+  const [lat, lng] = latLng.split(',').map(Number);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+    throw new ApiError(httpStatus.BAD_REQUEST, 'Please provide a valid latitude and longitude');
+  }
 
+  return { lat, lng };
+};
+
+const getPlacesWithin = async (Model, destinationParams) => {
+  // "/places-within/233/center/34.111745,-118.113491/unit/mi",
+  const { distance, unit } = destinationParams;
+  const { lat, lng } = parseCoordinates(destinationParams);
+  const radiusKm = Number(distance);
+  if (!Number.isFinite(radiusKm) || radiusKm <= 0) {
+    throw new ApiError(httpStatus.BAD_REQUEST, 'Please provide a positive distance');
+  }
+
+  const radius = unit === 'mi' ? radiusKm / 3963.2 : radiusKm / 6378.1;
+
+  // GeoJSON coordinates are [longitude, latitude]. The route receives lat,lng.
   const places = await Model.find({
-    location: { $geoWithin: { $centerSphere: [[lat, lng], radius] } },
+    location: { $geoWithin: { $centerSphere: [[lng, lat], radius] } },
   });
   return places;
 };
 
-const getDistances = async (Model, destinationParams) => {
+const getDistances = async (Model, destinationParams, { match = {} } = {}) => {
   // "/distances/34.111745,-118.113491/unit/mi",
-  const { latLng, unit } = destinationParams;
-  const [lat, lng] = latLng.split(',');
-
+  const { unit } = destinationParams;
+  const { lat, lng } = parseCoordinates(destinationParams);
   const multiplier = unit === 'mi' ? 0.000621371 : 0.001;
-
-  if (!lat || !lng) {
-    throw new ApiError(httpStatus.BAD_REQUEST, 'Please provide latitude and longitude in the format lat, lng');
-  }
 
   const distances = await Model.aggregate([
     {
       $geoNear: {
-        near: { type: 'Point', coordinates: [lat * 1, lng * 1] },
+        // GeoJSON coordinates are [longitude, latitude]
+        near: { type: 'Point', coordinates: [lng, lat] },
         distanceField: 'distance',
         distanceMultiplier: multiplier,
         spherical: true,
       },
     },
+    { $match: match },
     {
       $project: {
         distance: 1,

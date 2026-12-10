@@ -31,4 +31,19 @@ router
   )
   .delete(auth('manageUser'), validate(profileValidation.deleteProfile), profileController.deleteProfile);
 
+// Canonical /v1/profiles/:profileId routes. The root routes above remain for
+// the legacy /v1/users/:profileId/profile mount.
+router
+  .route('/:profileId')
+  .get(auth('manageUser'), validate(profileValidation.getProfile), profileController.getProfile)
+  .patch(
+    auth('manageUser'),
+    singleFile('tourism/users', 'photo'),
+    parseJsonFields(['personal_info', 'contact_details', 'emergency_contacts']),
+    validate(profileValidation.updateProfile),
+    uploadFiles({ transformation: TRANSFORMATIONS.userPhoto }),
+    profileController.updateProfile
+  )
+  .delete(auth('manageUser'), validate(profileValidation.deleteProfile), profileController.deleteProfile);
+
 module.exports = router;

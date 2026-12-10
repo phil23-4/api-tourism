@@ -49,6 +49,46 @@ describe('Review routes', () => {
     });
   });
 
+  describe('review uniqueness', () => {
+    test('should allow different users to review the same tour', async () => {
+      await insertUsers([userOne, userTwo]);
+      const tour = await createTour();
+
+      await request(app)
+        .post(`/v1/tours/${tour._id}/reviews`)
+        .set('Authorization', `Bearer ${userOneAccessToken}`)
+        .send({ review: 'A genuinely excellent experience', rating: 5 })
+        .expect(httpStatus.CREATED);
+
+      await request(app)
+        .post(`/v1/tours/${tour._id}/reviews`)
+        .set('Authorization', `Bearer ${userTwoAccessToken}`)
+        .send({ review: 'Another excellent experience', rating: 4 })
+        .expect(httpStatus.CREATED);
+
+      expect(await Review.countDocuments({ tour: tour._id })).toBe(2);
+    });
+
+    test('should reject a second review from the same user with 409', async () => {
+      await insertUsers([userOne]);
+      const tour = await createTour();
+
+      await request(app)
+        .post(`/v1/tours/${tour._id}/reviews`)
+        .set('Authorization', `Bearer ${userOneAccessToken}`)
+        .send({ review: 'A genuinely excellent experience', rating: 5 })
+        .expect(httpStatus.CREATED);
+
+      await request(app)
+        .post(`/v1/tours/${tour._id}/reviews`)
+        .set('Authorization', `Bearer ${userOneAccessToken}`)
+        .send({ review: 'A second review attempt', rating: 4 })
+        .expect(httpStatus.CONFLICT);
+
+      expect(await Review.countDocuments({ tour: tour._id })).toBe(1);
+    });
+  });
+
   describe('PATCH /v1/tours/:tourId/reviews/:reviewId', () => {
     test('should allow the original reviewer to update the review', async () => {
       await insertUsers([userOne]);

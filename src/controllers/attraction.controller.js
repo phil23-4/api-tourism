@@ -1,5 +1,6 @@
 const httpStatus = require('http-status');
 const pick = require('../utils/pick');
+const applyRangeFilter = require('../utils/rangeFilter');
 const ApiError = require('../utils/ApiError');
 const catchAsync = require('../utils/catchAsync');
 const { Attraction } = require('../models');
@@ -104,11 +105,9 @@ const getAttractions = catchAsync(async (req, res) => {
   // let filter = {};
   // if (req.params.attractionId) filter = pick(req.query, ['name', 'ratingsAverage'], { attraction: req.params.attractionId });
   const filter = pick(req.query, ['ratingsAverage', 'attractionName', 'slug', 'category', 'destination']);
+  applyRangeFilter(filter, ['ratingsAverage']);
   const options = pick(req.query, ['sortBy', 'limit', 'page']);
   const attractions = await factoryService.queryAll(Attraction, filter, options);
-  if (!attractions || attractions.results.length === 0) {
-    throw new ApiError(httpStatus.NOT_FOUND, 'No Attractions Found');
-  }
   res.status(httpStatus.OK).json({ status: 'success', attractions });
 });
 

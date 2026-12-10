@@ -77,10 +77,9 @@ const tourSchema = Schema(
       select: false,
     },
     location: {
-      // GeoJSON
+      // GeoJSON. No default type: a missing location must stay absent, not become a partial Point.
       type: {
         type: String,
-        default: 'Point',
         enum: ['Point'],
       },
       coordinates: [Number],
@@ -120,7 +119,7 @@ tourSchema.plugin(paginate);
 
 tourSchema.index({ price: 1, ratingsAverage: -1 });
 tourSchema.index({ slug: 1 });
-tourSchema.index({ startLocation: '2dsphere' });
+tourSchema.index({ location: '2dsphere' });
 tourSchema.virtual('durationWeeks').get(function () {
   return this.duration / 7;
 });
@@ -145,6 +144,11 @@ tourSchema.pre('save', function (next) {
 }); */
 
 // QUERY MIDDLEWARE:
+tourSchema.pre('countDocuments', function (next) {
+  this.where({ secretTour: { $ne: true } });
+  next();
+});
+
 tourSchema.pre(/^find/, function (next) {
   this.find({ secretTour: { $ne: true } });
   this.start = Date.now();

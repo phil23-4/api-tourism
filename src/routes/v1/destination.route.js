@@ -1,7 +1,7 @@
 const express = require('express');
 const auth = require('../../middlewares/auth');
 const validate = require('../../middlewares/validate');
-const { destinationValidation } = require('../../validations');
+const { destinationValidation, geoValidation } = require('../../validations');
 const { destinationController } = require('../../controllers');
 const { singleFile } = require('../../utils/multer');
 const parseJsonFields = require('../../middlewares/parseJsonFields');
@@ -45,7 +45,9 @@ router
   )
   .delete(auth('manageDestinations'), validate(destinationValidation.deleteDestination), deleteDestination);
 
-router.route('/destinations-within/:distance/center/:latLng/unit/:unit').get(getDestinationsWithin);
+router
+  .route('/destinations-within/:distance/center/:latLng/unit/:unit')
+  .get(validate(geoValidation.within), getDestinationsWithin);
 
-router.route('/distances/:latLng/unit/:unit').get(getDestinationDistances);
+router.route('/distances/:latLng/unit/:unit').get(validate(geoValidation.distances), getDestinationDistances);
 module.exports = router;

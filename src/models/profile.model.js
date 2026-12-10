@@ -56,6 +56,11 @@ profileSchema.plugin(toJSON);
 profileSchema.plugin(paginate);
 
 // QUERY MIDDLEWARE:
+profileSchema.pre('countDocuments', function (next) {
+  this.where({ profile_status: { $ne: false } });
+  next();
+});
+
 profileSchema.pre(/^find/, function (next) {
   //  this points to the current query
   this.find({ profile_status: { $ne: false } });

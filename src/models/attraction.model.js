@@ -99,7 +99,6 @@ const attractionSchema = Schema(
 attractionSchema.plugin(toJSON);
 attractionSchema.plugin(paginate);
 
-attractionSchema.index({ attractionName: 1, destination: 1, review: 1 }, { unique: true });
 attractionSchema.index({ slug: 1 });
 attractionSchema.index({ location: '2dsphere' });
 

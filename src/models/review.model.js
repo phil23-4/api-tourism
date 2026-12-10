@@ -50,7 +50,10 @@ const reviewSchema = Schema(
 reviewSchema.plugin(toJSON);
 reviewSchema.plugin(paginate);
 
-reviewSchema.index({ tour: 1, attraction: 1 }, { unique: true });
+reviewSchema.index({ user: 1, tour: 1 }, { unique: true, partialFilterExpression: { tour: { $exists: true } } });
+reviewSchema.index({ user: 1, attraction: 1 }, { unique: true, partialFilterExpression: { attraction: { $exists: true } } });
+reviewSchema.index({ tour: 1 });
+reviewSchema.index({ attraction: 1 });
 
 reviewSchema.statics.calcAverageRatings = async function (tourId, attractionId) {
   const model = tourId ? Tour : Attraction;

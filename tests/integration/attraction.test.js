@@ -298,7 +298,7 @@ describe('Attraction routes', () => {
         .field('attractionName', 'Duplicate Attraction')
         .field('location', JSON.stringify({ type: 'Point', coordinates: [31.05, -17.83] }))
         .attach('mainImage', png, 'orphan.png')
-        .expect(httpStatus.INTERNAL_SERVER_ERROR);
+        .expect(httpStatus.CONFLICT);
 
       expect(cleanup).toHaveBeenCalledWith([expect.objectContaining({ publicId: 'tourism/attractions/orphan' })]);
     });

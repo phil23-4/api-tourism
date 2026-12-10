@@ -117,6 +117,32 @@ describe('Tour routes', () => {
       expect(res.body.tour.results).toHaveLength(1);
     });
 
+    test('should apply a ratingsAverage range filter', async () => {
+      await Tour.create({
+        name: 'High Rating Tour',
+        duration: 1,
+        maxGroupSize: 1,
+        difficulty: 'easy',
+        price: 100,
+        description: 'High',
+        ratingsAverage: 4.8,
+      });
+      await Tour.create({
+        name: 'Lower Rating Tour',
+        duration: 1,
+        maxGroupSize: 1,
+        difficulty: 'easy',
+        price: 100,
+        description: 'Lower',
+        ratingsAverage: 4.6,
+      });
+
+      const res = await request(app).get('/v1/tours').query({ 'ratingsAverage[gte]': 4.7 }).expect(httpStatus.OK);
+
+      expect(res.body.tour.totalResults).toBe(1);
+      expect(res.body.tour.results[0].name).toBe('High Rating Tour');
+    });
+
     test('should reject an unknown sort field', async () => {
       await request(app).get('/v1/tours').query({ sortBy: 'secretTour:desc' }).expect(httpStatus.BAD_REQUEST);
     });

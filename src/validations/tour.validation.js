@@ -97,10 +97,16 @@ const updateTour = {
   }),
 };
 
+const monthlyPlan = {
+  params: Joi.object().keys({
+    year: Joi.number().integer().min(1970).max(2100).required(),
+  }),
+};
+
 const deleteTour = {
   params: Joi.object().keys({
     tourId: Joi.string().custom(objectId).required(),
   }),
 };
 
-module.exports = { createTour, getTours, getTour, getTourBySlug, updateTour, deleteTour };
+module.exports = { createTour, getTours, getTour, getTourBySlug, updateTour, deleteTour, monthlyPlan };

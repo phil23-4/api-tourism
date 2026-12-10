@@ -8,10 +8,30 @@ const ApiError = require('../utils/ApiError');
 const errorConverter = (err, req, res, next) => {
   let error = err;
   if (!(error instanceof ApiError)) {
-    const statusCode =
-      error.statusCode || (error instanceof mongoose.Error ? httpStatus.BAD_REQUEST : httpStatus.INTERNAL_SERVER_ERROR);
-    const message = error.message || httpStatus[statusCode];
-    error = new ApiError(statusCode, message, false, err.stack);
+    let statusCode;
+    let message;
+    let isOperational = false;
+
+    if (error.code === 11000) {
+      statusCode = httpStatus.CONFLICT;
+      message = 'Duplicate field value';
+      isOperational = true;
+    } else if (error instanceof mongoose.Error.ValidationError) {
+      statusCode = httpStatus.BAD_REQUEST;
+      message = error.message;
+      isOperational = true;
+    } else if (error instanceof mongoose.Error.CastError) {
+      statusCode = httpStatus.BAD_REQUEST;
+      message = `Invalid ${error.path || 'value'}`;
+      isOperational = true;
+    } else {
+      statusCode =
+        error.statusCode || (error instanceof mongoose.Error ? httpStatus.BAD_REQUEST : httpStatus.INTERNAL_SERVER_ERROR);
+      message = error.message || httpStatus[statusCode];
+      isOperational = Boolean(error.statusCode);
+    }
+
+    error = new ApiError(statusCode, message, isOperational, err.stack);
   }
   next(error);
 };

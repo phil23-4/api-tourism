@@ -68,8 +68,7 @@ const getReviews = catchAsync(async (req, res) => {
   }
   const options = pick(req.query, ['sortBy', 'limit', 'page']);
   const review = await factoryService.queryAll(Review, filter, options);
-  if (!review || review.results.length === 0) throw new ApiError(httpStatus.NOT_FOUND, 'No Reviews Found');
-  res.status(httpStatus.OK).json({ message: 'success', review });
+  res.status(httpStatus.OK).json({ status: 'success', review });
 });
 
 /**

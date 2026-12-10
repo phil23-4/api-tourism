@@ -29,7 +29,7 @@ describe('Error middlewares', () => {
         expect.objectContaining({
           statusCode: error.statusCode,
           message: error.message,
-          isOperational: false,
+          isOperational: true,
         })
       );
     });
@@ -62,7 +62,7 @@ describe('Error middlewares', () => {
         expect.objectContaining({
           statusCode: error.statusCode,
           message: httpStatus[error.statusCode],
-          isOperational: false,
+          isOperational: true,
         })
       );
     });
@@ -75,6 +75,52 @@ describe('Error middlewares', () => {
       errorConverter(error, httpMocks.createRequest(), httpMocks.createResponse(), next);
 
       expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: httpStatus.REQUEST_ENTITY_TOO_LARGE }));
+    });
+
+    test('should convert a duplicate-key error to an operational 409', () => {
+      const error = Object.assign(new Error('E11000 duplicate key'), { code: 11000 });
+      const next = jest.fn();
+
+      errorConverter(error, httpMocks.createRequest(), httpMocks.createResponse(), next);
+
+      expect(next).toHaveBeenCalledWith(
+        expect.objectContaining({
+          statusCode: httpStatus.CONFLICT,
+          message: 'Duplicate field value',
+          isOperational: true,
+        })
+      );
+    });
+
+    test('should convert a Mongoose validation error to an operational 400', () => {
+      const error = new mongoose.Error.ValidationError();
+      error.message = 'Validation failed';
+      const next = jest.fn();
+
+      errorConverter(error, httpMocks.createRequest(), httpMocks.createResponse(), next);
+
+      expect(next).toHaveBeenCalledWith(
+        expect.objectContaining({
+          statusCode: httpStatus.BAD_REQUEST,
+          message: 'Validation failed',
+          isOperational: true,
+        })
+      );
+    });
+
+    test('should convert a CastError to an operational 400', () => {
+      const error = new mongoose.Error.CastError('ObjectId', 'bad-id', '_id');
+      const next = jest.fn();
+
+      errorConverter(error, httpMocks.createRequest(), httpMocks.createResponse(), next);
+
+      expect(next).toHaveBeenCalledWith(
+        expect.objectContaining({
+          statusCode: httpStatus.BAD_REQUEST,
+          message: 'Invalid _id',
+          isOperational: true,
+        })
+      );
     });
 
     test('should convert a Mongoose error to ApiError with status 400 and preserve its message', () => {

@@ -68,6 +68,9 @@ yarn test:watch
 
 # run test coverage
 yarn coverage
+
+# one-off legacy index migration (run before deploying this schema)
+yarn migrate:indexes
 ```
 
 Tests require a dedicated MongoDB database whose name ends with `_test`, supplied through

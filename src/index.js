@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const app = require('./app');
 const config = require('./config/config');
 const logger = require('./config/logger');
+const models = require('./models');
 const retry = require('./utils/retry');
 
 let server;
@@ -62,6 +63,9 @@ const shutdown = async (reason, exitCode = 0) => {
 const start = async () => {
   await connectWithRetry();
   logger.info('Connected to MongoDB');
+  // Build/verify indexes before accepting traffic (unique, TTL, and 2dsphere).
+  await Promise.all(Object.values(models).map((model) => model.init()));
+  logger.info('Database indexes ready');
 
   server = app.listen(config.port, () => {
     logger.info(`Listening on port ${config.port}`);

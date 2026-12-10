@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const config = require('../../src/config/config');
+const models = require('../../src/models');
 
 const getDatabaseName = (uri) => {
   const withoutQuery = uri.split('?')[0].replace(/\/$/, '');
@@ -25,6 +26,8 @@ const getTestDatabaseUrl = () => {
 const setupTestDB = () => {
   beforeAll(async () => {
     await mongoose.connect(getTestDatabaseUrl());
+    // Wait for unique/geospatial/TTL indexes before tests query them.
+    await Promise.all(Object.values(models).map((model) => model.init()));
   });
 
   beforeEach(async () => {
