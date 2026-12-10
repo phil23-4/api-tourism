@@ -12,7 +12,7 @@ router.post('/logout', validate(authValidation.logout), authController.logout);
 router.post('/refresh-tokens', validate(authValidation.refreshTokens), authController.refreshTokens);
 router.post('/forgot-password', validate(authValidation.forgotPassword), authController.forgotPassword);
 router.post('/reset-password', validate(authValidation.resetPassword), authController.resetPassword);
-router.patch('/change-password', auth(), authController.changePassword);
+router.patch('/change-password', auth(), validate(authValidation.changePassword), authController.changePassword);
 router.post('/send-verification-email', auth(), authController.sendVerificationEmail);
 router.post('/verify-email', validate(authValidation.verifyEmail), authController.verifyEmail);
 
@@ -38,11 +38,11 @@ module.exports = router;
  *           schema:
  *             type: object
  *             required:
- *               - name
+ *               - username
  *               - email
  *               - password
  *             properties:
- *               name:
+ *               username:
  *                 type: string
  *               email:
  *                 type: string
@@ -54,7 +54,7 @@ module.exports = router;
  *                 minLength: 8
  *                 description: At least one number and one letter
  *             example:
- *               name: fake name
+ *               username: fake name
  *               email: fake@example.com
  *               password: password1
  *     responses:
@@ -214,10 +214,10 @@ module.exports = router;
  *     parameters:
  *       - in: query
  *         name: token
- *         required: true
+ *         required: false
  *         schema:
  *           type: string
- *         description: The reset password token
+ *         description: Deprecated query form; prefer sending the token in the request body
  *     requestBody:
  *       required: true
  *       content:
@@ -227,12 +227,16 @@ module.exports = router;
  *             required:
  *               - password
  *             properties:
+ *               token:
+ *                 type: string
+ *                 description: The reset password token (preferred over the query parameter)
  *               password:
  *                 type: string
  *                 format: password
  *                 minLength: 8
  *                 description: At least one number and one letter
  *             example:
+ *               token: reset-token
  *               password: password1
  *     responses:
  *       "204":
@@ -273,10 +277,20 @@ module.exports = router;
  *     parameters:
  *       - in: query
  *         name: token
- *         required: true
+ *         required: false
  *         schema:
  *           type: string
- *         description: The verify email token
+ *         description: Deprecated query form; prefer sending the token in the request body
+ *     requestBody:
+ *       required: false
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               token:
+ *                 type: string
+ *                 description: The verify email token
  *     responses:
  *       "204":
  *         description: No content
@@ -289,4 +303,39 @@ module.exports = router;
  *             example:
  *               code: 401
  *               message: verify email failed
+ */
+
+/**
+ * @swagger
+ * /auth/change-password:
+ *   patch:
+ *     summary: Change the authenticated user's password
+ *     tags: [Auth]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - currentPassword
+ *               - password
+ *             properties:
+ *               currentPassword:
+ *                 type: string
+ *                 format: password
+ *               password:
+ *                 type: string
+ *                 format: password
+ *                 minLength: 8
+ *                 description: At least one number and one letter
+ *     responses:
+ *       "200":
+ *         description: Password changed; existing refresh tokens are revoked
+ *       "400":
+ *         description: Current password is wrong or the new password is invalid
+ *       "401":
+ *         $ref: '#/components/responses/Unauthorized'
  */

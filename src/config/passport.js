@@ -6,6 +6,9 @@ const { User } = require('../models');
 const jwtOptions = {
   secretOrKey: config.jwt.secret,
   jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
+  algorithms: ['HS256'],
+  ...(config.jwt.issuer && { issuer: config.jwt.issuer }),
+  ...(config.jwt.audience && { audience: config.jwt.audience }),
 };
 
 const jwtVerify = async (payload, done) => {
@@ -15,6 +18,15 @@ const jwtVerify = async (payload, done) => {
     }
     const user = await User.findById(payload.sub);
     if (!user) {
+      return done(null, false);
+    }
+    const currentPasswordChangedAt = user.passwordChangedAt ? new Date(user.passwordChangedAt).getTime() : 0;
+    if (payload.pwdAt !== undefined && payload.pwdAt !== currentPasswordChangedAt) {
+      // Exact millisecond comparison for tokens issued by this version.
+      return done(null, false);
+    }
+    if (payload.pwdAt === undefined && user.changedPasswordAfter(payload.iat)) {
+      // Backwards-compatible check for tokens issued before pwdAt existed.
       return done(null, false);
     }
     done(null, user);

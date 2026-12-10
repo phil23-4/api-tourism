@@ -260,6 +260,8 @@ After the access token expires, a new access token can be generated, by making a
 
 A refresh token is valid for 30 days. You can modify this expiration time by changing the `JWT_REFRESH_EXPIRATION_DAYS` environment variable in the .env file.
 
+Changing or resetting a password revokes every refresh token and invalidates previously issued access tokens, so clients must authenticate again. `POST /v1/auth/forgot-password` always returns `204`, whether or not the account exists, to prevent account enumeration. Reset and verification tokens are accepted in the JSON request body (preferred) or the query string (deprecated).
+
 ## Authorization
 
 The `auth` middleware can also be used to require certain rights/permissions to access a route.

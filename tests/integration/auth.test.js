@@ -272,17 +272,25 @@ describe('Auth routes', () => {
       await request(app).post('/v1/auth/forgot-password').send().expect(httpStatus.BAD_REQUEST);
     });
 
-    test('should return 404 if email does not belong to any user', async () => {
-      await request(app).post('/v1/auth/forgot-password').send({ email: userOne.email }).expect(httpStatus.NOT_FOUND);
+    test('should return 204 and send no email if the account does not exist', async () => {
+      const sendResetPasswordEmailSpy = jest.spyOn(emailService, 'sendResetPasswordEmail');
+
+      await request(app).post('/v1/auth/forgot-password').send({ email: userOne.email }).expect(httpStatus.NO_CONTENT);
+
+      expect(sendResetPasswordEmailSpy).not.toHaveBeenCalled();
     });
   });
 
   describe('POST /v1/auth/reset-password', () => {
-    test('should return 204 and reset the password', async () => {
+    test('should return 204, reset the password, and revoke refresh tokens', async () => {
       await insertUsers([userOne]);
       const expires = moment().add(config.jwt.resetPasswordExpirationMinutes, 'minutes');
       const resetPasswordToken = tokenService.generateToken(userOne._id, expires, tokenTypes.RESET_PASSWORD);
       await tokenService.saveToken(resetPasswordToken, userOne._id, expires, tokenTypes.RESET_PASSWORD);
+
+      const refreshTokenExpires = moment().add(config.jwt.refreshExpirationDays, 'days');
+      const refreshToken = tokenService.generateToken(userOne._id, refreshTokenExpires, tokenTypes.REFRESH);
+      await tokenService.saveToken(refreshToken, userOne._id, refreshTokenExpires, tokenTypes.REFRESH);
 
       await request(app)
         .post('/v1/auth/reset-password')
@@ -296,6 +304,27 @@ describe('Auth routes', () => {
 
       const dbResetPasswordTokenCount = await Token.countDocuments({ user: userOne._id, type: tokenTypes.RESET_PASSWORD });
       expect(dbResetPasswordTokenCount).toBe(0);
+
+      await request(app).post('/v1/auth/refresh-tokens').send({ refreshToken }).expect(httpStatus.UNAUTHORIZED);
+      await request(app)
+        .get('/v1/users/me')
+        .set('Authorization', `Bearer ${userOneAccessToken}`)
+        .expect(httpStatus.UNAUTHORIZED);
+    });
+
+    test('should accept the reset token in the request body', async () => {
+      await insertUsers([userOne]);
+      const expires = moment().add(config.jwt.resetPasswordExpirationMinutes, 'minutes');
+      const resetPasswordToken = tokenService.generateToken(userOne._id, expires, tokenTypes.RESET_PASSWORD);
+      await tokenService.saveToken(resetPasswordToken, userOne._id, expires, tokenTypes.RESET_PASSWORD);
+
+      await request(app)
+        .post('/v1/auth/reset-password')
+        .send({ token: resetPasswordToken, password: 'password2' })
+        .expect(httpStatus.NO_CONTENT);
+
+      const dbUser = await User.findById(userOne._id);
+      expect(await bcrypt.compare('password2', dbUser.password)).toBe(true);
     });
 
     test('should return 400 if reset password token is missing', async () => {
@@ -391,6 +420,18 @@ describe('Auth routes', () => {
       expect(dbVerifyEmailToken).toBeDefined();
     });
 
+    test('should not send another verification email when the account is already verified', async () => {
+      await insertUsers([{ ...userOne, isEmailVerified: true }]);
+      const sendVerificationEmailSpy = jest.spyOn(emailService, 'sendVerificationEmail');
+
+      await request(app)
+        .post('/v1/auth/send-verification-email')
+        .set('Authorization', `Bearer ${userOneAccessToken}`)
+        .expect(httpStatus.NO_CONTENT);
+
+      expect(sendVerificationEmailSpy).not.toHaveBeenCalled();
+    });
+
     test('should return 401 error if access token is missing', async () => {
       await insertUsers([userOne]);
 
@@ -420,6 +461,17 @@ describe('Auth routes', () => {
         type: tokenTypes.VERIFY_EMAIL,
       });
       expect(dbVerifyEmailToken).toBe(0);
+    });
+
+    test('should accept the verification token in the request body', async () => {
+      await insertUsers([userOne]);
+      const expires = moment().add(config.jwt.verifyEmailExpirationMinutes, 'minutes');
+      const verifyEmailToken = tokenService.generateToken(userOne._id, expires);
+      await tokenService.saveToken(verifyEmailToken, userOne._id, expires, tokenTypes.VERIFY_EMAIL);
+
+      await request(app).post('/v1/auth/verify-email').send({ token: verifyEmailToken }).expect(httpStatus.NO_CONTENT);
+
+      expect((await User.findById(userOne._id)).isEmailVerified).toBe(true);
     });
 
     test('should return 400 if verify email token is missing', async () => {
@@ -463,6 +515,80 @@ describe('Auth routes', () => {
         .post('/v1/auth/verify-email')
         .query({ token: verifyEmailToken })
         .send()
+        .expect(httpStatus.UNAUTHORIZED);
+    });
+  });
+
+  describe('PATCH /v1/auth/change-password', () => {
+    const changePassword = (token, body) =>
+      request(app).patch('/v1/auth/change-password').set('Authorization', `Bearer ${token}`).send(body);
+
+    test('should change the password, revoke refresh tokens, and invalidate old access tokens', async () => {
+      await insertUsers([userOne]);
+      const refreshExpires = moment().add(config.jwt.refreshExpirationDays, 'days');
+      const refreshToken = tokenService.generateToken(userOne._id, refreshExpires, tokenTypes.REFRESH);
+      await tokenService.saveToken(refreshToken, userOne._id, refreshExpires, tokenTypes.REFRESH);
+
+      await changePassword(userOneAccessToken, { currentPassword: 'password1', password: 'newPassword1' }).expect(
+        httpStatus.OK
+      );
+
+      await request(app).post('/v1/auth/refresh-tokens').send({ refreshToken }).expect(httpStatus.UNAUTHORIZED);
+      await request(app)
+        .get('/v1/users/me')
+        .set('Authorization', `Bearer ${userOneAccessToken}`)
+        .expect(httpStatus.UNAUTHORIZED);
+
+      await request(app)
+        .post('/v1/auth/login')
+        .send({ email: userOne.email, password: 'newPassword1' })
+        .expect(httpStatus.OK);
+      await request(app)
+        .post('/v1/auth/login')
+        .send({ email: userOne.email, password: 'password1' })
+        .expect(httpStatus.UNAUTHORIZED);
+    });
+
+    test('should return 400 if the current password is wrong', async () => {
+      await insertUsers([userOne]);
+
+      await changePassword(userOneAccessToken, { currentPassword: 'wrongPassword1', password: 'newPassword1' }).expect(
+        httpStatus.BAD_REQUEST
+      );
+    });
+
+    test('should return 400 if the new password matches the current password', async () => {
+      await insertUsers([userOne]);
+
+      await changePassword(userOneAccessToken, { currentPassword: 'password1', password: 'password1' }).expect(
+        httpStatus.BAD_REQUEST
+      );
+    });
+
+    test('should return 400 if the new password is weak', async () => {
+      await insertUsers([userOne]);
+
+      await changePassword(userOneAccessToken, { currentPassword: 'password1', password: 'password' }).expect(
+        httpStatus.BAD_REQUEST
+      );
+    });
+
+    test('should return 400 if the body is missing', async () => {
+      await insertUsers([userOne]);
+
+      await request(app)
+        .patch('/v1/auth/change-password')
+        .set('Authorization', `Bearer ${userOneAccessToken}`)
+        .send()
+        .expect(httpStatus.BAD_REQUEST);
+    });
+
+    test('should return 401 if the access token is missing', async () => {
+      await insertUsers([userOne]);
+
+      await request(app)
+        .patch('/v1/auth/change-password')
+        .send({ currentPassword: 'password1', password: 'newPassword1' })
         .expect(httpStatus.UNAUTHORIZED);
     });
   });

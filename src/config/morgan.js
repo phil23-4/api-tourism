@@ -4,9 +4,16 @@ const logger = require('./logger');
 
 morgan.token('message', (req, res) => res.locals.errorMessage || '');
 
+const SENSITIVE_QUERY_PARAM =
+  /([?&](?:token|access_token|accessToken|refresh_token|refreshToken|resetToken|verifyToken)=)[^&#]*/gi;
+
+const redactUrl = (url = '') => url.replace(SENSITIVE_QUERY_PARAM, '$1[REDACTED]');
+
+morgan.token('safeUrl', (req) => redactUrl(req.originalUrl));
+
 const getIpFormat = () => (config.env === 'production' ? ':remote-addr - ' : '');
-const successResponseFormat = `${getIpFormat()}:method :url :status - :response-time ms`;
-const errorResponseFormat = `${getIpFormat()}:method :url :status - :response-time ms - message: :message`;
+const successResponseFormat = `${getIpFormat()}:method :safeUrl :status - :response-time ms`;
+const errorResponseFormat = `${getIpFormat()}:method :safeUrl :status - :response-time ms - message: :message`;
 
 const successHandler = morgan(successResponseFormat, {
   skip: (req, res) => res.statusCode >= 400,
@@ -21,4 +28,5 @@ const errorHandler = morgan(errorResponseFormat, {
 module.exports = {
   successHandler,
   errorHandler,
+  redactUrl,
 };

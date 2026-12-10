@@ -17,6 +17,8 @@ const envVarsSchema = Joi.object()
       .description('Dedicated test database url; database name must end with _test'),
     DB_PASSWORD: Joi.string().description('Database password'),
     JWT_SECRET: Joi.string().required().description('JWT secret key'),
+    JWT_ISSUER: Joi.string().optional().description('Optional JWT issuer claim'),
+    JWT_AUDIENCE: Joi.string().optional().description('Optional JWT audience claim'),
     JWT_ACCESS_EXPIRATION_MINUTES: Joi.number().default(30).description('minutes after which access tokens expire'),
     JWT_REFRESH_EXPIRATION_DAYS: Joi.number().default(30).description('days after which refresh tokens expire'),
     JWT_RESET_PASSWORD_EXPIRATION_MINUTES: Joi.number()
@@ -61,6 +63,8 @@ module.exports = {
   },
   jwt: {
     secret: envVars.JWT_SECRET,
+    issuer: envVars.JWT_ISSUER,
+    audience: envVars.JWT_AUDIENCE,
     accessExpirationMinutes: envVars.JWT_ACCESS_EXPIRATION_MINUTES,
     refreshExpirationDays: envVars.JWT_REFRESH_EXPIRATION_DAYS,
     resetPasswordExpirationMinutes: envVars.JWT_RESET_PASSWORD_EXPIRATION_MINUTES,

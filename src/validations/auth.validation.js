@@ -36,16 +36,27 @@ const forgotPassword = {
 
 const resetPassword = {
   query: Joi.object().keys({
-    token: Joi.string().required(),
+    token: Joi.string(),
   }),
   body: Joi.object().keys({
+    token: Joi.string(),
     password: Joi.string().required().custom(password),
   }),
 };
 
 const verifyEmail = {
   query: Joi.object().keys({
-    token: Joi.string().required(),
+    token: Joi.string(),
+  }),
+  body: Joi.object().keys({
+    token: Joi.string(),
+  }),
+};
+
+const changePassword = {
+  body: Joi.object().keys({
+    currentPassword: Joi.string().required(),
+    password: Joi.string().required().custom(password),
   }),
 };
 
@@ -57,4 +68,5 @@ module.exports = {
   forgotPassword,
   resetPassword,
   verifyEmail,
+  changePassword,
 };

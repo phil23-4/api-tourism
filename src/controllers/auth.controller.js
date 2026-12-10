@@ -1,5 +1,6 @@
 const httpStatus = require('http-status');
 const catchAsync = require('../utils/catchAsync');
+const ApiError = require('../utils/ApiError');
 const { authService, userService, tokenService, emailService } = require('../services');
 
 const register = catchAsync(async (req, res) => {
@@ -27,23 +28,37 @@ const refreshTokens = catchAsync(async (req, res) => {
 
 const forgotPassword = catchAsync(async (req, res) => {
   const resetPasswordToken = await tokenService.generateResetPasswordToken(req.body.email);
-  await emailService.sendResetPasswordEmail(req.body.email, resetPasswordToken);
+  // Always return 204: revealing whether the email exists enables account enumeration.
+  if (resetPasswordToken) {
+    await emailService.sendResetPasswordEmail(req.body.email, resetPasswordToken);
+  }
   res.status(httpStatus.NO_CONTENT).send();
 });
 
 const resetPassword = catchAsync(async (req, res) => {
-  await authService.resetPassword(req.query.token, req.body.password);
+  const token = req.body.token || req.query.token;
+  if (!token) {
+    throw new ApiError(httpStatus.BAD_REQUEST, 'A reset password token is required');
+  }
+  await authService.resetPassword(token, req.body.password);
   res.status(httpStatus.NO_CONTENT).send();
 });
 
 const sendVerificationEmail = catchAsync(async (req, res) => {
+  if (req.user.isEmailVerified) {
+    return res.status(httpStatus.NO_CONTENT).send();
+  }
   const verifyEmailToken = await tokenService.generateVerifyEmailToken(req.user);
   await emailService.sendVerificationEmail(req.user.email, verifyEmailToken);
-  res.status(httpStatus.NO_CONTENT).send();
+  return res.status(httpStatus.NO_CONTENT).send();
 });
 
 const verifyEmail = catchAsync(async (req, res) => {
-  await authService.verifyEmail(req.query.token);
+  const token = req.body.token || req.query.token;
+  if (!token) {
+    throw new ApiError(httpStatus.BAD_REQUEST, 'A verification token is required');
+  }
+  await authService.verifyEmail(token);
   res.status(httpStatus.NO_CONTENT).send();
 });
 

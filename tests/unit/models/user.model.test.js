@@ -43,6 +43,32 @@ describe('User model', () => {
     });
   });
 
+  describe('changedPasswordAfter', () => {
+    test('should return true when the token was issued before the password changed', () => {
+      const user = new User({
+        username: faker.name.findName(),
+        email: faker.internet.email().toLowerCase(),
+        password: 'password1',
+        role: 'user',
+      });
+      user.passwordChangedAt = new Date();
+
+      const issuedAt = Math.floor(user.passwordChangedAt.getTime() / 1000) - 10;
+      expect(user.changedPasswordAfter(issuedAt)).toBe(true);
+    });
+
+    test('should return false when the password has never changed', () => {
+      const user = new User({
+        username: faker.name.findName(),
+        email: faker.internet.email().toLowerCase(),
+        password: 'password1',
+        role: 'user',
+      });
+
+      expect(user.changedPasswordAfter(Math.floor(Date.now() / 1000))).toBe(false);
+    });
+  });
+
   describe('User toJSON()', () => {
     test('should not return user password when toJSON is called', () => {
       const newUser = {

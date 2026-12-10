@@ -38,6 +38,9 @@ const tokenSchema = Schema(
 // add plugin that converts mongoose to json
 tokenSchema.plugin(toJSON);
 
+// MongoDB TTL monitor removes refresh/reset/verify tokens after they expire.
+tokenSchema.index({ expires: 1 }, { expireAfterSeconds: 0 });
+
 /**
  * @typedef Token
  */

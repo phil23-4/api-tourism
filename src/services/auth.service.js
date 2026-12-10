@@ -44,6 +44,9 @@ const refreshAuth = async (refreshToken) => {
     if (!user) {
       throw new Error();
     }
+    if (!tokenService.isTokenPasswordCurrent(refreshToken, user)) {
+      throw new Error();
+    }
     await Token.findOneAndDelete({ _id: refreshTokenDoc._id });
     return tokenService.generateAuthTokens(user);
   } catch (error) {
@@ -64,8 +67,13 @@ const resetPassword = async (resetPasswordToken, newPassword) => {
     if (!user) {
       throw new Error();
     }
+    // Revoke every existing session before changing the password. If either write fails,
+    // the user can still authenticate with the old password, but no stolen session survives.
+    await Token.deleteMany({
+      user: user.id,
+      type: { $in: [tokenTypes.REFRESH, tokenTypes.RESET_PASSWORD] },
+    });
     await userService.updateUserById(user.id, { password: newPassword });
-    await Token.deleteMany({ user: user.id, type: tokenTypes.RESET_PASSWORD });
   } catch (error) {
     throw new ApiError(httpStatus.UNAUTHORIZED, 'Password reset failed');
   }
@@ -84,6 +92,9 @@ const passwordChange = async (currentPassword, password, userId) => {
     throw new ApiError(httpStatus.BAD_REQUEST, 'Please input your new Password!');
   }
   const user = await User.findById(userId).select('+password');
+  if (!user) {
+    throw new ApiError(httpStatus.NOT_FOUND, 'User not found');
+  }
   const isPasswordMatch = await user.isPasswordMatch(currentPassword);
 
   // 2) Check if currentPassword isn't the same of user password
@@ -93,7 +104,11 @@ const passwordChange = async (currentPassword, password, userId) => {
 
   // Check if new password is the same as current password
   if (!(await user.isPasswordMatch(password))) {
-    // 3) Update user password
+    // 3) Revoke existing sessions first; if the password write fails, the old password still works
+    await Token.deleteMany({
+      user: user.id,
+      type: { $in: [tokenTypes.REFRESH, tokenTypes.RESET_PASSWORD] },
+    });
     user.password = password;
     await user.save();
   } else {
