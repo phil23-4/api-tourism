@@ -2,7 +2,6 @@
 
 Zim Tourism RESTful API using Node.js, Express, and Mongoose.
 
-
 ## Table of Contents
 
 - [Features](#features)
@@ -68,6 +67,9 @@ yarn test:watch
 
 # run test coverage
 yarn coverage
+
+# seed the local development database with Zimbabwe destinations, tours, and attractions
+yarn seed:zimbabwe
 
 # one-off legacy index migration (run before deploying this schema)
 yarn migrate:indexes
@@ -320,6 +322,14 @@ This app uses pm2 in production mode, which is already configured to store the l
 
 Note: API request information (request url, response code, timestamp, etc.) are also automatically logged (using [morgan](https://github.com/expressjs/morgan)).
 
+## Zimbabwe Demo Data
+
+`yarn seed:zimbabwe` seeds the database configured by `MONGODB_URL` with 10 Zimbabwe destinations, 23 attractions, and 18 tours. The seed is idempotent and refuses the test database by default.
+
+- Set `SEED_ADMIN_EMAIL` to assign seeded content to an existing admin (otherwise `createdBy` is `null`).
+- Use `--allow-test` only for a disposable test database, and `--allow-production` only when intentionally seeding production.
+- Image URLs are illustrative Unsplash placeholders; replace them with licensed Cloudinary uploads before production use.
+
 ## Soft Deletion and Restore
 
 `DELETE` endpoints soft delete records. Deleted content is hidden from normal queries, aggregations, geo results, and virtual populations for `DELETED_RETENTION_DAYS` (default `90`). Uploaded assets are retained during this period.
@@ -435,7 +445,6 @@ To maintain a consistent coding style across different IDEs, the project contain
 ## Contributing
 
 Contributions are more than welcome! Please check out the [contributing guide](CONTRIBUTING.md).
-
 
 ## License
 

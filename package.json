@@ -26,7 +26,8 @@
     "docker:test": "docker-compose -f docker-compose.yml -f docker-compose.test.yml up",
     "postinstall": "patch-package",
     "prepare": "husky install",
-    "migrate:indexes": "node scripts/migrate-indexes.js"
+    "migrate:indexes": "node scripts/migrate-indexes.js",
+    "seed:zimbabwe": "node scripts/seed-zimbabwe.js"
   },
   "keywords": [
     "node",
