@@ -7,6 +7,11 @@
       "autorestart": true,
       "watch": false,
       "time": true,
+      "wait_ready": true,
+      "listen_timeout": 60000,
+      "kill_timeout": 15000,
+      "max_memory_restart": "512M",
+      "merge_logs": true,
       "env": {
         "NODE_ENV": "production"
       }

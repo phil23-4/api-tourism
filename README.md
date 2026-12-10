@@ -307,6 +307,15 @@ This app uses pm2 in production mode, which is already configured to store the l
 
 Note: API request information (request url, response code, timestamp, etc.) are also automatically logged (using [morgan](https://github.com/expressjs/morgan)).
 
+## Health Checks
+
+The service exposes two unauthenticated probes:
+
+- `GET /health` - liveness; returns `200` while the process is running.
+- `GET /ready` - readiness; returns `200` when MongoDB is connected and responds to a ping, otherwise `503`.
+
+Every response includes an `X-Request-Id` header (also exposed through CORS). Supply your own safe `X-Request-Id` header to correlate client requests with structured server logs.
+
 ## Custom Mongoose Plugins
 
 The app also contains 2 custom mongoose plugins that you can attach to any mongoose model schema. You can find the plugins in `src/models/plugins`.

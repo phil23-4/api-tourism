@@ -67,6 +67,16 @@ describe('Error middlewares', () => {
       );
     });
 
+    test('should preserve a non-400 status code instead of coercing it', () => {
+      const error = new Error('Payload too large');
+      error.statusCode = httpStatus.REQUEST_ENTITY_TOO_LARGE;
+      const next = jest.fn();
+
+      errorConverter(error, httpMocks.createRequest(), httpMocks.createResponse(), next);
+
+      expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: httpStatus.REQUEST_ENTITY_TOO_LARGE }));
+    });
+
     test('should convert a Mongoose error to ApiError with status 400 and preserve its message', () => {
       const error = new mongoose.Error('Any mongoose error');
       const next = jest.fn();
@@ -103,6 +113,7 @@ describe('Error middlewares', () => {
   describe('Error handler', () => {
     beforeEach(() => {
       jest.spyOn(logger, 'error').mockImplementation(() => {});
+      jest.spyOn(logger, 'warn').mockImplementation(() => {});
     });
 
     test('should send proper error response and put the error message in res.locals', () => {

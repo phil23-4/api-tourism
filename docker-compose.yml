@@ -1,4 +1,4 @@
-version: '3'
+version: '3.8'
 
 services:
   node-app:
@@ -11,7 +11,16 @@ services:
     ports:
       - '3000:3000'
     depends_on:
-      - mongodb
+      mongodb:
+        condition: service_healthy
+    stop_grace_period: 15s
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O - "http://127.0.0.1:$${PORT:-3000}/health" >/dev/null || exit 1']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
     volumes:
       - .:/usr/src/zim-tourism-app
     networks:
@@ -25,6 +34,11 @@ services:
       - dbdata:/data/db
     networks:
       - node-network
+    healthcheck:
+      test: ['CMD-SHELL', "mongo --quiet --eval 'db.runCommand({ ping: 1 })' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
 volumes:
   dbdata:

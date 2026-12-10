@@ -2,37 +2,99 @@ const mongoose = require('mongoose');
 const app = require('./app');
 const config = require('./config/config');
 const logger = require('./config/logger');
+const retry = require('./utils/retry');
 
 let server;
-mongoose.connect(config.mongoose.url, config.mongoose.options).then(() => {
-  logger.info('Connected to MongoDB');
-  server = app.listen(config.port, () => {
-    logger.info(`Listening to port ${config.port}`);
-  });
+let shuttingDown = false;
+
+mongoose.connection.on('error', (error) => {
+  logger.error('MongoDB connection error', { stack: error.stack });
+});
+mongoose.connection.on('disconnected', () => {
+  logger.warn('MongoDB disconnected');
 });
 
-const exitHandler = () => {
-  if (server) {
-    server.close(() => {
-      logger.info('Server closed');
-      process.exit(1);
-    });
-  } else {
+const connectWithRetry = () =>
+  retry(
+    () =>
+      mongoose.connect(config.mongoose.url, {
+        serverSelectionTimeoutMS: config.mongoose.serverSelectionTimeoutMs,
+      }),
+    {
+      retries: config.mongoose.connectRetries,
+      delayMs: config.mongoose.connectRetryDelayMs,
+      onRetry: (error, attempt) => {
+        logger.warn(`MongoDB connection attempt ${attempt} failed: ${error.message}`);
+      },
+    }
+  );
+
+const shutdown = async (reason, exitCode = 0) => {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  logger.info(`Shutting down (${reason})`);
+
+  const forceExit = setTimeout(() => {
+    logger.error(`Graceful shutdown timed out after ${config.shutdownTimeoutMs}ms`);
+    process.exit(1);
+  }, config.shutdownTimeoutMs);
+  forceExit.unref();
+
+  try {
+    if (server && server.listening) {
+      const closePromise = new Promise((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()));
+      });
+      if (typeof server.closeIdleConnections === 'function') server.closeIdleConnections();
+      await closePromise;
+    }
+    await mongoose.disconnect();
+    clearTimeout(forceExit);
+    logger.info('Shutdown complete');
+    process.exit(exitCode);
+  } catch (error) {
+    clearTimeout(forceExit);
+    logger.error('Shutdown failed', { stack: error.stack });
     process.exit(1);
   }
 };
 
-const unexpectedErrorHandler = (error) => {
-  logger.error(error);
-  exitHandler();
+const start = async () => {
+  await connectWithRetry();
+  logger.info('Connected to MongoDB');
+
+  server = app.listen(config.port, () => {
+    logger.info(`Listening on port ${config.port}`);
+    if (process.send) {
+      try {
+        process.send('ready');
+      } catch (error) {
+        logger.warn('Unable to notify PM2 that the app is ready');
+      }
+    }
+  });
+
+  server.on('error', (error) => {
+    logger.error('HTTP server error', { stack: error.stack });
+    shutdown('HTTP server error', 1);
+  });
 };
 
-process.on('uncaughtException', unexpectedErrorHandler);
-process.on('unhandledRejection', unexpectedErrorHandler);
+const fatal = (error) => {
+  logger.error(error);
+  shutdown('fatal process error', 1);
+};
 
-process.on('SIGTERM', () => {
-  logger.info('SIGTERM received');
-  if (server) {
-    server.close();
-  }
-});
+process.on('uncaughtException', fatal);
+process.on('unhandledRejection', fatal);
+process.on('SIGTERM', () => shutdown('SIGTERM', 0));
+process.on('SIGINT', () => shutdown('SIGINT', 0));
+
+if (require.main === module) {
+  start().catch((error) => {
+    logger.error('Failed to start application', { stack: error.stack });
+    process.exit(1);
+  });
+}
+
+module.exports = { app, start, shutdown };

@@ -15,6 +15,10 @@ const envVarsSchema = Joi.object()
       .empty('')
       .optional()
       .description('Dedicated test database url; database name must end with _test'),
+    MONGODB_CONNECT_RETRIES: Joi.number().integer().min(1).default(5),
+    MONGODB_CONNECT_RETRY_DELAY_MS: Joi.number().integer().min(0).default(5000),
+    MONGODB_SERVER_SELECTION_TIMEOUT_MS: Joi.number().integer().min(1).default(5000),
+    SHUTDOWN_TIMEOUT_MS: Joi.number().integer().min(1).default(10000),
     DB_PASSWORD: Joi.string().description('Database password'),
     JWT_SECRET: Joi.string().required().description('JWT secret key'),
     JWT_ISSUER: Joi.string().optional().description('Optional JWT issuer claim'),
@@ -60,7 +64,11 @@ module.exports = {
   mongoose: {
     url: databaseUrl,
     testUrl: envVars.MONGODB_TEST_URL,
+    connectRetries: envVars.MONGODB_CONNECT_RETRIES,
+    connectRetryDelayMs: envVars.MONGODB_CONNECT_RETRY_DELAY_MS,
+    serverSelectionTimeoutMs: envVars.MONGODB_SERVER_SELECTION_TIMEOUT_MS,
   },
+  shutdownTimeoutMs: envVars.SHUTDOWN_TIMEOUT_MS,
   jwt: {
     secret: envVars.JWT_SECRET,
     issuer: envVars.JWT_ISSUER,

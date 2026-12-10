@@ -12,9 +12,14 @@ const { jwtStrategy } = require('./config/passport');
 const { authLimiter, uploadLimiter } = require('./middlewares/rateLimiter');
 const routes = require('./routes/v1');
 const { errorConverter, errorHandler } = require('./middlewares/error');
+const requestId = require('./middlewares/requestId');
+const healthController = require('./controllers/health.controller');
 const ApiError = require('./utils/ApiError');
 
 const app = express();
+
+// attach a request id before any logging middleware
+app.use(requestId);
 
 if (config.env !== 'test') {
   app.use(morgan.successHandler);
@@ -40,12 +45,17 @@ app.use(compression());
 app.disable('x-powered-by');
 
 // enable cors
-app.use(cors());
-app.options('*', cors());
+const corsOptions = { exposedHeaders: ['X-Request-Id'] };
+app.use(cors(corsOptions));
+app.options('*', cors(corsOptions));
 
 // jwt authentication
 app.use(passport.initialize());
 passport.use('jwt', jwtStrategy);
+
+// liveness and readiness probes
+app.get('/health', healthController.health);
+app.get('/ready', healthController.ready);
 
 // limit repeated failed requests to auth endpoints
 if (config.env === 'production') {
