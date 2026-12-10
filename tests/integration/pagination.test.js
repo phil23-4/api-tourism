@@ -19,7 +19,7 @@ describe('Query totals and empty lists', () => {
     expect(tours.body.tour).toMatchObject({ results: [], totalResults: 0, totalPages: 0 });
 
     const destinations = await request(app).get('/v1/destinations').expect(httpStatus.OK);
-    expect(destinations.body).toMatchObject({ results: [], totalResults: 0, totalPages: 0 });
+    expect(destinations.body.destinations).toMatchObject({ results: [], totalResults: 0, totalPages: 0 });
   });
 
   test('should exclude inactive users from both results and totals', async () => {

@@ -145,12 +145,6 @@ const updateDoc = async (Model, docId, updateBody) => {
  * @returns {Promise<Object>} The deleted document.
  * @throws {ApiError} If the document is not found.
  */
-const deleteDocById = async (Model, docId) => {
-  const doc = await getDocById(Model, docId);
-
-  await doc.deleteOne();
-  return doc;
-};
 
 module.exports = {
   createOne,
@@ -161,5 +155,4 @@ module.exports = {
   getDocByEmail,
   updateDocById,
   updateDoc,
-  deleteDocById,
 };

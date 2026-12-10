@@ -30,6 +30,18 @@ const decide = {
   }),
 };
 
+const mine = {
+  query: Joi.object().keys({
+    status: Joi.string().valid('pending', 'approved', 'rejected', 'cancelled'),
+  }),
+};
+
+const cancel = {
+  params: Joi.object().keys({
+    requestId: Joi.string().custom(objectId).required(),
+  }),
+};
+
 const listDeleted = {
   query: Joi.object().keys({
     resourceType: Joi.string()
@@ -49,4 +61,4 @@ const purge = {
   }),
 };
 
-module.exports = { create, list, decide, listDeleted, purge };
+module.exports = { create, list, mine, cancel, decide, listDeleted, purge };

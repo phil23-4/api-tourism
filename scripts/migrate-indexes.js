@@ -10,6 +10,31 @@ const LEGACY_INDEXES = [
   ['attractions', 'attractionName_1_destination_1_review_1'],
 ];
 
+const duplicateReviews = async (targetField) => {
+  const rows = await mongoose.connection.db
+    .collection('reviews')
+    .aggregate([
+      { $match: { [targetField]: { $exists: true, $ne: null } } },
+      { $group: { _id: { user: '$user', target: `$${targetField}` }, count: { $sum: 1 } } },
+      { $match: { count: { $gt: 1 } } },
+      { $limit: 20 },
+    ])
+    .toArray();
+  return rows;
+};
+
+const assertNoDuplicateReviews = async () => {
+  const [tourDuplicates, attractionDuplicates] = await Promise.all([
+    duplicateReviews('tour'),
+    duplicateReviews('attraction'),
+  ]);
+  if (tourDuplicates.length || attractionDuplicates.length) {
+    throw new Error(
+      `Duplicate user/target reviews found (tour=${tourDuplicates.length}, attraction=${attractionDuplicates.length}). Resolve duplicates before building the unique review indexes.`
+    );
+  }
+};
+
 const dropLegacyIndexes = async () => {
   await Promise.all(
     LEGACY_INDEXES.map(async ([collectionName, indexName]) => {
@@ -24,6 +49,7 @@ const dropLegacyIndexes = async () => {
 
 const migrate = async () => {
   await mongoose.connect(config.mongoose.url, { serverSelectionTimeoutMS: config.mongoose.serverSelectionTimeoutMs });
+  await assertNoDuplicateReviews();
   await dropLegacyIndexes();
 
   // Older Tour documents could have been written with a partial location

@@ -36,6 +36,23 @@ const decide = catchAsync(async (req, res) => {
   res.status(httpStatus.OK).json({ status: 'success', request });
 });
 
+const listMine = catchAsync(async (req, res) => {
+  const requests = await softDeleteService.listMyRestoreRequests({
+    userId: req.user.id,
+    status: req.query.status,
+  });
+  res.status(httpStatus.OK).json({ status: 'success', requests });
+});
+
+const cancel = catchAsync(async (req, res) => {
+  const request = await softDeleteService.cancelRestore({
+    requestId: req.params.requestId,
+    actor: req.user,
+    traceId: req.id,
+  });
+  res.status(httpStatus.OK).json({ status: 'success', request });
+});
+
 const listDeleted = catchAsync(async (req, res) => {
   const resources = await softDeleteService.listDeleted({
     type: req.query.resourceType,
@@ -64,4 +81,4 @@ const purge = catchAsync(async (req, res) => {
   res.status(httpStatus.OK).json({ status: 'success', ...result });
 });
 
-module.exports = { create, list, decide, listDeleted, getDeleted, purge };
+module.exports = { create, list, listMine, cancel, decide, listDeleted, getDeleted, purge };

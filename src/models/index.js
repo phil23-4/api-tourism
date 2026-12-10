@@ -7,3 +7,5 @@ module.exports.Tour = require('./tour.model');
 module.exports.Review = require('./review.model');
 module.exports.AuditEvent = require('./auditEvent.model');
 module.exports.RestoreRequest = require('./restoreRequest.model');
+module.exports.DeletionBatch = require('./deletionBatch.model');
+module.exports.JobLock = require('./jobLock.model');

@@ -1,6 +1,7 @@
 const Joi = require('joi');
 const { password, objectId } = require('./custom.validation');
 const { roles } = require('../config/roles');
+const { deleteReason } = require('./common.validation');
 
 const createUser = {
   body: Joi.object().keys({
@@ -60,6 +61,7 @@ const updateUser = {
 };
 
 const deleteUser = {
+  ...deleteReason,
   params: Joi.object().keys({
     userId: Joi.string().custom(objectId),
   }),

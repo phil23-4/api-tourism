@@ -2,7 +2,17 @@ const request = require('supertest');
 const httpStatus = require('http-status');
 const app = require('../../src/app');
 const setupTestDB = require('../utils/setupTestDB');
-const { Attraction, AuditEvent, Destination, Profile, RestoreRequest, Review, Tour, User } = require('../../src/models');
+const {
+  Attraction,
+  AuditEvent,
+  DeletionBatch,
+  Destination,
+  Profile,
+  RestoreRequest,
+  Review,
+  Tour,
+  User,
+} = require('../../src/models');
 const { admin, adminTwo, userOne, userTwo, insertUsers } = require('../fixtures/user.fixture');
 const emailService = require('../../src/services/email.service');
 const {
@@ -65,6 +75,8 @@ describe('Soft delete and restore', () => {
       .expect(httpStatus.NO_CONTENT);
 
     expect(deleted.headers['x-deletion-batch-id']).toBeDefined();
+    const batch = await DeletionBatch.findOne({ batchId: deleted.headers['x-deletion-batch-id'] });
+    expect(batch.status).toBe('completed');
     expect(await Destination.findById(destination._id)).toBeNull();
     expect(await Attraction.findById(attraction._id)).toBeNull();
     expect(await Tour.findById(tour._id)).toBeNull();
@@ -98,6 +110,39 @@ describe('Soft delete and restore', () => {
       .expect(httpStatus.OK);
     expect(audit.body.auditEvents.totalResults).toBeGreaterThan(0);
     expect(new Date(audit.body.auditEvents.results[0].expireAt).getTime()).not.toBeNaN();
+  });
+
+  test('lets the owner view and cancel a pending restore request', async () => {
+    await insertUsers([admin, userOne]);
+    const { attraction } = await seedCascade();
+
+    await request(app)
+      .delete(`/v1/attractions/${attraction._id}`)
+      .set('Authorization', `Bearer ${adminAccessToken}`)
+      .expect(httpStatus.NO_CONTENT);
+
+    const created = await createRestoreRequest(userOneAccessToken, {
+      resourceType: 'attraction',
+      resourceId: attraction._id.toHexString(),
+      reason: 'Owner request',
+    }).expect(httpStatus.CREATED);
+
+    const mine = await request(app)
+      .get('/v1/restore-requests/mine?status=pending')
+      .set('Authorization', `Bearer ${userOneAccessToken}`)
+      .expect(httpStatus.OK);
+    expect(mine.body.requests).toHaveLength(1);
+
+    await request(app)
+      .delete(`/v1/restore-requests/${created.body.request._id}`)
+      .set('Authorization', `Bearer ${userOneAccessToken}`)
+      .expect(httpStatus.OK);
+
+    const after = await request(app)
+      .get('/v1/restore-requests/mine?status=pending')
+      .set('Authorization', `Bearer ${userOneAccessToken}`)
+      .expect(httpStatus.OK);
+    expect(after.body.requests).toHaveLength(0);
   });
 
   test('requires an owner request and admin approval to restore the batch top-down', async () => {

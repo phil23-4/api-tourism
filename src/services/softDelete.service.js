@@ -2,7 +2,18 @@ const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const httpStatus = require('http-status');
 const config = require('../config/config');
-const { Attraction, AuditEvent, Destination, Profile, RestoreRequest, Review, Token, Tour, User } = require('../models');
+const {
+  Attraction,
+  AuditEvent,
+  DeletionBatch,
+  Destination,
+  Profile,
+  RestoreRequest,
+  Review,
+  Token,
+  Tour,
+  User,
+} = require('../models');
 const ApiError = require('../utils/ApiError');
 const uploadService = require('./upload.service');
 
@@ -177,61 +188,121 @@ const listDeleted = async ({ type, page = 1, limit = 25 }) => {
   };
 };
 
-const deleteResource = async ({ type, id, actor, reason, requestId }) => {
+const findDeleted = async (type, id) => {
   const model = getModel(type);
+  return model.findOne({ _id: id, deletedAt: { $ne: null } }).setOptions({ includeDeleted: true });
+};
+
+const deleteResource = async ({ type, id, actor, reason, requestId, batchId: requestedBatchId }) => {
+  const model = getModel(type);
+  const existingBatch = requestedBatchId ? await DeletionBatch.findOne({ batchId: requestedBatchId }) : null;
+  if (existingBatch && existingBatch.status === 'completed') {
+    return { batchId: requestedBatchId, deletedCount: 0, alreadyCompleted: true };
+  }
+
   const doc = await model.findById(id);
-  if (!doc) throw new ApiError(httpStatus.NOT_FOUND, `${type} not found`);
+  if (!doc) {
+    if (existingBatch) {
+      const deleted = await findDeleted(type, id);
+      if (deleted) {
+        await DeletionBatch.updateOne(
+          { batchId: existingBatch.batchId },
+          { $set: { status: 'completed', completedAt: new Date(), error: null } }
+        );
+        return { batchId: existingBatch.batchId, deletedCount: 0, alreadyCompleted: true };
+      }
+    }
+    throw new ApiError(httpStatus.NOT_FOUND, `${type} not found`);
+  }
 
   const now = new Date();
-  const batchId = crypto.randomUUID();
-  const cascade = await collectCascade(type, doc);
-
-  const deleteOrdered = [
-    ...cascade.ordered,
-    ...(cascade.profile ? [{ type: 'profile', doc: cascade.profile, parentId: doc._id }] : []),
-    { type, doc, parentId: null },
-  ];
-
-  let deletedCount = 0;
-  await deleteOrdered.reduce(
-    (promise, item) =>
-      promise.then(async () => {
-        const marked = await markDeleted({
-          type: item.type,
-          doc: item.doc,
-          actor,
-          batchId,
-          parentId: item.parentId,
-          reason,
-          requestId,
-          now,
-        });
-        if (marked) deletedCount += 1;
-      }),
-    Promise.resolve()
-  );
-
-  if (type === 'user') {
-    // Capture the author name before the account can be anonymized later.
-    await Review.updateMany(
-      {
-        user: doc._id,
-        $or: [{ authorSnapshot: { $exists: false } }, { 'authorSnapshot.username': { $exists: false } }],
-      },
-      { $set: { 'authorSnapshot.username': doc.username } }
+  const batchId = requestedBatchId || crypto.randomUUID();
+  if (existingBatch) {
+    await DeletionBatch.updateOne(
+      { batchId },
+      { $set: { status: 'in_progress', error: null, reason: reason || existingBatch.reason } }
     );
-    // Reviews remain publicly visible when their author is deleted.
-    await Token.deleteMany({ user: doc._id });
-    await User.updateOne({ _id: doc._id }, { $unset: { profile: 1 } });
-  }
-  if (type === 'profile') {
-    await User.updateOne({ _id: doc.user, profile: doc._id }, { $unset: { profile: 1 } });
+  } else {
+    await DeletionBatch.create({
+      batchId,
+      rootResourceType: type,
+      rootResourceId: doc._id,
+      actorId: actor ? actor.id : null,
+      actorRole: actor ? actor.role : null,
+      reason: reason || null,
+      requestId: requestId || null,
+    });
   }
 
-  const reviewsToRecalculate = type === 'review' ? [doc] : cascade.reviews;
-  if (reviewsToRecalculate.length) await recalculateReviews(reviewsToRecalculate);
+  try {
+    const cascade = await collectCascade(type, doc);
 
-  return { batchId, deletedAt: now, deletedCount };
+    const deleteOrdered = [
+      ...cascade.ordered,
+      ...(cascade.profile ? [{ type: 'profile', doc: cascade.profile, parentId: doc._id }] : []),
+      { type, doc, parentId: null },
+    ];
+
+    let deletedCount = 0;
+    await deleteOrdered.reduce(
+      (promise, item) =>
+        promise.then(async () => {
+          const marked = await markDeleted({
+            type: item.type,
+            doc: item.doc,
+            actor,
+            batchId,
+            parentId: item.parentId,
+            reason,
+            requestId,
+            now,
+          });
+          if (marked) deletedCount += 1;
+        }),
+      Promise.resolve()
+    );
+
+    if (type === 'user') {
+      // Capture the author name before the account can be anonymized later.
+      await Review.updateMany(
+        {
+          user: doc._id,
+          $or: [{ authorSnapshot: { $exists: false } }, { 'authorSnapshot.username': { $exists: false } }],
+        },
+        { $set: { 'authorSnapshot.username': doc.username } }
+      );
+      // Reviews remain publicly visible when their author is deleted.
+      await Token.deleteMany({ user: doc._id });
+      await User.updateOne({ _id: doc._id }, { $unset: { profile: 1 } });
+    }
+    if (type === 'profile') {
+      await User.updateOne({ _id: doc.user, profile: doc._id }, { $unset: { profile: 1 } });
+    }
+
+    const reviewsToRecalculate = type === 'review' ? [doc] : cascade.reviews;
+    if (reviewsToRecalculate.length) await recalculateReviews(reviewsToRecalculate);
+
+    await DeletionBatch.updateOne({ batchId }, { $set: { status: 'completed', completedAt: new Date(), error: null } });
+    return { batchId, deletedAt: now, deletedCount };
+  } catch (error) {
+    await DeletionBatch.updateOne(
+      { batchId },
+      { $set: { status: 'failed', error: error.message ? error.message.slice(0, 500) : 'Unknown error' } }
+    ).catch(() => {});
+    throw error;
+  }
+};
+
+const retryDeletionBatch = async (batch) => {
+  const actor = batch.actorId ? { id: batch.actorId, role: batch.actorRole } : null;
+  return deleteResource({
+    type: batch.rootResourceType,
+    id: batch.rootResourceId,
+    actor,
+    reason: batch.reason,
+    requestId: 'cli:retry-deletion-batch',
+    batchId: batch.batchId,
+  });
 };
 
 const isOwner = (type, doc, actor) => {
@@ -239,11 +310,6 @@ const isOwner = (type, doc, actor) => {
   if (type === 'user') return doc._id.toString() === actor.id.toString();
   if (type === 'profile' || type === 'review') return doc.user && doc.user.toString() === actor.id.toString();
   return doc.createdBy && doc.createdBy.toString() === actor.id.toString();
-};
-
-const findDeleted = async (type, id) => {
-  const model = getModel(type);
-  return model.findOne({ _id: id, deletedAt: { $ne: null } }).setOptions({ includeDeleted: true });
 };
 
 const requestRestore = async ({ type, id, actor, reason, requestId }) => {
@@ -410,6 +476,35 @@ const restoreResource = async ({ request, actor, requestId }) => {
   return { restoredCount, restoredAt: now };
 };
 
+const listMyRestoreRequests = async ({ userId, status }) => {
+  const filter = { requestedBy: userId };
+  if (status) filter.status = status;
+  return RestoreRequest.find(filter).sort({ createdAt: -1 }).limit(100);
+};
+
+const cancelRestore = async ({ requestId, actor, traceId }) => {
+  const request = await RestoreRequest.findById(requestId);
+  if (!request) throw new ApiError(httpStatus.NOT_FOUND, 'Restore request not found');
+  if (request.status !== 'pending') throw new ApiError(httpStatus.CONFLICT, 'Restore request is not pending');
+  if (!isAdmin(actor) && request.requestedBy.toString() !== actor.id.toString()) {
+    throw new ApiError(httpStatus.FORBIDDEN, 'Only the requester or an admin can cancel this request');
+  }
+  request.status = 'cancelled';
+  request.decidedBy = actor.id;
+  request.decidedAt = new Date();
+  request.decisionReason = 'Cancelled by requester';
+  await request.save();
+  await recordAudit({
+    action: 'restore.cancelled',
+    resourceType: request.resourceType,
+    resourceId: request.resourceId,
+    actor,
+    requestId: traceId,
+    batchId: request.deletionBatchId,
+  });
+  return request;
+};
+
 const decideRestore = async ({ requestId, action, actor, decisionReason, traceId }) => {
   const request = await RestoreRequest.findById(requestId);
   if (!request) throw new ApiError(httpStatus.NOT_FOUND, 'Restore request not found');
@@ -548,8 +643,11 @@ module.exports = {
   RESOURCE_TYPES,
   getDeletedResource: findDeleted,
   listDeleted,
+  retryDeletionBatch,
   deleteResource,
   requestRestore,
+  listMyRestoreRequests,
+  cancelRestore,
   decideRestore,
   restoreResource,
   purgeResource,

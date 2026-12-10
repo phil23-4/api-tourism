@@ -1,5 +1,6 @@
 const Joi = require('joi');
 const { objectId } = require('./custom.validation');
+const { deleteReason } = require('./common.validation');
 
 const coordinates = Joi.array().items(Joi.number()).length(2).required();
 
@@ -83,6 +84,7 @@ const updateAttraction = {
 };
 
 const deleteAttraction = {
+  ...deleteReason,
   params: Joi.object().keys({
     attractionId: Joi.string().custom(objectId).required(),
   }),

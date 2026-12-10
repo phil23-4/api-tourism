@@ -14,6 +14,7 @@ const auditEventSchema = new Schema(
         'restore.requested',
         'restore.approved',
         'restore.rejected',
+        'restore.cancelled',
         'user.deleted',
         'user.anonymized',
       ],

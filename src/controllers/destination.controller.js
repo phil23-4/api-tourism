@@ -40,7 +40,7 @@ const getDestinations = catchAsync(async (req, res) => {
   const filter = pick(req.query, ['name']);
   const options = pick(req.query, ['sortBy', 'limit', 'page']);
   const destinations = await factoryService.queryAll(Destination, filter, options);
-  res.status(httpStatus.OK).json(destinations);
+  res.status(httpStatus.OK).json({ status: 'success', destinations });
 });
 
 /**

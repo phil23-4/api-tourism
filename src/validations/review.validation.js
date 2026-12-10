@@ -1,5 +1,6 @@
 const Joi = require('joi');
 const { objectId } = require('./custom.validation');
+const { deleteReason } = require('./common.validation');
 
 const createReview = {
   params: Joi.object()
@@ -87,6 +88,7 @@ const updateReview = {
 };
 
 const deleteReview = {
+  ...deleteReason,
   params: Joi.object().keys({
     userId: Joi.string().custom(objectId),
     reviewId: Joi.string().custom(objectId),

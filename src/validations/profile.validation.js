@@ -1,5 +1,6 @@
 const Joi = require('joi');
 const { objectId } = require('./custom.validation');
+const { deleteReason } = require('./common.validation');
 
 const phone = Joi.object().keys({
   mobile: Joi.string(),
@@ -61,6 +62,7 @@ const updateProfile = {
 };
 
 const deleteProfile = {
+  ...deleteReason,
   params: Joi.object().keys({
     profileId: Joi.string().custom(objectId).required(),
   }),

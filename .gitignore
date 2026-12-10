@@ -16,3 +16,6 @@ src/public/assets/*
 src/update.code.js
 
 .vercel
+
+# Editor / OS metadata
+.DS_Store

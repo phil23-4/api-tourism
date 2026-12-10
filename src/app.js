@@ -9,7 +9,7 @@ const httpStatus = require('http-status');
 const config = require('./config/config');
 const morgan = require('./config/morgan');
 const { jwtStrategy } = require('./config/passport');
-const { authLimiter, uploadLimiter } = require('./middlewares/rateLimiter');
+const { authLimiter, restoreLimiter, uploadLimiter } = require('./middlewares/rateLimiter');
 const routes = require('./routes/v1');
 const { errorConverter, errorHandler } = require('./middlewares/error');
 const requestId = require('./middlewares/requestId');
@@ -59,6 +59,7 @@ app.get('/ready', healthController.ready);
 
 // limit repeated failed requests to auth endpoints
 if (config.env === 'production') {
+  app.use('/v1/auth/restore-account', restoreLimiter);
   app.use('/v1/auth', authLimiter);
 }
 

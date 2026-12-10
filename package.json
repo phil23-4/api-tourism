@@ -24,6 +24,7 @@
     "docker:prod": "docker-compose -f docker-compose.yml -f docker-compose.prod.yml up",
     "docker:dev": "docker-compose -f docker-compose.yml -f docker-compose.dev.yml up",
     "docker:test": "docker-compose -f docker-compose.yml -f docker-compose.test.yml up",
+    "postinstall": "patch-package",
     "prepare": "husky install",
     "migrate:indexes": "node scripts/migrate-indexes.js"
   },
@@ -98,6 +99,7 @@
     "node-mocks-http": "^1.8.0",
     "nodemon": "^2.0.0",
     "prettier": "^2.0.5",
+    "patch-package": "^8.0.0",
     "supertest": "^6.0.1"
   }
 }

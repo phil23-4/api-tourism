@@ -11,6 +11,10 @@ router
   .post(auth(), validate(restoreRequestValidation.create), restoreRequestController.create)
   .get(auth('manageUsers'), validate(restoreRequestValidation.list), restoreRequestController.list);
 
+router.get('/mine', auth(), validate(restoreRequestValidation.mine), restoreRequestController.listMine);
+
+router.delete('/:requestId', auth(), validate(restoreRequestValidation.cancel), restoreRequestController.cancel);
+
 router.patch('/:requestId', auth('manageUsers'), validate(restoreRequestValidation.decide), restoreRequestController.decide);
 
 router.get(

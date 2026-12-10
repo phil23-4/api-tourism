@@ -1,5 +1,6 @@
 const Joi = require('joi');
 const { objectId } = require('./custom.validation');
+const { deleteReason } = require('./common.validation');
 
 const location = Joi.object().keys({
   type: Joi.string().valid('Point').default('Point'),
@@ -45,6 +46,7 @@ const updateDestination = {
 };
 
 const deleteDestination = {
+  ...deleteReason,
   params: Joi.object().keys({
     destinationId: Joi.string().custom(objectId).required(),
   }),
