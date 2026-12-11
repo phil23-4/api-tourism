@@ -177,8 +177,10 @@ Behavior to expect:
 ## Deployment checklist
 
 1. **Back up MongoDB** (`mongodump`) before deploying schema/index changes.
-2. **Set production env**: `NODE_ENV=production`, strong `JWT_SECRET`, Mongo URI,
-   `CLIENT_URL`, SMTP, Cloudinary. Never reuse `.env.example` secrets.
+2. **Set production env**: `NODE_ENV=production`, `JWT_SECRET` (≥ 32 random
+   characters), Mongo URI, `CLIENT_URL`, `CORS_ORIGINS` (if more than one
+   browser origin), `TRUST_PROXY` (when behind a proxy), SMTP, Cloudinary. Never
+   reuse `.env.example` secrets.
 3. **Install**: `yarn install --frozen-lockfile` (Docker does this with
    `HUSKY=0` outside a git checkout).
 4. **Run `NODE_ENV=production yarn migrate:indexes` once** if upgrading from the
@@ -202,6 +204,19 @@ Behavior to expect:
 9. **Rollback**: redeploy the previous image and restore the database backup if a
    migration must be undone. Index migrations are not automatically reversed.
 
+### Proxy and CORS checks
+
+- Behind nginx/ALB/PaaS, set `TRUST_PROXY` to the exact number of proxies. A
+  wrong value either collapses every client into the proxy IP (rate limits too
+  strict) or lets clients spoof `X-Forwarded-For` (limits too loose).
+- In production, CORS defaults to `CLIENT_URL`. Set `CORS_ORIGINS` when the
+  storefront, admin console, or partner portal run on different origins.
+- Verify both with:
+  ```bash
+  curl -fsS https://api.example.com/health
+  curl -i -H 'Origin: https://app.example.com' https://api.example.com/v1/tours | grep -i access-control
+  ```
+
 ## Monitoring and health
 
 | Signal | Where | Interpretation |
@@ -210,7 +225,7 @@ Behavior to expect:
 | Readiness | `GET /ready` → 200/503 | Mongo connected and answering `ping`; use for traffic admission |
 | Response latency | Access logs / proxy metrics | Watch list endpoints and `$geoNear` queries |
 | Error rate | Winston `error`/`warn` logs, proxy 5xx rate | `500` indicates a bug; `503` readiness points at Mongo |
-| `429` rate | Access logs | Production limiters; verify client behavior before raising |
+| `429` rate | Access logs | Production limiters: auth is per IP, uploads are per account, and both return the standard JSON error envelope |
 | PM2 restarts | `pm2 status`, `pm2 logs` | Investigate memory limits or repeated crashes |
 | Stale batches | `deletion_batches` with `status != completed` | Reconcile job should clear; alert if persistent |
 | Audit growth | `audit_events` count | TTL handles retention; verify index exists |
@@ -289,7 +304,9 @@ Suggested alerting: `/ready` failing for > 2 minutes, 5xx rate above baseline fo
 | Uploads return 400/413/415 | File too large, too many files, or unsupported content | Check 5 MB/9-file limits and allowed formats |
 | `Cloudinary upload failed` | Credentials, quota, or network | Verify `CLOUD_*`; failed uploads are cleaned up |
 | Emails not delivered | SMTP config/port/TLS | Verify credentials; use a fake SMTP in development |
-| Reset email link points at `link-to-app` | Placeholder URL in `email.service.js` | Configure the real frontend reset page (see Known gaps) |
+| Reset/verification email link points at the wrong host | `CLIENT_URL` is not the deployed frontend | Set `CLIENT_URL` and redeploy |
+| Browser requests fail with CORS 403 | Origin is not in `CORS_ORIGINS` (or `CLIENT_URL`) | Add the origin and redeploy |
+| Rate limits hit every user at once | `TRUST_PROXY=0` behind a proxy | Set `TRUST_PROXY` to the real proxy count |
 | PM2 restarts repeatedly | Memory limit (512 MB) or crash loop | Inspect `pm2 logs`; look for unhandled errors/slow queries |
 | Slow list endpoints | Missing/unused indexes, large counts, deep pages | Add indexes for filters; cap `limit`; prefer keyset-friendly access patterns |
 | Mongo storage growing unexpectedly | Deleted records awaiting purge, audit events, logs | Verify purge/reconcile jobs run; TTL indexes exist |

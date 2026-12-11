@@ -7,6 +7,7 @@ const reviewRoute = require('./review.route');
 const { multipleFiles } = require('../../utils/multer');
 const parseJsonFields = require('../../middlewares/parseJsonFields');
 const uploadFiles = require('../../middlewares/upload');
+const { uploadLimiter } = require('../../middlewares/rateLimiter');
 
 const router = express.Router({ mergeParams: true });
 
@@ -36,6 +37,7 @@ router
   .get(validate(tourValidation.getTours), getTours)
   .post(
     auth('manageTours'),
+    uploadLimiter,
     multipleFiles('tourism/tours', [
       { name: 'mainImage', maxCount: 1 },
       { name: 'images', maxCount: 3 },
@@ -50,6 +52,7 @@ router
   .get(validate(tourValidation.getTour), getTour)
   .patch(
     auth('manageTours'),
+    uploadLimiter,
     multipleFiles('tourism/tours', [
       { name: 'mainImage', maxCount: 1 },
       { name: 'images', maxCount: 3 },

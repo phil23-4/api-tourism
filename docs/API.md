@@ -806,7 +806,8 @@ A tour has `name` (unique, 10–40 chars), `slug`, `category`, `duration`,
 `priceDiscount` (must be below `price`), `summary`, `description`, `startDates`,
 `locations`, `guides` (users, populated; deleted guides are omitted), `attraction`,
 `mainImage`, and `images`. `ratingsAverage` and `ratingsQuantity` are denormalized
-from reviews. `secretTour` is hidden from all normal queries.
+from reviews; a new tour starts at `0`/`0`. `secretTour` is hidden from all normal
+queries.
 
 ### `GET /v1/tours`
 
@@ -905,8 +906,9 @@ Rules:
 | `review` | string | Required, 10–500 chars |
 | `rating` | number | Required, 1–5 |
 
-`201 { status, review }`; `400` for validation and `409` for a duplicate. The
-target's existence is **not** verified (see [Known quirks](#known-quirks)).
+`201 { status, review }`; `400` for validation, `404` when the tour/attraction
+does not exist, and `409` for a duplicate. The target's existence is verified
+before the review is created.
 
 > Creating a review requires a nested path. `POST /v1/reviews` fails validation
 > because the target is not in the route parameters.
@@ -1094,9 +1096,9 @@ These are current behaviors worth knowing before integrating:
 8. **Stripe is configured but not integrated.** `STRIPE_SECRET_KEY` and
    `STRIPE_WEBHOOK_SECRET` are accepted by config validation but no routes use
    them yet.
-9. **Review targets are not verified.** Creating a review with a syntactically
-   valid ObjectId for a missing tour or attraction returns `201` and creates an
-   orphan review instead of `404`.
+9. **Review targets are verified.** Creating a review with an ObjectId for a
+   missing tour or attraction returns `404` instead of creating an orphan
+   review; a review cannot target both a tour and an attraction.
 10. **One error path bypasses the standard body.** `POST /v1/tours` without an
     attraction returns `{ "status": "fail", "message": "…" }` instead of
     `{ "code": 400, "message": "…" }`.

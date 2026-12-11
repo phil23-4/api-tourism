@@ -499,22 +499,18 @@ Checklist for any mutating endpoint:
   multi-document transaction. This keeps the API usable on standalone MongoDB but
   means restore is whole-batch only.
 - **Denormalized ratings.** `ratingsAverage`/`ratingsQuantity` are cached on tours
-  and attractions and recalculated on review changes; concurrent writes could
-  briefly skew them, and reconciliation is not automated for rating drift.
+  and attractions and recalculated on review changes. New and unrated records
+  report `0`, and removing the last review resets the cache to `0/0` rather than
+  inventing a rating. Concurrent writes could briefly skew the cache, and
+  reconciliation is not automated for rating drift.
 - **Response shape inconsistency.** Legacy destinations/users endpoints return raw
   documents while newer ones use `{ status, ... }` envelopes. This is documented
   per endpoint rather than normalized to avoid breaking clients. Two paths also
   break the normal conventions: review deletion returns `200` instead of `204`,
   and tour creation without an attraction sends a `{ status, message }` body.
-- **Review targets are not validated.** `reviewService.createReview` checks for
-  duplicates but not whether the tour/attraction exists, so a valid ObjectId for a
-  missing target produces an orphan review.
 - **Legacy profile routing.** Profile handlers are mounted both at `/v1/profiles`
   and under `/v1/users`; the root collection routes are effectively unusable
   because they require an ID parameter.
-- **Placeholder reset-password URL.** `email.service.js` builds reset links from a
-  hard-coded `http://link-to-app/reset-password`; only the account-restore link
-  uses `CLIENT_URL`. Configure the frontend URL before production.
 - **Stripe is not wired.** Env vars and the dependency exist, but no payment
   routes or webhook verification are implemented.
 - **`src/public` is dead weight.** Sample images are committed but never served.

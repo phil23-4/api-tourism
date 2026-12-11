@@ -27,6 +27,7 @@ const tourRoute = require('./tour.route');
 const { multipleFiles } = require('../../utils/multer');
 const parseJsonFields = require('../../middlewares/parseJsonFields');
 const uploadFiles = require('../../middlewares/upload');
+const { uploadLimiter } = require('../../middlewares/rateLimiter');
 
 const router = express.Router();
 
@@ -66,6 +67,7 @@ router
   .route('/')
   .post(
     auth('manageAttractions'),
+    uploadLimiter,
     multipleFiles('tourism/attractions', [
       { name: 'mainImage', maxCount: 1 },
       { name: 'images', maxCount: 3 },
@@ -83,6 +85,7 @@ router
   .get(validate(attractionValidation.getAttraction), getAttraction)
   .patch(
     auth('manageAttractions'),
+    uploadLimiter,
     multipleFiles('tourism/attractions', [
       { name: 'mainImage', maxCount: 1 },
       { name: 'images', maxCount: 3 },

@@ -1,8 +1,9 @@
 const request = require('supertest');
 const httpStatus = require('http-status');
+const mongoose = require('mongoose');
 const app = require('../../src/app');
 const setupTestDB = require('../utils/setupTestDB');
-const { Tour, Review } = require('../../src/models');
+const { Tour, Attraction, Review } = require('../../src/models');
 const { userOne, userTwo, admin, insertUsers } = require('../fixtures/user.fixture');
 const { userOneAccessToken, userTwoAccessToken, adminAccessToken } = require('../fixtures/token.fixture');
 
@@ -21,6 +22,53 @@ const createTour = () =>
   });
 
 describe('Review routes', () => {
+  describe('target integrity', () => {
+    test('should start a new tour unrated instead of at 4.5', async () => {
+      const tour = await createTour();
+
+      expect(tour.ratingsAverage).toBe(0);
+      expect(tour.ratingsQuantity).toBe(0);
+    });
+
+    test('should start a new attraction unrated instead of at 4.5', async () => {
+      const attraction = await Attraction.create({
+        attractionName: 'A new unrated attraction',
+        location: { type: 'Point', coordinates: [31.05, -17.82] },
+      });
+
+      expect(attraction.ratingsAverage).toBe(0);
+      expect(attraction.ratingsQuantity).toBe(0);
+    });
+
+    test('should return 404 when the tour does not exist', async () => {
+      await insertUsers([userOne]);
+      const missingTourId = new mongoose.Types.ObjectId();
+
+      const res = await request(app)
+        .post(`/v1/tours/${missingTourId}/reviews`)
+        .set('Authorization', `Bearer ${userOneAccessToken}`)
+        .send({ review: 'A review for a tour that does not exist', rating: 5 })
+        .expect(httpStatus.NOT_FOUND);
+
+      expect(res.body).toMatchObject({ code: httpStatus.NOT_FOUND, message: 'Tour not found' });
+      expect(await Review.countDocuments({})).toBe(0);
+    });
+
+    test('should return 404 when the attraction does not exist', async () => {
+      await insertUsers([userOne]);
+      const missingAttractionId = new mongoose.Types.ObjectId();
+
+      const res = await request(app)
+        .post(`/v1/attractions/${missingAttractionId}/reviews`)
+        .set('Authorization', `Bearer ${userOneAccessToken}`)
+        .send({ review: 'A review for an attraction that does not exist', rating: 5 })
+        .expect(httpStatus.NOT_FOUND);
+
+      expect(res.body).toMatchObject({ code: httpStatus.NOT_FOUND, message: 'Attraction not found' });
+      expect(await Review.countDocuments({})).toBe(0);
+    });
+  });
+
   describe('POST /v1/tours/:tourId/reviews', () => {
     test('should create a review and update the tour rating cache', async () => {
       await insertUsers([userOne]);
@@ -156,7 +204,7 @@ describe('Review routes', () => {
 
       const updatedTour = await Tour.findById(tour._id);
       expect(updatedTour.ratingsQuantity).toBe(0);
-      expect(updatedTour.ratingsAverage).toBe(4.5);
+      expect(updatedTour.ratingsAverage).toBe(0);
     });
 
     test('should allow an admin to moderate another user review', async () => {
