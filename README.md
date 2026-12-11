@@ -324,11 +324,28 @@ Note: API request information (request url, response code, timestamp, etc.) are 
 
 ## Zimbabwe Demo Data
 
-`yarn seed:zimbabwe` seeds the database configured by `MONGODB_URL` with 10 Zimbabwe destinations, 23 attractions, and 18 tours. The seed is idempotent and refuses the test database by default.
+`yarn seed:zimbabwe` seeds the database configured by `MONGODB_URL` with:
 
-- Set `SEED_ADMIN_EMAIL` to assign seeded content to an existing admin (otherwise `createdBy` is `null`).
+- 10 users (1 admin, 3 guides, 6 travelers) and a complete profile for each
+- 10 Zimbabwe destinations
+- 23 attractions
+- 18 tours, with guides, pricing, dates, images, and locations
+- 100 reviews, with rating caches recalculated
+
+The seed is idempotent and refuses the test database by default. It also runs a field audit and fails if any schema key is missing. Soft-delete/audit fields are intentionally `null`; reviews populate either `tour` or `attraction`, never both.
+
+Default demo account:
+
+```text
+admin@zimbabwetourism.co.zw
+ExploreZim2027!
+```
+
+- Override the seed password with `SEED_USER_PASSWORD` (development only).
+- Set `SEED_ADMIN_EMAIL` to assign seeded content to an existing admin.
 - Use `--allow-test` only for a disposable test database, and `--allow-production` only when intentionally seeding production.
-- Image URLs are illustrative Unsplash placeholders; replace them with licensed Cloudinary uploads before production use.
+- Image URLs are illustrative Unsplash/avatar placeholders; replace them with licensed Cloudinary uploads before production use.
+- Operational collections (`tokens`, `auditEvents`, `restoreRequests`, `deletionBatches`, `jobLocks`) are intentionally not fabricated; they are created by real runtime actions.
 
 ## Soft Deletion and Restore
 
