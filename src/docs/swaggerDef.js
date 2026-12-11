@@ -4,17 +4,44 @@ const config = require('../config/config');
 const swaggerDef = {
   openapi: '3.0.0',
   info: {
-    title: 'node-express-boilerplate API documentation',
+    title: 'Zim Tourism API',
     version,
+    description: [
+      'REST API for Zimbabwe tourism: destinations, attractions, guided tours, reviews, and user profiles.',
+      '',
+      'Authenticate with `POST /auth/login` (or `/auth/register`), then send',
+      '`Authorization: Bearer <accessToken>` on protected routes. Access tokens are',
+      'short-lived; rotate them with `POST /auth/refresh-tokens`.',
+      '',
+      'This interactive spec covers authentication, users, profiles, content, restore',
+      'requests, and audit events. The repository file `docs/API.md` is the complete',
+      'reference and documents response shapes and edge cases in detail.',
+    ].join('\n'),
     license: {
       name: 'MIT',
-      url: 'https://github.com/hagopj13/node-express-boilerplate/blob/master/LICENSE',
+      url: 'https://github.com/phil23-4/api-tourism/blob/master/LICENSE',
+    },
+    contact: {
+      name: 'Phillip Francis Chapita',
+      email: 'francis@phillipchapita.com',
     },
   },
   servers: [
     {
       url: `http://localhost:${config.port}/v1`,
+      description: 'Local development server',
     },
+  ],
+  tags: [
+    { name: 'Auth', description: 'Registration, login, tokens, and account recovery' },
+    { name: 'Users', description: 'User management and self-service endpoints' },
+    { name: 'Profiles', description: 'One profile per user, owner-only access' },
+    { name: 'Destinations', description: 'Top-level tourism destinations' },
+    { name: 'Attractions', description: 'Attractions, categories, statistics, and geo search' },
+    { name: 'Tours', description: 'Guided tours, statistics, monthly plans, and geo search' },
+    { name: 'Reviews', description: 'Ratings for tours and attractions' },
+    { name: 'Restore', description: 'Owner-initiated, admin-approved restoration of deleted records' },
+    { name: 'Audit', description: 'Append-only administrative audit trail' },
   ],
 };
 

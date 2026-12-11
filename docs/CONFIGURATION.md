@@ -1,0 +1,203 @@
+# Configuration
+
+All configuration is environment-based and validated at startup by
+`src/config/config.js` (Joi). A missing or invalid required variable makes the
+process exit immediately with `Config validation error: …`.
+
+## Contents
+
+- [How configuration loads](#how-configuration-loads)
+- [Environments](#environments)
+- [Core variables](#core-variables)
+- [Database variables](#database-variables)
+- [JWT and token variables](#jwt-and-token-variables)
+- [Email variables](#email-variables)
+- [Cloudinary variables](#cloudinary-variables)
+- [Stripe variables](#stripe-variables)
+- [Seed and script variables](#seed-and-script-variables)
+- [Example files](#example-files)
+- [Validation rules](#validation-rules)
+
+## How configuration loads
+
+1. `dotenv.config()` loads `.env` from the repository root (not `.env.local`,
+   `.env.development`, or the current working directory).
+2. Existing process environment variables win; `dotenv` does not override them.
+   This is how Docker Compose, PM2, CI, and test runners inject config.
+3. The whole environment is validated with Joi. Unknown variables are allowed
+   (`.unknown()`), so unrelated platform variables are safe.
+4. The resulting values are exported from `config.js` under typed namespaces
+   (`config.mongoose`, `config.jwt`, `config.softDelete`, `config.cloud`,
+   `config.stripe`, `config.email`) and used everywhere else — never read
+   `process.env` directly in application code.
+
+`NODE_ENV` must be exactly `production`, `development`, or `test`. `yarn dev`
+sets `development`, Jest sets `test`, and PM2 sets `production` (the Docker image
+also defaults to production). Standalone scripts (`seed-zimbabwe`,
+`purge-deleted`, `reconcile-soft-deletes`, backfills) load `config.js` directly, so
+they need `NODE_ENV` passed in the command:
+
+```bash
+NODE_ENV=development yarn seed:zimbabwe
+NODE_ENV=production node scripts/purge-deleted.js
+```
+
+Leave `NODE_ENV` unset in `.env` for normal local use; `yarn dev` and Jest set it.
+Docker Compose injects `.env` into the container and overrides the image's
+production default, so for `yarn docker:test` set `NODE_ENV=test` and point
+`MONGODB_TEST_URL` at the Compose MongoDB service (for example
+`mongodb://mongodb:27017/zim_tourism_test`).
+
+## Environments
+
+| Environment | Typical command | Notes |
+| --- | --- | --- |
+| `development` | `yarn dev` | Swagger UI at `/v1/docs`; no rate limiting; verbose logs; stack traces in errors |
+| `test` | `yarn test` | Requires `MONGODB_TEST_URL` ending in `_test`; database is wiped between tests; logging and rate limits disabled |
+| `production` | `yarn start` (PM2) or Docker | Rate limiting enabled; docs disabled; generic `500` messages; `info`+ logs |
+
+The API needs **one** MongoDB URL. `MONGODB_URL` takes precedence over
+`MONGODB_ATLAS_URL`; in `test` mode, `MONGODB_TEST_URL` is used by the test
+harness (`MONGODB_URL` is only a fallback if it also ends with `_test`) and may be
+omitted.
+
+## Core variables
+
+| Variable | Required | Default | Description |
+| --- | --- | --- | --- |
+| `NODE_ENV` | Yes | — | `production`, `development`, or `test` |
+| `PORT` | No | `3000` | HTTP port |
+| `CLIENT_URL` | No | `http://localhost:3000` | Frontend origin used in account-restore emails (`/restore-account?token=…`) |
+| `SHUTDOWN_TIMEOUT_MS` | No | `10000` | Graceful shutdown grace period before a forced exit |
+
+## Database variables
+
+| Variable | Required | Default | Description |
+| --- | --- | --- | --- |
+| `MONGODB_URL` | One of the three | — | Primary MongoDB URI |
+| `MONGODB_ATLAS_URL` | One of the three | — | Atlas fallback, used when `MONGODB_URL` is empty |
+| `MONGODB_TEST_URL` | For tests | — | Dedicated test database; the database name **must** end with `_test` |
+| `MONGODB_CONNECT_RETRIES` | No | `5` | Total connection attempts at startup (≥ 1) |
+| `MONGODB_CONNECT_RETRY_DELAY_MS` | No | `5000` | Delay between connection attempts (≥ 0) |
+| `MONGODB_SERVER_SELECTION_TIMEOUT_MS` | No | `5000` | Server selection timeout per attempt |
+| `DELETED_RETENTION_DAYS` | No | `90` | How long soft-deleted records remain restorable before purge |
+| `AUDIT_RETENTION_DAYS` | No | `365` | Audit-event lifetime (TTL index) |
+| `DB_PASSWORD` | No | — | Declared for legacy tooling; **not used by application code** |
+
+Runtime behavior:
+
+- On startup, `src/index.js` retries `mongoose.connect` up to
+  `MONGODB_CONNECT_RETRIES` times, waiting
+  `MONGODB_CONNECT_RETRY_DELAY_MS` between attempts.
+- After connecting, it awaits `model.init()` for every model so unique, 2dsphere,
+  and TTL indexes exist before the process listens.
+- The app never uses a test database in production. The test harness prefers
+  `MONGODB_TEST_URL` but falls back to `MONGODB_URL` when its database name also
+  ends in `_test`; `tests/utils/setupTestDB.js` refuses any other database and
+  refuses to run unless `NODE_ENV=test`.
+
+## JWT and token variables
+
+| Variable | Required | Default | Description |
+| --- | --- | --- | --- |
+| `JWT_SECRET` | Yes | — | HMAC signing secret; use a long random value in production |
+| `JWT_ISSUER` | No | — | When set, tokens are signed with and verified against this issuer |
+| `JWT_AUDIENCE` | No | — | When set, tokens are signed with and verified against this audience |
+| `JWT_ACCESS_EXPIRATION_MINUTES` | No | `30` | Access-token lifetime |
+| `JWT_REFRESH_EXPIRATION_DAYS` | No | `30` | Refresh-token lifetime |
+| `JWT_RESET_PASSWORD_EXPIRATION_MINUTES` | No | `10` | Reset-password token lifetime |
+| `JWT_VERIFY_EMAIL_EXPIRATION_MINUTES` | No | `10` | Email-verification token lifetime |
+
+The same reset-password expiration is used for account-restore tokens. Tokens are
+`HS256`; changing `JWT_SECRET` invalidates every issued token.
+
+## Email variables
+
+| Variable | Required | Default | Description |
+| --- | --- | --- | --- |
+| `SMTP_HOST` | For email features | — | SMTP server host |
+| `SMTP_PORT` | For email features | — | SMTP port (usually `587` or `465`) |
+| `SMTP_USERNAME` | For email features | — | SMTP username |
+| `SMTP_PASSWORD` | For email features | — | SMTP password |
+| `EMAIL_FROM` | For email features | — | `From` address on outgoing mail |
+
+If SMTP is unreachable, the process logs a warning and continues to start;
+password-reset, verification, and restore emails will then fail at send time.
+The test environment does not connect to SMTP. For local development, use a fake
+SMTP inbox such as [Ethereal](https://ethereal.email/create).
+
+## Cloudinary variables
+
+| Variable | Required | Default | Description |
+| --- | --- | --- | --- |
+| `CLOUD_NAME` | For uploads | — | Cloudinary cloud name |
+| `CLOUD_API_KEY` | For uploads | — | Cloudinary API key |
+| `CLOUD_API_SECRET` | For uploads | — | Cloudinary API secret |
+| `CLOUD_PROJECT` | No | — | Declared but not read by the upload service |
+
+Without valid Cloudinary credentials, upload routes fail with an error from the
+Cloudinary SDK. Non-upload routes continue to work.
+
+## Stripe variables
+
+| Variable | Required | Default | Description |
+| --- | --- | --- | --- |
+| `STRIPE_SECRET_KEY` | No | — | Reserved; no payment integration is implemented |
+| `STRIPE_WEBHOOK_SECRET` | No | — | Reserved; no webhook route is implemented |
+
+The `stripe` dependency and these variables are placeholders for future booking
+payments. Do not assume webhook verification exists.
+
+## Seed and script variables
+
+| Variable | Used by | Description |
+| --- | --- | --- |
+| `SEED_ADMIN_EMAIL` | `scripts/seed-zimbabwe.js` | Assign seeded content to an existing admin instead of the seeded admin |
+| `SEED_USER_PASSWORD` | `scripts/seed-zimbabwe.js` | Password for seeded demo users (development only) |
+| `CREATED_BY_USER_ID` | `scripts/backfill-created-by.js` | Alternative to the positional `<adminUserId>` argument |
+
+These are read directly from `process.env` by the scripts, not by `config.js`.
+See [OPERATIONS.md](./OPERATIONS.md#seed-data) for usage.
+
+## Example files
+
+`.env.example` is the canonical template. Minimum local setup:
+
+```bash
+# NODE_ENV is optional here: `yarn dev` sets development automatically.
+PORT=3000
+MONGODB_URL=mongodb://127.0.0.1:27017/zim_tourism
+MONGODB_TEST_URL=mongodb://127.0.0.1:27017/zim_tourism_test
+JWT_SECRET=change-me-to-a-long-random-string
+```
+
+Test-only override (Jest sets `NODE_ENV=test` automatically):
+
+```bash
+MONGODB_TEST_URL=mongodb://127.0.0.1:27017/zim_tourism_test
+JWT_SECRET=test-secret
+```
+
+Production notes:
+
+- Use a strong `JWT_SECRET`, real Mongo/SMTP/Cloudinary credentials, and
+  (optionally) `JWT_ISSUER`/`JWT_AUDIENCE`. PM2 sets `NODE_ENV=production`; set it
+  explicitly if you run `node src/index.js` directly.
+- Do not commit `.env`; it is git-ignored.
+- Docker Compose reads `.env` and overrides `MONGODB_URL` to the bundled Mongo
+  service. It also passes other `.env` values into the container, so avoid setting
+  `NODE_ENV` there for test/prod Compose commands.
+
+## Validation rules
+
+- Empty strings are treated as unset for the Mongo URLs (`empty('')`).
+- `MONGODB_*` values, `CLIENT_URL`, and `NODE_ENV` are validated as URIs/enums.
+- Numeric defaults apply when a variable is absent; invalid values fail startup.
+- Config errors print the offending key, for example:
+
+  ```text
+  Config validation error: "JWT_SECRET" is required
+  ```
+
+- To list every variable the code accepts, read the schema in
+  `src/config/config.js`; this document mirrors it.

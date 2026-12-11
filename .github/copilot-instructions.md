@@ -6,9 +6,13 @@ If intent is unclear, ask a question rather than flag a "bug."
 
 ## Architecture invariants
 - Flow: `routes/v1` → `controllers` → `services` → `models`. Never query Mongoose directly from a route.
-- All errors propagate to the central error middleware via the async wrapper.
-- Every mutating route has a Joi schema in `validations/` and the validation middleware attached.
+- Errors should propagate to the central error middleware via the async wrapper (one legacy tour-creation branch sends a 400 directly).
+- Every input-accepting mutating route has a Joi schema in `validations/` and the validation middleware attached.
+- Deletes go through `softDeleteService`; never hard-delete user content (purge is the only exception).
+- Lifecycle actions write audit events; uploads clean up replaced/orphaned Cloudinary assets.
 - Public API is versioned under `/v1`. Breaking changes go to a new version path.
+- Documentation lives in `README.md`, `docs/` (API, architecture, configuration, operations), and
+  `CONTRIBUTING.md`. OpenAPI sources are route annotations plus `src/docs/*.yml`.
 
 ## Priority checks (in order)
 
@@ -36,14 +40,15 @@ If intent is unclear, ask a question rather than flag a "bug."
 - MongoDB connection must be reused across invocations.
 
 ### 5. Contract & tests
-- Swagger updated for any request/response shape change.
+- Swagger/OpenAPI updated for any request/response shape change (route annotation or `src/docs/*.yml`).
+- `docs/API.md`, `docs/CONFIGURATION.md`, and `.env.example` updated when contracts or config change.
 - New endpoints need Supertest integration tests incl. auth-negative cases.
 - New business logic in `services/` needs a unit test.
 
 ## What NOT to comment on
 - Formatting, imports order, semicolons (ESLint + Prettier).
 - Coverage percentages (CI gate).
-- Dockerfile / Docker Compose / PM2 / Travis config style.
+- Dockerfile / Docker Compose / PM2 / CI config style.
 - Lockfile diffs.
 - Trivial naming unless genuinely misleading.
 

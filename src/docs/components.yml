@@ -5,19 +5,307 @@ components:
       properties:
         id:
           type: string
+          example: 5ebac534954b54139806c112
+        username:
+          type: string
         email:
           type: string
           format: email
-        username:
-          type: string
         role:
           type: string
-          enum: [user, admin]
+          enum: [user, guide, leadGuide, admin]
+        isEmailVerified:
+          type: boolean
+        profile:
+          $ref: '#/components/schemas/Profile'
       example:
         id: 5ebac534954b54139806c112
-        email: fake@example.com
-        username: fake name
-        role: user
+        username: Tendai Moyo
+        email: admin@example.com
+        role: admin
+        isEmailVerified: true
+
+    Profile:
+      type: object
+      properties:
+        id:
+          type: string
+        personal_info:
+          type: object
+          properties:
+            firstName:
+              type: string
+            lastName:
+              type: string
+            age:
+              type: number
+        contact_details:
+          type: object
+          properties:
+            phone:
+              type: object
+              properties:
+                mobile:
+                  type: string
+                work:
+                  type: string
+            email:
+              type: object
+              properties:
+                personal:
+                  type: string
+                  format: email
+                work:
+                  type: string
+                  format: email
+            social_media:
+              type: object
+              properties:
+                x:
+                  type: string
+                linkedin:
+                  type: string
+        emergency_contacts:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              relationship:
+                type: string
+              phone:
+                type: string
+              notes:
+                type: string
+        photo:
+          $ref: '#/components/schemas/Image'
+
+    Image:
+      type: object
+      properties:
+        url:
+          type: string
+          format: uri
+        publicId:
+          type: string
+
+    Destination:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+        summary:
+          type: string
+        description:
+          type: string
+        keywords:
+          type: array
+          items:
+            type: string
+        location:
+          $ref: '#/components/schemas/GeoPoint'
+        cover:
+          $ref: '#/components/schemas/Image'
+
+    Attraction:
+      type: object
+      properties:
+        id:
+          type: string
+        attractionName:
+          type: string
+        altName:
+          type: string
+        slug:
+          type: string
+        category:
+          type: string
+        summary:
+          type: string
+        description:
+          type: string
+        openingHours:
+          type: string
+        slogan:
+          type: string
+        isAccessibleForFree:
+          type: boolean
+        publicAccess:
+          type: boolean
+        location:
+          $ref: '#/components/schemas/GeoPoint'
+        destination:
+          type: object
+          properties:
+            id:
+              type: string
+            name:
+              type: string
+        highlightSpots:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              type:
+                type: string
+                enum: [Point]
+              coordinates:
+                $ref: '#/components/schemas/Coordinates'
+              description:
+                type: string
+              image:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Image'
+        mainImage:
+          $ref: '#/components/schemas/Image'
+        images:
+          type: array
+          items:
+            $ref: '#/components/schemas/Image'
+        ratingsAverage:
+          type: number
+        ratingsQuantity:
+          type: number
+
+    Tour:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+          minLength: 10
+          maxLength: 40
+        slug:
+          type: string
+        category:
+          type: string
+        duration:
+          type: number
+        maxGroupSize:
+          type: number
+        difficulty:
+          type: string
+          enum: [easy, medium, difficult]
+        price:
+          type: number
+        priceDiscount:
+          type: number
+        summary:
+          type: string
+        description:
+          type: string
+        startDates:
+          type: array
+          items:
+            type: string
+            format: date-time
+        location:
+          $ref: '#/components/schemas/GeoPoint'
+        locations:
+          type: array
+          items:
+            $ref: '#/components/schemas/GeoPoint'
+        guides:
+          type: array
+          items:
+            $ref: '#/components/schemas/User'
+        attraction:
+          type: string
+        mainImage:
+          $ref: '#/components/schemas/Image'
+        images:
+          type: array
+          items:
+            $ref: '#/components/schemas/Image'
+        ratingsAverage:
+          type: number
+          minimum: 1
+          maximum: 5
+        ratingsQuantity:
+          type: number
+
+    Review:
+      type: object
+      properties:
+        id:
+          type: string
+        review:
+          type: string
+          minLength: 10
+          maxLength: 500
+        rating:
+          type: number
+          minimum: 1
+          maximum: 5
+        tour:
+          type: string
+          nullable: true
+        attraction:
+          type: string
+          nullable: true
+        user:
+          oneOf:
+            - $ref: '#/components/schemas/User'
+            - type: string
+        authorSnapshot:
+          type: object
+          properties:
+            username:
+              type: string
+        authorDisplay:
+          type: string
+
+    GeoPoint:
+      type: object
+      required: [type, coordinates]
+      properties:
+        type:
+          type: string
+          enum: [Point]
+        coordinates:
+          $ref: '#/components/schemas/Coordinates'
+        name:
+          type: string
+        address:
+          type: string
+        description:
+          type: string
+        day:
+          type: integer
+
+    Coordinates:
+      type: array
+      description: GeoJSON coordinates in `[longitude, latitude]` order
+      minItems: 2
+      maxItems: 2
+      items:
+        type: number
+      example: [31.0335, -17.8252]
+
+    PaginationMeta:
+      type: object
+      properties:
+        page:
+          type: integer
+          example: 1
+        limit:
+          type: integer
+          example: 10
+        totalPages:
+          type: integer
+          example: 3
+        totalResults:
+          type: integer
+          example: 25
 
     Token:
       type: object
@@ -46,8 +334,20 @@ components:
           type: number
         message:
           type: string
+      example:
+        code: 400
+        message: email must be a valid email
 
   responses:
+    BadRequest:
+      description: Validation or business-rule error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: 400
+            message: name is required
     DuplicateEmail:
       description: Email already taken
       content:
@@ -84,6 +384,15 @@ components:
           example:
             code: 404
             message: Not found
+    Conflict:
+      description: Duplicate or conflicting state
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: 409
+            message: A restore request is already pending
 
   securitySchemes:
     bearerAuth:

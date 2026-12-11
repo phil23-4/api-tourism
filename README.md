@@ -1,468 +1,282 @@
-# Zim Tourism RESTful API
+# Zim Tourism REST API
 
-Zim Tourism RESTful API using Node.js, Express, and Mongoose.
+A production-minded REST API for Zimbabwe tourism, built with Node.js, Express,
+and MongoDB. It manages destinations, attractions, and guided tours — including
+geospatial search, Cloudinary media, reviews, and user profiles — on top of a
+complete account lifecycle with JWT auth, soft deletion, admin-approved restore,
+and an append-only audit trail.
 
-## Table of Contents
+[![CI](https://github.com/phil23-4/api-tourism/actions/workflows/ci.yml/badge.svg)](https://github.com/phil23-4/api-tourism/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
+[![Node](https://img.shields.io/badge/node-%3E%3D26-brightgreen.svg)](package.json)
+[![Yarn](https://img.shields.io/badge/yarn-1.22-2c8ebb.svg)](https://classic.yarnpkg.com)
 
-- [Features](#features)
-- [Commands](#commands)
-- [Environment Variables](#environment-variables)
-- [Project Structure](#project-structure)
-- [API Documentation](#api-documentation)
-- [Error Handling](#error-handling)
-- [Validation](#validation)
-- [Authentication](#authentication)
-- [Authorization](#authorization)
-- [Logging](#logging)
-- [Custom Mongoose Plugins](#custom-mongoose-plugins)
-- [Linting](#linting)
-- [Contributing](#contributing)
+## Documentation
+
+| Document | What it covers |
+| --- | --- |
+| [docs/API.md](docs/API.md) | Complete endpoint reference: auth, parameters, payloads, status codes, quirks |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Request flow, data model, soft-delete engine, uploads, jobs, extension guide |
+| [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | Every environment variable, defaults, and validation rules |
+| [docs/OPERATIONS.md](docs/OPERATIONS.md) | Setup, seeding, cron jobs, deployment, runbook, backups |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Local workflow, conventions, tests, review checklist |
+| [Swagger UI](#api-documentation) | Interactive spec at `/v1/docs` (development only) |
 
 ## Features
 
-- **NoSQL database**: [MongoDB](https://www.mongodb.com) object data modeling using [Mongoose](https://mongoosejs.com)
-- **Authentication and authorization**: using [passport](http://www.passportjs.org)
-- **Validation**: request data validation using [Joi](https://github.com/hapijs/joi)
-- **Logging**: using [winston](https://github.com/winstonjs/winston) and [morgan](https://github.com/expressjs/morgan)
-- **Testing**: unit and integration tests using [Jest](https://jestjs.io)
-- **Error handling**: centralized error handling mechanism
-- **API documentation**: with [swagger-jsdoc](https://github.com/Surnet/swagger-jsdoc) and [swagger-ui-express](https://github.com/scottie1984/swagger-ui-express)
-- **Process management**: advanced production process management using [PM2](https://pm2.keymetrics.io)
-- **Dependency management**: with [Yarn](https://yarnpkg.com)
-- **Environment variables**: using [dotenv](https://github.com/motdotla/dotenv) and [cross-env](https://github.com/kentcdodds/cross-env#readme)
-- **Security**: set security HTTP headers using [helmet](https://helmetjs.github.io)
-- **Santizing**: sanitize request data against xss and query injection
-- **CORS**: Cross-Origin Resource-Sharing enabled using [cors](https://github.com/expressjs/cors)
-- **Compression**: gzip compression with [compression](https://github.com/expressjs/compression)
-- **CI**: continuous integration with [Travis CI](https://travis-ci.org)
-- **Docker support**
-- **Code coverage**: using [coveralls](https://coveralls.io)
-- **Code quality**: with [Codacy](https://www.codacy.com)
-- **Git hooks**: with [husky](https://github.com/typicode/husky) and [lint-staged](https://github.com/okonet/lint-staged)
-- **Linting**: with [ESLint](https://eslint.org) and [Prettier](https://prettier.io)
-- **Editor config**: consistent editor configuration using [EditorConfig](https://editorconfig.org)
+**Content**
+- Destinations, attractions, and tours with slugs, images, and GeoJSON locations.
+- "Within radius" and "distance from point" queries for all three resources.
+- Attraction categories, top-rated aliases, aggregate statistics, and monthly tour
+  plans.
+- Denormalized rating caches kept in sync whenever reviews change.
+
+**Identity and access**
+- JWT access tokens plus rotating, revocable refresh tokens.
+- Email verification, password reset, and change-password flows.
+- Role-based authorization (`user`, `guide`, `leadGuide`, `admin`) with
+  server-side ownership checks.
+- One profile per user with photo upload and nested contact/emergency details.
+
+**Lifecycle**
+- `DELETE` soft deletes; records stay recoverable for 90 days by default.
+- Cascading deletion across destination → attraction → tour → review.
+- Owner-initiated, admin-approved restore of whole deletion batches.
+- Retention-based purge that removes Cloudinary assets, anonymizing users that
+  have reviews so the reviews survive.
+- Append-only audit events for every delete, restore, purge, and anonymization.
+
+**Operations and quality**
+- Joi validation on `params`, `query`, and `body`; unknown fields are stripped.
+- Centralized error handling with `{ code, message }` responses.
+- Request IDs, structured logging, security headers, sanitization, CORS,
+  compression, and production-only rate limiting.
+- `/health` and `/ready` probes, MongoDB retry/backoff, graceful shutdown, and
+  cross-process job locks.
+- Docker, PM2, and GitHub Actions CI; Jest unit + integration suites.
+
+## Tech stack
+
+| Area | Choice |
+| --- | --- |
+| Runtime | Node.js 26, CommonJS |
+| Framework | Express 4 |
+| Database | MongoDB with Mongoose 8 |
+| Auth | Passport JWT (`passport-jwt`), bcryptjs |
+| Validation | Joi 17 |
+| Media | Multer (memory) + Sharp + Cloudinary |
+| Email | Nodemailer |
+| Docs | swagger-jsdoc + swagger-ui-express |
+| Logging | Winston + Morgan |
+| Tests | Jest 30 + Supertest |
+| Tooling | ESLint (Airbnb) + Prettier, Husky, lint-staged, patch-package |
+
+## Quick start
+
+**Prerequisites:** Node.js 26, Yarn 1.22, and MongoDB 4.2+ (local, Docker, or
+Atlas). Cloudinary and SMTP are only needed for uploads and emails.
+
+```bash
+# 1. Install (also applies patches/ and installs git hooks)
+yarn install
+
+# 2. Configure
+cp .env.example .env
+#    set MONGODB_URL, MONGODB_TEST_URL, JWT_SECRET (yarn dev sets NODE_ENV)
+
+# 3. Start MongoDB (skip if using Atlas)
+docker run --rm -p 27017:27017 --name zim-mongo mongo:7
+
+# 4. Optional: load the Zimbabwe demo dataset
+NODE_ENV=development yarn seed:zimbabwe
+
+# 5. Run
+yarn dev            # http://localhost:3000
+                    # Swagger UI: http://localhost:3000/v1/docs
+```
+
+Verify the install:
+
+```bash
+curl -s http://localhost:3000/health
+curl -s http://localhost:3000/ready
+```
+
+If you ran the seed, you can log in with an admin account:
+
+```bash
+curl -s -X POST http://localhost:3000/v1/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"admin@zimbabwetourism.co.zw","password":"ExploreZim2027!"}'
+```
+
+Change the demo password and replace the placeholder images before using seeded
+data anywhere real. See [docs/OPERATIONS.md#seed-data](docs/OPERATIONS.md#seed-data).
 
 ## Commands
 
-Running locally:
+| Command | Purpose |
+| --- | --- |
+| `yarn dev` | Development server with Nodemon (`NODE_ENV=development`) |
+| `yarn start` | Production server via PM2 (`ecosystem.config.json`) |
+| `yarn test` | Full Jest suite (serial, requires `MONGODB_TEST_URL`) |
+| `yarn test:watch` | Jest watch mode |
+| `yarn coverage` | Coverage report (text, lcov, clover, html) |
+| `yarn coverage:coveralls` | Coverage upload to Coveralls |
+| `yarn lint` / `yarn lint:fix` | ESLint check / auto-fix |
+| `yarn prettier` / `yarn prettier:fix` | Prettier check / write |
+| `NODE_ENV=development yarn seed:zimbabwe` | Idempotent demo data seed |
+| `NODE_ENV=production yarn migrate:indexes` | One-off legacy index migration and repair |
+| `NODE_ENV=production node scripts/purge-deleted.js` | Purge records past the retention window (cron) |
+| `NODE_ENV=production node scripts/reconcile-soft-deletes.js` | Retry failed/stale deletion batches (cron) |
+| `NODE_ENV=production node scripts/backfill-created-by.js <adminUserId>` | Assign legacy content ownership |
+| `NODE_ENV=production node scripts/backfill-author-snapshots.js` | Backfill review author snapshots |
+| `yarn docker:dev` / `yarn docker:prod` / `yarn docker:test` | Docker Compose variants |
+
+Standalone scripts load `.env` through `src/config/config.js`, so they need an
+explicit `NODE_ENV` (shown above). `yarn dev` sets `development`, Jest sets `test`,
+and PM2 sets `production`. Do not pin `NODE_ENV` in `.env`: Docker Compose passes
+that file into the container and would override the packaged defaults.
+
+## Configuration
+
+Configuration is loaded from `.env` at the repository root and validated with Joi
+at startup. Only a few variables are required:
 
 ```bash
-yarn dev
-```
-
-Running in production:
-
-```bash
-yarn start
-```
-
-Testing:
-
-```bash
-# run all tests
-yarn test
-
-# run all tests in watch mode
-yarn test:watch
-
-# run test coverage
-yarn coverage
-
-# seed the local development database with Zimbabwe destinations, tours, and attractions
-yarn seed:zimbabwe
-
-# one-off legacy index migration (run before deploying this schema)
-yarn migrate:indexes
-
-# purge records past DELETED_RETENTION_DAYS (run from cron)
-node scripts/purge-deleted.js
-
-# repair orphaned children after an interrupted non-transactional cascade
-node scripts/reconcile-soft-deletes.js
-
-# optional backfills for legacy records
-node scripts/backfill-created-by.js <adminUserId>
-node scripts/backfill-author-snapshots.js
-```
-
-Tests require a dedicated MongoDB database whose name ends with `_test`, supplied through
-`MONGODB_TEST_URL`. The suite refuses to run against `MONGODB_URL` or any database that does
-not end with `_test`, so it cannot delete development or production data. See `.env.example`.
-
-Docker:
-
-```bash
-# run docker container in development mode
-yarn docker:dev
-
-# run docker container in production mode
-yarn docker:prod
-
-# run all tests in a docker container
-yarn docker:test
-```
-
-Linting:
-
-```bash
-# run ESLint
-yarn lint
-
-# fix ESLint errors
-yarn lint:fix
-
-# run prettier
-yarn prettier
-
-# fix prettier errors
-yarn prettier:fix
-```
-
-## Environment Variables
-
-The environment variables can be found and modified in the `.env` file. They come with these default values:
-
-```bash
-# Port number
+# NODE_ENV is supplied by the run command (yarn dev, yarn test, PM2)
 PORT=3000
-
-# URL of the Mongo DB
-MONGODB_URL=mongodb://127.0.0.1:27017/db-name
-
-# JWT
-# JWT secret key
-JWT_SECRET=thisisasamplesecret
-# Number of minutes after which an access token expires
-JWT_ACCESS_EXPIRATION_MINUTES=30
-# Number of days after which a refresh token expires
-JWT_REFRESH_EXPIRATION_DAYS=30
-
-# SMTP configuration options for the email service
-# For testing, you can use a fake SMTP service like Ethereal: https://ethereal.email/create
-SMTP_HOST=email-server
-SMTP_PORT=587
-SMTP_USERNAME=email-server-username
-SMTP_PASSWORD=email-server-password
-EMAIL_FROM=support@yourapp.com
+MONGODB_URL=mongodb://127.0.0.1:27017/zim_tourism
+MONGODB_TEST_URL=mongodb://127.0.0.1:27017/zim_tourism_test
+JWT_SECRET=change-me-to-a-long-random-string
 ```
 
-## Project Structure
+Everything else (JWT lifetimes, SMTP, Cloudinary, retention windows, retry
+settings) is documented with defaults in
+**[docs/CONFIGURATION.md](docs/CONFIGURATION.md)**. Do not commit `.env`.
 
-```
-src\
- |--config\         # Environment variables and configuration related things
- |--controllers\    # Route controllers (controller layer)
- |--docs\           # Swagger files
- |--middlewares\    # Custom express middlewares
- |--models\         # Mongoose models (data layer)
- |--routes\         # Routes
- |--services\       # Business logic (service layer)
- |--utils\          # Utility classes and functions
- |--validations\    # Request data validation schemas
- |--app.js          # Express app
- |--index.js        # App entry point
-```
+## API documentation
 
-## API Documentation
+- **Human reference:** [docs/API.md](docs/API.md) — all endpoints, permissions,
+  parameters, response shapes, and known quirks.
+- **Interactive spec:** start the server in development and open
+  `http://localhost:3000/v1/docs`. The Swagger UI is generated from
+  `src/routes/v1/*.js` and `src/docs/*.yml` and is intentionally **not mounted in
+  production**.
+- **Base URL:** `http://localhost:3000` with the API under `/v1`.
+- **Auth:** `Authorization: Bearer <accessToken>` on protected routes.
 
-To view the list of available APIs and their specifications, run the server and go to `http://localhost:3000/v1/docs` in your browser. This documentation page is automatically generated using the [swagger](https://swagger.io/) definitions written as comments in the route files.
+### Endpoint groups
 
-### API Endpoints
+| Group | Base path | Highlights |
+| --- | --- | --- |
+| Auth | `/v1/auth` | Register, login, logout, refresh, forgot/reset/change password, verify email, account restore |
+| Users | `/v1/users` | Admin CRUD, `/me`, own reviews, deactivation |
+| Profiles | `/v1/profiles` | One profile per user, owner-only access, photo upload |
+| Destinations | `/v1/destinations` | CRUD, radius and distance queries, cascading delete |
+| Attractions | `/v1/attractions` | CRUD, slug lookup, top-5, categories, stats, geo, nested tours/reviews |
+| Tours | `/v1/tours` | CRUD, slug lookup, top-5, stats, monthly plan, geo, nested reviews |
+| Reviews | `/v1/reviews` (+ nested) | One review per user per target, cached ratings |
+| Restore requests | `/v1/restore-requests` | Owner requests, admin decisions, deleted listing, purge |
+| Audit events | `/v1/audit-events` | Admin-only append-only trail |
+| Health | `/health`, `/ready` | Unversioned liveness and readiness probes |
 
-List of available routes:
+### Roles at a glance
 
-**Auth routes**:\
-`POST /v1/auth/register` - register\
-`POST /v1/auth/login` - login\
-`POST /v1/auth/refresh-tokens` - refresh auth tokens\
-`POST /v1/auth/forgot-password` - send reset password email\
-`POST /v1/auth/reset-password` - reset password\
-`POST /v1/auth/send-verification-email` - send verification email\
-`POST /v1/auth/verify-email` - verify email
+| Role | Can do |
+| --- | --- |
+| `user` | Browse public content, read all reviews, create/update/delete their own reviews, manage their profile, deactivate their account |
+| `guide` | Everything a user can do for their own profile, plus create tours and reviews — but not read, update, or delete reviews |
+| `leadGuide` | Guide capabilities plus the `manageGuides` right (reserved; no routes yet) |
+| `admin` | Full user/content management, restore decisions, audit log, purge. Cannot create reviews or edit others' reviews |
 
-**User routes**:\
-`POST /v1/users` - create a user\
-`GET /v1/users` - get all users\
-`GET /v1/users/:userId` - get user\
-`PATCH /v1/users/:userId` - update user\
-`DELETE /v1/users/:userId` - delete user
+The full rights matrix and the self-service rules for `/users/:userId` are in
+[docs/API.md#authorization](docs/API.md#authorization).
 
-## Error Handling
-
-The app has a centralized error handling mechanism.
-
-Controllers should try to catch the errors and forward them to the error handling middleware (by calling `next(error)`). For convenience, you can also wrap the controller inside the catchAsync utility wrapper, which forwards the error.
-
-```javascript
-const catchAsync = require('../utils/catchAsync');
-
-const controller = catchAsync(async (req, res) => {
-  // this error will be forwarded to the error handling middleware
-  throw new Error('Something wrong happened');
-});
-```
-
-The error handling middleware sends an error response, which has the following format:
-
-```json
-{
-  "code": 404,
-  "message": "Not found"
-}
-```
-
-When running in development mode, the error response also contains the error stack.
-
-The app has a utility ApiError class to which you can attach a response code and a message, and then throw it from anywhere (catchAsync will catch it).
-
-For example, if you are trying to get a user from the DB who is not found, and you want to send a 404 error, the code should look something like:
-
-```javascript
-const httpStatus = require('http-status');
-const ApiError = require('../utils/ApiError');
-const User = require('../models/User');
-
-const getUser = async (userId) => {
-  const user = await User.findById(userId);
-  if (!user) {
-    throw new ApiError(httpStatus.NOT_FOUND, 'User not found');
-  }
-};
-```
-
-## Validation
-
-Request data is validated using [Joi](https://joi.dev/). Check the [documentation](https://joi.dev/api/) for more details on how to write Joi validation schemas.
-
-The validation schemas are defined in the `src/validations` directory and are used in the routes by providing them as parameters to the `validate` middleware.
-
-```javascript
-const express = require('express');
-const validate = require('../../middlewares/validate');
-const userValidation = require('../../validations/user.validation');
-const userController = require('../../controllers/user.controller');
-
-const router = express.Router();
-
-router.post('/users', validate(userValidation.createUser), userController.createUser);
-```
-
-## Authentication
-
-To require authentication for certain routes, you can use the `auth` middleware.
-
-```javascript
-const express = require('express');
-const auth = require('../../middlewares/auth');
-const userController = require('../../controllers/user.controller');
-
-const router = express.Router();
-
-router.post('/users', auth(), userController.createUser);
-```
-
-These routes require a valid JWT access token in the Authorization request header using the Bearer schema. If the request does not contain a valid access token, an Unauthorized (401) error is thrown.
-
-**Generating Access Tokens**:
-
-An access token can be generated by making a successful call to the register (`POST /v1/auth/register`) or login (`POST /v1/auth/login`) endpoints. The response of these endpoints also contains refresh tokens (explained below).
-
-An access token is valid for 30 minutes. You can modify this expiration time by changing the `JWT_ACCESS_EXPIRATION_MINUTES` environment variable in the .env file.
-
-**Refreshing Access Tokens**:
-
-After the access token expires, a new access token can be generated, by making a call to the refresh token endpoint (`POST /v1/auth/refresh-tokens`) and sending along a valid refresh token in the request body. This call returns a new access token and a new refresh token.
-
-A refresh token is valid for 30 days. You can modify this expiration time by changing the `JWT_REFRESH_EXPIRATION_DAYS` environment variable in the .env file.
-
-Changing or resetting a password revokes every refresh token and invalidates previously issued access tokens, so clients must authenticate again. `POST /v1/auth/forgot-password` always returns `204`, whether or not the account exists, to prevent account enumeration. Reset and verification tokens are accepted in the JSON request body (preferred) or the query string (deprecated).
-
-## Authorization
-
-The `auth` middleware can also be used to require certain rights/permissions to access a route.
-
-```javascript
-const express = require('express');
-const auth = require('../../middlewares/auth');
-const userController = require('../../controllers/user.controller');
-
-const router = express.Router();
-
-router.post('/users', auth('manageUsers'), userController.createUser);
-```
-
-In the example above, an authenticated user can access this route only if that user has the `manageUsers` permission.
-
-The permissions are role-based. You can view the permissions/rights of each role in the `src/config/roles.js` file.
-
-If the user making the request does not have the required permissions to access this route, a Forbidden (403) error is thrown.
-
-## Logging
-
-Import the logger from `src/config/logger.js`. It is using the [Winston](https://github.com/winstonjs/winston) logging library.
-
-Logging should be done according to the following severity levels (ascending order from most important to least important):
-
-```javascript
-const logger = require('<path to src>/config/logger');
-
-logger.error('message'); // level 0
-logger.warn('message'); // level 1
-logger.info('message'); // level 2
-logger.http('message'); // level 3
-logger.verbose('message'); // level 4
-logger.debug('message'); // level 5
-```
-
-In development mode, log messages of all severity levels will be printed to the console.
-
-In production mode, only `info`, `warn`, and `error` logs will be printed to the console.\
-It is up to the server (or process manager) to actually read them from the console and store them in log files.\
-This app uses pm2 in production mode, which is already configured to store the logs in log files.
-
-Note: API request information (request url, response code, timestamp, etc.) are also automatically logged (using [morgan](https://github.com/expressjs/morgan)).
-
-## Zimbabwe Demo Data
-
-`yarn seed:zimbabwe` seeds the database configured by `MONGODB_URL` with:
-
-- 10 users (1 admin, 3 guides, 6 travelers) and a complete profile for each
-- 10 Zimbabwe destinations
-- 23 attractions
-- 18 tours, with guides, pricing, dates, images, and locations
-- 100 reviews, with rating caches recalculated
-
-The seed is idempotent and refuses the test database by default. It also runs a field audit and fails if any schema key is missing. Soft-delete/audit fields are intentionally `null`; reviews populate either `tour` or `attraction`, never both.
-
-Default demo account:
+## Project structure
 
 ```text
-admin@zimbabwetourism.co.zw
-ExploreZim2027!
+.
+├── src/
+│   ├── app.js              # Express app (exported for tests)
+│   ├── index.js            # Process entry: connect, init indexes, listen, shutdown
+│   ├── config/             # Env validation, roles, logger, passport, tokens, Cloudinary
+│   ├── controllers/        # HTTP adapters per resource
+│   ├── docs/               # OpenAPI definitions and YAML fragments
+│   ├── middlewares/        # auth, validate, upload, rate limit, request id, errors
+│   ├── models/             # Mongoose schemas, indexes, virtuals
+│   │   └── plugins/        # toJSON, paginate, softDelete
+│   ├── routes/v1/          # Routers, Swagger annotations, mounting
+│   ├── services/           # Business logic, integrations, soft-delete engine
+│   ├── utils/              # ApiError, catchAsync, retry, health, multer, jobLock
+│   └── public/assets/      # Historical sample images (not served)
+├── scripts/                # Seed, purge, reconcile, migrations, backfills
+├── tests/                  # Jest unit and integration suites, fixtures
+├── docs/                   # API, architecture, configuration, operations guides
+├── patches/                # patch-package patches
+└── .github/workflows/ci.yml
 ```
 
-- Override the seed password with `SEED_USER_PASSWORD` (development only).
-- Set `SEED_ADMIN_EMAIL` to assign seeded content to an existing admin.
-- Use `--allow-test` only for a disposable test database, and `--allow-production` only when intentionally seeding production.
-- Image URLs are illustrative Unsplash/avatar placeholders; replace them with licensed Cloudinary uploads before production use.
-- Operational collections (`tokens`, `auditEvents`, `restoreRequests`, `deletionBatches`, `jobLocks`) are intentionally not fabricated; they are created by real runtime actions.
+## Soft deletion in one paragraph
 
-## Soft Deletion and Restore
+`DELETE` endpoints mark records with `deletedAt` instead of removing them, and
+related records are cascaded in a `DeletionBatch`. Deleted content disappears from
+reads, aggregations, and geo queries, while its unique keys stay reserved. The
+owner can request restoration and an admin must approve it (a different admin for
+admin-owned requests); approved restores cover the whole batch. After
+`DELETED_RETENTION_DAYS` (default 90), a purge job — or an admin — can permanently
+remove the record, delete its Cloudinary assets, and anonymize deleted users that
+have reviews (their reviews are retained). Every action is recorded in
+`audit_events`. Full details:
+[docs/ARCHITECTURE.md#soft-delete-and-restore](docs/ARCHITECTURE.md#soft-delete-and-restore).
 
-`DELETE` endpoints soft delete records. Deleted content is hidden from normal queries, aggregations, geo results, and virtual populations for `DELETED_RETENTION_DAYS` (default `90`). Uploaded assets are retained during this period.
+## Testing
 
-- Owners initiate a restore with `POST /v1/restore-requests` (`resourceType`, `resourceId`, `reason`).
-- Owners can list their requests with `GET /v1/restore-requests/mine` and cancel a pending one with `DELETE /v1/restore-requests/:requestId`.
-- Admins list pending requests with `GET /v1/restore-requests` and approve/reject with `PATCH /v1/restore-requests/:requestId`.
-- Deleted resources can be inspected by admins with `GET /v1/restore-requests/deleted/:resourceType/:id`.
-- After the retention period, admins can purge with `DELETE /v1/restore-requests/purge/:resourceType/:id`. Purge removes Cloudinary assets and is idempotent.
-- A pending restore request blocks purge for the deletion batch.
-- A different admin must approve a restore request created by an admin (four-eyes).
-- Account restore email requests are rate-limited separately from the normal auth limiter.
-- Each deletion creates a `DeletionBatch`; failed/interrupted batches are retried by the reconciliation job.
-- Account owners can request account restoration through a single-use email token: `POST /v1/auth/restore-account`, then `POST /v1/auth/restore-account/confirm`.
-- Deletions, restores, and purges are recorded in the append-only `AuditEvent` collection. Audit records are retained for `AUDIT_RETENTION_DAYS` (default `365`) and are readable by admins at `GET /v1/audit-events`.
-- Admins can list deleted records at `GET /v1/restore-requests/deleted?resourceType=...`.
-- Deleting returns `X-Deletion-Batch-Id`.
-- Reviews store an `authorSnapshot`; deleted authors are displayed from it. Purging a user with visible reviews anonymizes the account and retains the reviews.
-- Deactivation (`POST /v1/users/deactivate`) remains a separate, non-destructive state; only `deletedAt` records are purged after the retention period.
-- Restore is whole-batch; partial restore selection is intentionally not supported.
-- `yarn migrate:indexes` refuses to proceed when duplicate user/target reviews exist; resolve them before building the unique indexes.
-
-Deleted users' reviews remain visible. Review author references may resolve to `null` once the author is deleted. Uniqueness keys are reserved while a record is soft-deleted and are only freed by purge. Because a deleted user cannot authenticate, account restoration is initiated by an admin; legacy content without `createdBy` is also admin-initiated.
-
-## Health Checks
-
-The service exposes two unauthenticated probes:
-
-- `GET /health` - liveness; returns `200` while the process is running.
-- `GET /ready` - readiness; returns `200` when MongoDB is connected and responds to a ping, otherwise `503`.
-
-Every response includes an `X-Request-Id` header (also exposed through CORS). Supply your own safe `X-Request-Id` header to correlate client requests with structured server logs.
-
-## Custom Mongoose Plugins
-
-The app also contains 2 custom mongoose plugins that you can attach to any mongoose model schema. You can find the plugins in `src/models/plugins`.
-
-```javascript
-const mongoose = require('mongoose');
-const { toJSON, paginate } = require('./plugins');
-
-const userSchema = mongoose.Schema(
-  {
-    /* schema definition here */
-  },
-  { timestamps: true }
-);
-
-userSchema.plugin(toJSON);
-userSchema.plugin(paginate);
-
-const User = mongoose.model('User', userSchema);
+```bash
+MONGODB_TEST_URL=mongodb://127.0.0.1:27017/zim_tourism_test yarn test
 ```
 
-### toJSON
+- Tests run serially with open-handle detection and wipe the test database between
+  cases.
+- The suite refuses to run unless `NODE_ENV=test` and the database name ends with
+  `_test` (it falls back to `MONGODB_URL` only when that name is also a test
+  database); it can never delete development or production data.
+- Integration tests use Supertest against the exported Express app; unit tests
+  cover plugins, middlewares, and services.
+- CI runs the same command on Node 26 with a MongoDB 7 service.
 
-The toJSON plugin applies the following changes in the toJSON transform call:
+See [CONTRIBUTING.md#testing](CONTRIBUTING.md#testing) for conventions.
 
-- removes \_\_v, createdAt, updatedAt, and any schema path that has private: true
-- replaces \_id with id
+## Deployment
 
-### paginate
+Supported targets:
 
-The paginate plugin adds the `paginate` static method to the mongoose schema.
+- **PM2:** `yarn start` uses `ecosystem.config.json` (readiness handshake, 15 s
+  kill timeout, 512 MB memory restart, merged logs).
+- **Docker:** `Dockerfile` runs Node 26 Alpine as a non-root user and healthchecks
+  `/health`; `docker-compose*.yml` provide dev/prod/test variants. Compose injects
+  `.env` into the container, so for `yarn docker:test` set `NODE_ENV=test` and a
+  container-reachable `MONGODB_TEST_URL` (for example
+  `mongodb://mongodb:27017/zim_tourism_test`).
+- **GitHub Actions:** lint + tests on Node 26 with MongoDB 7.
 
-Adding this plugin to the `User` model schema will allow you to do the following:
-
-```javascript
-const queryUsers = async (filter, options) => {
-  const users = await User.paginate(filter, options);
-  return users;
-};
-```
-
-The `filter` param is a regular mongo filter.
-
-The `options` param can have the following (optional) fields:
-
-```javascript
-const options = {
-  sortBy: 'name:desc', // sort order
-  limit: 5, // maximum results per page
-  page: 2, // page number
-};
-```
-
-The plugin also supports sorting by multiple criteria (separated by a comma): `sortBy: name:desc,role:asc`
-
-The `paginate` method returns a Promise, which fulfills with an object having the following properties:
-
-```json
-{
-  "results": [],
-  "page": 2,
-  "limit": 5,
-  "totalPages": 10,
-  "totalResults": 48
-}
-```
-
-## Linting
-
-Linting is done using [ESLint](https://eslint.org/) and [Prettier](https://prettier.io).
-
-In this app, ESLint is configured to follow the [Airbnb JavaScript style guide](https://github.com/airbnb/javascript/tree/master/packages/eslint-config-airbnb-base) with some modifications. It also extends [eslint-config-prettier](https://github.com/prettier/eslint-config-prettier) to turn off all rules that are unnecessary or might conflict with Prettier.
-
-To modify the ESLint configuration, update the `.eslintrc.json` file. To modify the Prettier configuration, update the `.prettierrc.json` file.
-
-To prevent a certain file or directory from being linted, add it to `.eslintignore` and `.prettierignore`.
-
-To maintain a consistent coding style across different IDEs, the project contains `.editorconfig`
+Before deploying: set production environment variables, back up MongoDB, run
+`NODE_ENV=production yarn migrate:indexes` if upgrading from the legacy schema,
+verify `/ready`, then
+schedule `purge-deleted` and `reconcile-soft-deletes`. The full checklist,
+monitoring guidance, backups, and troubleshooting table are in
+[docs/OPERATIONS.md](docs/OPERATIONS.md).
 
 ## Contributing
 
-Contributions are more than welcome! Please check out the [contributing guide](CONTRIBUTING.md).
+Contributions are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md) for setup,
+architecture rules, test expectations, and the PR checklist. In short:
+
+1. Branch from `master` with a typed name (`feat/…`, `fix/…`, `docs/…`).
+2. Keep changes focused and follow Conventional Commits.
+3. Add tests and update the relevant docs/Swagger annotations.
+4. Run `yarn lint`, `yarn prettier`, and `yarn test` before opening a PR.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE) © Phillip Francis Chapita

@@ -1,0 +1,322 @@
+# Operations
+
+Runbook-style guide for running, deploying, and maintaining the Zim Tourism API.
+Configuration details live in [CONFIGURATION.md](./CONFIGURATION.md); the
+lifecycle behavior behind the jobs is described in
+[ARCHITECTURE.md](./ARCHITECTURE.md#soft-delete-and-restore).
+
+## Contents
+
+- [Prerequisites](#prerequisites)
+- [First-time setup](#first-time-setup)
+- [Running the service](#running-the-service)
+- [Seed data](#seed-data)
+- [Scheduled maintenance jobs](#scheduled-maintenance-jobs)
+- [Deployment checklist](#deployment-checklist)
+- [Monitoring and health](#monitoring-and-health)
+- [Logging](#logging)
+- [Backups and disaster recovery](#backups-and-disaster-recovery)
+- [Security operations](#security-operations)
+- [Troubleshooting runbook](#troubleshooting-runbook)
+- [Scaling notes](#scaling-notes)
+
+## Prerequisites
+
+| Requirement | Version | Notes |
+| --- | --- | --- |
+| Node.js | 26.x | Declared in `package.json` `engines` and used by CI/Docker |
+| Yarn | 1.22.x | Classic Yarn; `yarn.lock` is committed. `postinstall` runs `patch-package` |
+| MongoDB | 4.2+ (7 recommended) | Docker Compose pins 4.2.1; CI uses 7. Replica set optional |
+| Cloudinary account | — | Required only for upload endpoints |
+| SMTP server | — | Required only for password-reset/verification/restore emails |
+
+Native `sharp` binaries are installed per platform; use the same OS/architecture
+for install and runtime (Docker handles this in the image).
+
+## First-time setup
+
+```bash
+# 1. Install dependencies (also applies patches/ and installs Husky hooks)
+yarn install
+
+# 2. Create local configuration
+cp .env.example .env
+# edit .env: MONGODB_URL, MONGODB_TEST_URL, JWT_SECRET, SMTP, Cloudinary
+
+# 3. Start MongoDB (or point MONGODB_URL at Atlas)
+docker run --rm -p 27017:27017 --name zim-mongo mongo:7
+
+# 4. Optional: load demo content
+NODE_ENV=development yarn seed:zimbabwe
+
+# 5. Start the dev server (Swagger UI at http://localhost:3000/v1/docs)
+yarn dev
+```
+
+Smoke test:
+
+```bash
+curl -s http://localhost:3000/health
+curl -s http://localhost:3000/ready
+TOKEN=$(curl -s -X POST http://localhost:3000/v1/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"admin@zimbabwetourism.co.zw","password":"ExploreZim2027!"}' \
+  | node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).tokens.access.token')
+curl -s "http://localhost:3000/v1/tours?limit=2" -H "Authorization: Bearer $TOKEN"
+```
+
+For tests, create a separate database whose name ends in `_test` and set
+`MONGODB_TEST_URL`; the harness refuses any other database.
+
+## Running the service
+
+| Mode | Command | Behavior |
+| --- | --- | --- |
+| Development | `yarn dev` | Nodemon, `NODE_ENV=development`, docs enabled, no rate limits |
+| Production (PM2) | `yarn start` | `pm2 start ecosystem.config.json --no-daemon`; waits for readiness, 15 s kill timeout, 512 MB restart |
+| Docker (dev) | `yarn docker:dev` | Compose app + MongoDB with `yarn dev -L` |
+| Docker (prod) | `yarn docker:prod` | Compose app + MongoDB with `yarn start` |
+| Docker (test) | `yarn docker:test` | Runs `yarn test` in the container; needs `NODE_ENV=test` and a container-reachable `MONGODB_TEST_URL` |
+| Plain Node | `NODE_ENV=production node src/index.js` | No process manager |
+
+Startup only begins listening after MongoDB connects and all model indexes are
+initialized. A failure at any step exits non-zero. Shutdown handling: `SIGTERM`/
+`SIGINT` stop the listener, close idle connections, disconnect MongoDB, and force
+exit after `SHUTDOWN_TIMEOUT_MS`.
+
+## Seed data
+
+`NODE_ENV=development yarn seed:zimbabwe` (or
+`NODE_ENV=development node scripts/seed-zimbabwe.js`) populates the database at
+`MONGODB_URL` with a complete demo dataset:
+
+| Entity | Count |
+| --- | --- |
+| Users | 10 (1 admin, 1 lead guide, 2 guides, 6 travelers) |
+| Profiles | 10 |
+| Destinations | 10 |
+| Attractions | 23 |
+| Tours | 18 |
+| Reviews | 100 (3 per tour, 2 per attraction) |
+
+The seed is **idempotent** (upserts by natural keys), runs a field audit and fails
+if any schema key is missing, recalculates rating caches, and does not fabricate
+operational collections (`tokens`, `auditEvents`, `restoreRequests`,
+`deletionBatches`, `jobLocks`).
+
+Demo accounts (all share the demo password):
+
+| Email | Role |
+| --- | --- |
+| `admin@zimbabwetourism.co.zw` | admin |
+| `rudo.guide@zimbabwetourism.co.zw` | leadGuide |
+| `farai.guide@zimbabwetourism.co.zw` | guide |
+| `nomsa.guide@zimbabwetourism.co.zw` | guide |
+| `tariro.mupfumi@example.com` | user |
+| `kudzai.sibanda@example.com` | user |
+| `nyasha.banda@example.com` | user |
+| `thabo.ncube@example.com` | user |
+| `chipo.marufu@example.com` | user |
+| `simba.mutasa@example.com` | user |
+
+Default password: `ExploreZim2027!`. Override with `SEED_USER_PASSWORD`
+(development only). Set `SEED_ADMIN_EMAIL` to assign seeded content to an
+existing admin.
+
+Safety flags:
+
+```bash
+node scripts/seed-zimbabwe.js --allow-test        # disposable test database only
+node scripts/seed-zimbabwe.js --allow-production  # intentional production seeding
+```
+
+Before using seeded data in production: change every demo password, replace the
+illustrative Unsplash/avatar image URLs with licensed Cloudinary uploads, and
+remove accounts you do not need. Production seeding requires the explicit flag and
+is almost never appropriate.
+
+## Scheduled maintenance jobs
+
+Run these from cron (or a scheduler) in an environment that has the same `.env` as
+the app. All jobs are idempotent; the purge and reconcile jobs additionally take a
+MongoDB lock, so overlapping runs of those are safe.
+
+| Job | Command | Recommended cadence |
+| --- | --- | --- |
+| Purge expired deletions | `NODE_ENV=production node scripts/purge-deleted.js` | Daily, off-peak |
+| Reconcile soft deletes | `NODE_ENV=production node scripts/reconcile-soft-deletes.js` | Every 15 minutes, or at least hourly |
+| Index migration | `NODE_ENV=production node scripts/migrate-indexes.js` | Once per schema release (see checklist) |
+| Backfill `createdBy` | `NODE_ENV=production node scripts/backfill-created-by.js <adminUserId>` | One-off after legacy import |
+| Backfill author snapshots | `NODE_ENV=production node scripts/backfill-author-snapshots.js` | One-off after upgrading from a version without snapshots |
+
+Example crontab:
+
+```cron
+# every 15 minutes
+*/15 * * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/reconcile-soft-deletes.js >> /var/log/api-tourism-reconcile.log 2>&1
+# daily at 02:15
+15 2 * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/purge-deleted.js >> /var/log/api-tourism-purge.log 2>&1
+```
+
+Behavior to expect:
+
+- **Purge** only touches records whose `deletedAt` is older than
+  `DELETED_RETENTION_DAYS`, skips records with pending restore requests, removes
+  Cloudinary assets, anonymizes users with reviews (reviews are retained), and is
+  limited to 100 records per type per run. Run it more often if you accumulate
+  deletions.
+- **Reconcile** retries `failed` batches and `in_progress` batches older than
+  five minutes, and re-deletes orphaned children whose parent is gone.
+- Each job logs `Another purge run is active; skipping` or
+  `Another reconciliation run is active; skipping` when its lock is held — that is
+  normal, not an error.
+- If a job is killed mid-run, its lock expires (15 minutes) and the next run
+  proceeds.
+- Audit events expire automatically via TTL after `AUDIT_RETENTION_DAYS`.
+
+## Deployment checklist
+
+1. **Back up MongoDB** (`mongodump`) before deploying schema/index changes.
+2. **Set production env**: `NODE_ENV=production`, strong `JWT_SECRET`, Mongo URI,
+   `CLIENT_URL`, SMTP, Cloudinary. Never reuse `.env.example` secrets.
+3. **Install**: `yarn install --frozen-lockfile` (Docker does this with
+   `HUSKY=0` outside a git checkout).
+4. **Run `NODE_ENV=production yarn migrate:indexes` once** if upgrading from the
+   legacy schema. It
+   refuses to proceed when duplicate user/target reviews exist, drops obsolete
+   indexes, repairs partial tour locations, and builds the current indexes.
+   Startup also awaits `model.init()`, but the migration is required to drop
+   legacy indexes.
+5. **Deploy** with PM2 or Docker. Confirm the process reaches "Database indexes
+   ready" and "Listening on port".
+6. **Verify**:
+   ```bash
+   curl -fsS https://api.example.com/health
+   curl -fsS https://api.example.com/ready
+   ```
+   Then exercise login, one read endpoint, and one protected write with a
+   throwaway account.
+7. **Schedule jobs** (purge, reconcile).
+8. **Smoke-test docs** only in development; `/v1/docs` is deliberately absent in
+   production.
+9. **Rollback**: redeploy the previous image and restore the database backup if a
+   migration must be undone. Index migrations are not automatically reversed.
+
+## Monitoring and health
+
+| Signal | Where | Interpretation |
+| --- | --- | --- |
+| Liveness | `GET /health` → 200 | Process is up; use for container restarts |
+| Readiness | `GET /ready` → 200/503 | Mongo connected and answering `ping`; use for traffic admission |
+| Response latency | Access logs / proxy metrics | Watch list endpoints and `$geoNear` queries |
+| Error rate | Winston `error`/`warn` logs, proxy 5xx rate | `500` indicates a bug; `503` readiness points at Mongo |
+| `429` rate | Access logs | Production limiters; verify client behavior before raising |
+| PM2 restarts | `pm2 status`, `pm2 logs` | Investigate memory limits or repeated crashes |
+| Stale batches | `deletion_batches` with `status != completed` | Reconcile job should clear; alert if persistent |
+| Audit growth | `audit_events` count | TTL handles retention; verify index exists |
+
+Suggested alerting: `/ready` failing for > 2 minutes, 5xx rate above baseline for
+15 minutes, PM2 restart count increasing, and any `unhandledRejection`/
+`uncaughtException` log (these exit the process by design).
+
+## Logging
+
+- Application logs go to stdout/stderr via Winston and are captured by PM2 or the
+  container runtime. PM2 defaults to `~/.pm2/logs/`; the config merges instance
+  logs.
+- HTTP access logs use Morgan with sensitive query parameters redacted. Every log
+  line includes the request ID, which is also returned in `X-Request-Id`.
+- Request bodies, passwords, tokens, and reset links are never logged by the app.
+- In production only `info`, `warn`, and `error` are emitted; development emits
+  all levels.
+- Ship stdout to your log platform; the app does not rotate its own files (PM2's
+  `pm2-logrotate` module or the container runtime should handle rotation).
+
+## Backups and disaster recovery
+
+- **MongoDB** is the source of truth. Take regular `mongodump`/Atlas snapshots and
+  test restores. Include `deletion_batches`, `restore_requests`, and
+  `audit_events` if you need the trail after recovery.
+- **Cloudinary assets** are not backed up by MongoDB. Soft deletion keeps assets
+  until purge, so accidental deletes are recoverable within the retention window;
+  purges are irreversible. Keep Cloudinary backups/versioning if required.
+- **Restore procedure**: stop writers, restore the dump, deploy the matching app
+  version, run `node scripts/migrate-indexes.js` if the schema version changed,
+  then start the app and verify `/ready`.
+- **Point-in-time recovery** requires a MongoDB replica set or Atlas; the bundled
+  compose file runs a standalone MongoDB, which only supports dump-based backups.
+- Test restores in staging. Never run purge for the first time directly in
+  production.
+
+## Security operations
+
+- **Rotate `JWT_SECRET`** by deploying a new secret. This invalidates every access
+  and refresh token; clients must log in again. Schedule rotations accordingly.
+- **Rotate Cloudinary and SMTP credentials** in the environment secret store, not
+  in `.env` committed to git. `.env` is git-ignored.
+- **Ban demo data**: production seeding requires `--allow-production` and should
+  be skipped entirely; if used, rotate all demo passwords immediately.
+- **Audit access**: `/v1/audit-events` and restore endpoints require the admin
+  role. Review pending restore requests regularly; an admin cannot approve their
+  own request.
+- **Database privileges**: the API needs read/write on its own database, index
+  creation, and TTL support. It does not need cluster-wide admin.
+- **Network**: terminate TLS at a proxy; CORS is permissive by default and should
+  be restricted at the proxy/frontend layer if needed.
+- **Rate limiting** only exists in production; ensure the public deployment runs
+  with `NODE_ENV=production` and consider edge-level limits for abuse protection.
+- **Uploads** are validated by content, not just MIME type, and are size-capped.
+  Cloudinary credentials stay server-side; never expose upload signatures
+  publicly.
+
+## Troubleshooting runbook
+
+| Symptom | Likely cause | Action |
+| --- | --- | --- |
+| Process exits with `Config validation error: "X" is required` | Missing/invalid env | Fix `.env` or the deployment env; see [CONFIGURATION.md](./CONFIGURATION.md) |
+| `Failed to start application` after retries | Mongo URI, network, Atlas IP allowlist, auth | Check `MONGODB_URL`, DNS, firewall, and Atlas access list |
+| `/health` 200 but `/ready` 503 | Mongo disconnected or ping failing | Check Mongo health/failover; readiness recovers automatically |
+| All protected routes return 401 after a deploy | Rotated `JWT_SECRET` or issuer/audience changed | Expected; clients must re-authenticate |
+| 403 on a review update | Caller is not the original author (admins included) | Update with the author's token |
+| 403 on a profile route | Caller is not the profile owner (admins included) | Use the owner account |
+| 409 creating a review | User already reviewed that target | Use `PATCH` on the existing review |
+| 409 restoring a resource | Parent still deleted, request not pending, or already pending | Restore the parent first; check request status |
+| 409 purging a resource | Retention not elapsed or pending restore request | Wait for `DELETED_RETENTION_DAYS` or resolve the request |
+| Duplicate key after deleting a record | Uniqueness is reserved while soft-deleted | Restore the record or purge it after retention |
+| `migrate-indexes` refuses to run | Duplicate user/target reviews exist | Find and merge/delete duplicates, then re-run |
+| Batch stuck in `in_progress`/`failed` | Interrupted cascade | Run `NODE_ENV=production node scripts/reconcile-soft-deletes.js` |
+| Job says "Another … run is active; skipping" | Lock held by another run | Wait for it to finish or for the 15-minute TTL |
+| Uploads return 400/413/415 | File too large, too many files, or unsupported content | Check 5 MB/9-file limits and allowed formats |
+| `Cloudinary upload failed` | Credentials, quota, or network | Verify `CLOUD_*`; failed uploads are cleaned up |
+| Emails not delivered | SMTP config/port/TLS | Verify credentials; use a fake SMTP in development |
+| Reset email link points at `link-to-app` | Placeholder URL in `email.service.js` | Configure the real frontend reset page (see Known gaps) |
+| PM2 restarts repeatedly | Memory limit (512 MB) or crash loop | Inspect `pm2 logs`; look for unhandled errors/slow queries |
+| Slow list endpoints | Missing/unused indexes, large counts, deep pages | Add indexes for filters; cap `limit`; prefer keyset-friendly access patterns |
+| Mongo storage growing unexpectedly | Deleted records awaiting purge, audit events, logs | Verify purge/reconcile jobs run; TTL indexes exist |
+
+Useful commands:
+
+```bash
+pm2 status
+pm2 logs zim-tourism-app --lines 200
+pm2 restart zim-tourism-app
+docker compose logs -f node-app
+curl -s http://localhost:3000/ready | jq
+mongosh "$MONGODB_URL" --eval 'db.deletionbatches.find({status:{$ne:"completed"}}).limit(5)'
+mongosh "$MONGODB_URL" --eval 'db.joblocks.find().sort({expiresAt:1}).limit(5)'
+```
+
+## Scaling notes
+
+- The HTTP layer is stateless; scale horizontally behind a load balancer. PM2 runs
+  one instance by default — increase `instances` deliberately and size memory
+  accordingly.
+- Each instance has its own in-memory rate-limit counters. With multiple instances,
+  effective limits multiply; enforce global limits at the edge if they matter.
+- Refresh tokens and job locks live in MongoDB, so any instance can handle any
+  request.
+- Background jobs take cross-process locks but still compete for database load;
+  run them off-peak on large datasets.
+- Index build time grows with collection size. Run `migrate-indexes` during a
+  maintenance window; startup waits for `model.init()` so a slow build delays
+  readiness rather than serving degraded queries.

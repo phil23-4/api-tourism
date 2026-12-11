@@ -1,0 +1,1102 @@
+# API Reference
+
+Complete reference for the Zim Tourism REST API (v1). The interactive OpenAPI
+documentation is served at `/v1/docs` **in development mode only** and is
+generated from `src/routes/v1/*.js` and `src/docs/*.yml`.
+
+- [Overview](#overview)
+- [Authentication](#authentication)
+- [Authorization](#authorization)
+- [Conventions](#conventions)
+- [Endpoint index](#endpoint-index)
+- [Health](#health)
+- [Auth endpoints](#auth-endpoints)
+- [User endpoints](#user-endpoints)
+- [Profile endpoints](#profile-endpoints)
+- [Destination endpoints](#destination-endpoints)
+- [Attraction endpoints](#attraction-endpoints)
+- [Tour endpoints](#tour-endpoints)
+- [Review endpoints](#review-endpoints)
+- [Restore request endpoints](#restore-request-endpoints)
+- [Audit event endpoints](#audit-event-endpoints)
+- [Route mounting and aliases](#route-mounting-and-aliases)
+- [Known quirks](#known-quirks)
+
+## Overview
+
+| Item | Value |
+| --- | --- |
+| Base URL (local) | `http://localhost:3000` |
+| API prefix | `/v1` |
+| Health probes | `/health`, `/ready` (unversioned) |
+| API docs | `/v1/docs` (development only) |
+| Default port | `3000` (`PORT`) |
+| Request/response format | JSON (`application/json`), multipart for uploads |
+| Auth scheme | JWT access token, `Authorization: Bearer <token>` |
+
+All versioned application routes live under `/v1`; `/health` and `/ready` are
+unversioned probes. Unknown routes return `404` with the standard error body.
+Breaking changes must be introduced under a new version prefix rather than
+mutating `/v1`.
+
+## Authentication
+
+The API uses short-lived JWT **access tokens** plus rotating **refresh tokens**.
+Tokens are signed with `HS256` and `JWT_SECRET`. If `JWT_ISSUER` / `JWT_AUDIENCE`
+are set, both claims are required and validated.
+
+### Token lifecycle
+
+1. `POST /v1/auth/register` or `POST /v1/auth/login` returns:
+
+   ```json
+   {
+     "user": { "id": "65f...", "username": "Tendai Moyo", "email": "tendai@example.com", "role": "user" },
+     "tokens": {
+       "access":  { "token": "eyJ...", "expires": "2026-12-11T09:30:00.000Z" },
+       "refresh": { "token": "eyJ...", "expires": "2027-01-10T09:00:00.000Z" }
+     }
+   }
+   ```
+
+2. Send the access token on protected routes:
+
+   ```http
+   Authorization: Bearer eyJ...
+   ```
+
+3. Before the access token expires, exchange the refresh token at
+   `POST /v1/auth/refresh-tokens` for a new access/refresh pair. Refresh tokens are
+   stored in MongoDB and rotated; the used token is deleted.
+4. `POST /v1/auth/logout` deletes the supplied refresh token.
+5. Changing or resetting a password deletes the user's refresh tokens. Access
+   tokens issued before the change are rejected because every token carries a
+   `pwdAt` claim compared with `passwordChangedAt`.
+
+Default lifetimes: access token 30 minutes (`JWT_ACCESS_EXPIRATION_MINUTES`),
+refresh token 30 days (`JWT_REFRESH_EXPIRATION_DAYS`). Expired token documents are
+removed by a MongoDB TTL index.
+
+### Access token requirements
+
+- `alg: HS256`, `type: "access"`.
+- The subject (`sub`) must resolve to an existing, active, non-deleted user.
+- Missing, expired, malformed, wrong-type (`refresh` instead of `access`), or
+  stale-password tokens return
+  `401 {"code": 401, "message": "Please authenticate"}`.
+
+### Email verification
+
+Accounts can log in without a verified email. `POST /v1/auth/send-verification-email`
+(authenticated) sends a single-use token; `POST /v1/auth/verify-email` consumes it.
+`isEmailVerified` is exposed on the user object.
+
+## Authorization
+
+Authorization is role-based. The `auth(...rights)` middleware requires **all**
+listed rights; the role/right mapping lives in `src/config/roles.js`.
+
+### Roles and rights
+
+| Right | `user` | `guide` | `leadGuide` | `admin` | Used by |
+| --- | :---: | :---: | :---: | :---: | --- |
+| `viewAttractions` | ✓ | ✓ | ✓ | — | No route currently requires it |
+| `createReview` | ✓ | ✓ | ✓ | — | Creating reviews |
+| `manageReviews` | ✓ | — | — | ✓ | Reading/updating reviews, `GET /users/me/reviews` |
+| `deleteReview` | ✓ | — | — | ✓ | Deleting reviews |
+| `manageUser` | ✓ | ✓ | ✓ | ✓ | Own profile, `/users/me`, deactivation |
+| `getUsers` | — | — | — | ✓ | Listing/fetching users |
+| `manageUsers` | — | — | — | ✓ | Admin user CRUD, restore requests, audit log |
+| `manageDestinations` | — | — | — | ✓ | Destination writes |
+| `manageAttractions` | — | — | — | ✓ | Attraction writes |
+| `manageTours` | — | ✓ | ✓ | ✓ | Tour writes |
+| `manageBookings` | — | — | — | ✓ | Reserved; no routes yet |
+| `manageGuides` | — | — | ✓ | — | Reserved; no routes yet |
+
+Notes:
+
+- `auth()` with no arguments means "any authenticated user" and is not
+  role-restricted.
+- Admins **cannot** create reviews (they lack `createReview`) and cannot edit
+  another user's review (the service requires the original author).
+- Guides and lead guides cannot read, update, or delete reviews (they lack
+  `manageReviews` and `deleteReview`); they can only create them. Users can read
+  all reviews and update/delete their own.
+- Ownership checks are enforced in the service/controller layer in addition to
+  rights: reviews require the original author (or admin for delete), profiles
+  require the owner, restore requests require the owner or an admin.
+
+## Conventions
+
+### Content types
+
+- JSON requests: `Content-Type: application/json`.
+- Upload requests: `multipart/form-data`. Object/array fields (`location`,
+  `highlightSpots`, `startDates`, `guides`, …) must be JSON-encoded strings; the
+  `parseJsonFields` middleware decodes them before Joi validation.
+- Responses are JSON unless the status is `204 No Content`.
+
+### Response envelopes
+
+Most endpoints return a wrapper, but not all. Treat the reference below as
+authoritative:
+
+| Shape | Example endpoints |
+| --- | --- |
+| `{ "status": "success", "<resource>": ... }` | Most list/get/create routes |
+| Raw document | `POST /v1/destinations`, `GET /v1/destinations/:destinationId`, `PATCH /v1/users/:userId` |
+| `{ "message": ..., "data": ... }` | `PATCH` attractions and tours |
+| `204 No Content` | Most deletes, logout, password/email actions (review deletion returns `200`) |
+
+Pagination-capable endpoints nest the paginated object under the resource name:
+
+```json
+{
+  "status": "success",
+  "tour": {
+    "results": [],
+    "page": 1,
+    "limit": 10,
+    "totalPages": 0,
+    "totalResults": 0
+  }
+}
+```
+
+The property name follows the controller's response key (`tour`, `tours`,
+`attractions`, `review`, `users`, `destinations`); each endpoint section states
+its exact shape.
+
+### Pagination
+
+Content and user list endpoints that accept `page`/`limit` default to a page size
+of 10 (`GET /v1/audit-events` and `GET /v1/restore-requests/deleted` default to
+25). Supported parameters:
+
+| Parameter | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `page` | integer ≥ 1 | `1` | 1-based |
+| `limit` | integer ≥ 1 | `10` | Validated endpoints cap at `100` |
+
+The response always includes `page`, `limit`, `totalPages`, `totalResults`, and
+`results`. Sort order defaults to `createdAt` ascending.
+
+### Sorting
+
+`sortBy` accepts `field:asc` or `field:desc`. Where the endpoint allows free-form
+sorting (destinations, attractions, users), multiple criteria are comma
+separated:
+
+```text
+?sortBy=name:asc,createdAt:desc
+```
+
+Tours and reviews validate `sortBy` against a single field or fixed enum, so
+comma-separated values are rejected there.
+
+Some endpoints restrict the sortable fields:
+
+| Endpoint | Allowed `sortBy` |
+| --- | --- |
+| `/v1/tours` | `ratingsAverage`, `attraction`, `difficulty`, `duration`, `maxGroupSize`, `price`, `priceDiscount`, `name`, `category` |
+| `/v1/reviews` (and `/users/me/reviews`) | `rating`, `-rating`, `createdAt`, `-createdAt`, `popularity` |
+| Destinations, attractions, users | Free-form field name with optional order |
+
+Unknown query parameters are stripped, not rejected.
+
+### Filtering
+
+- Equality filters are passed as query parameters (for example
+  `?category=adventure`).
+- `ratingsAverage` accepts either a number or a range object:
+  `?ratingsAverage[gte]=4&ratingsAverage[lte]=5`.
+- Text filters are exact matches unless the model uses a regex; there is no
+  full-text search endpoint.
+
+### Geospatial queries
+
+GeoJSON coordinates are stored as `[longitude, latitude]`, but URLs take
+`latitude,longitude`.
+
+| Pattern | Meaning |
+| --- | --- |
+| `/v1/destinations/destinations-within/:distance/center/:latLng/unit/:unit` | Documents inside a radius |
+| `/v1/destinations/distances/:latLng/unit/:unit` | Documents sorted by distance with a `distance` field |
+| `/v1/attractions/attractions-within/...`, `/v1/attractions/distances/...` | Same, for attractions |
+| `/v1/tours/tours-within/...`, `/v1/tours/distances/...` | Same, for tours |
+
+- `distance` is a positive number ≤ `20000`.
+- `unit` is `km` or `mi`.
+- `latLng` must be `lat,lng` with latitude in `[-90, 90]` and longitude in
+  `[-180, 180]`; otherwise `400`.
+- Soft-deleted documents are excluded. Secret tours are excluded from distance
+  results.
+
+Example:
+
+```bash
+curl "http://localhost:3000/v1/attractions/attractions-within/50/center/-17.8252,31.0335/unit/km"
+```
+
+### File uploads
+
+| Resource | Field | Max files | Transformation |
+| --- | --- | --- | --- |
+| Destination cover | `cover` | 1 | 2000×1333 cover |
+| Attraction | `mainImage` | 1 | 2000×1333 cover |
+| Attraction | `images` | 3 | 2000×1333 cover |
+| Attraction | `highlightImages` | 5 | 2000×1333 cover |
+| Tour | `mainImage` | 1 | 2000×1333 cover |
+| Tour | `images` | 3 | 2000×1333 cover |
+| Profile | `photo` | 1 | 500×500 face crop |
+
+Limits: 5 MB per file, 9 files per request. Allowed MIME types are `image/jpeg`,
+`image/png`, `image/gif`, `image/webp`; files are also validated by decoding them
+with Sharp and are rejected above 50 megapixels. Uploads go to Cloudinary under
+`tourism/destinations`, `tourism/attractions`, `tourism/tours`, or
+`tourism/users`.
+
+For attractions, the number of `highlightImages` must equal the number of
+`highlightSpots` in the same request, and images are matched by array position.
+
+### Soft deletion
+
+`DELETE` endpoints soft delete; the record disappears from normal queries but
+remains recoverable for `DELETED_RETENTION_DAYS` (default 90). Responses include
+an `X-Deletion-Batch-Id` header. Restore is admin-approved and whole-batch. See
+[ARCHITECTURE.md#soft-delete-and-restore](./ARCHITECTURE.md#soft-delete-and-restore)
+for the full lifecycle.
+
+Uniqueness keys (email, username, review target, destination name, …) remain
+reserved while a record is soft-deleted.
+
+### Request IDs
+
+Every response carries `X-Request-Id`. Send a safe value (`[A-Za-z0-9._-]{1,128}`)
+to correlate a request with server logs; otherwise a UUID is generated.
+
+### Errors
+
+Errors use a single body shape:
+
+```json
+{ "code": 400, "message": "email must be a valid email" }
+```
+
+In development the body also includes `stack`. `message` may contain several
+validation messages joined with `, `.
+
+| Status | When it occurs |
+| --- | --- |
+| `400` | Joi validation failure, invalid ObjectId, missing token, empty image or unknown dimensions, password rule violation |
+| `401` | Missing/expired/stale access token, invalid refresh/reset/verify token, bad login |
+| `403` | Authenticated but missing right or ownership |
+| `404` | Document or route not found |
+| `409` | Duplicate review target, pending restore request, restore blocked by a deleted parent, purge not allowed |
+| `413` | Upload exceeds 5 MB or file count |
+| `415` | Unsupported or undecodable uploaded image |
+| `429` | Rate limit exceeded (production only) |
+| `503` | Readiness probe: MongoDB not connected or not answering `ping` |
+| `500` | Unexpected server error (message is generic in production) |
+
+Mongo duplicate-key errors become `409` only when raised as `E11000`; for example
+`POST /v1/users` with a taken email returns `400 Email already taken` from the
+service layer.
+
+### Rate limits (production only)
+
+| Scope | Window | Max | Behavior |
+| --- | --- | --- | --- |
+| `/v1/auth/*` | 15 min | 20 failed requests / IP | Successful requests are not counted |
+| `/v1/auth/restore-account*` | 1 hour | 5 requests / IP | All requests are counted |
+| `/v1/*` | 15 min | 100 failed requests / IP | Successful requests are not counted |
+
+In development these limiters are not mounted.
+
+## Endpoint index
+
+`Public` means no token. `Auth` means any authenticated role. Permission names
+refer to the matrix above.
+
+| Method | Path | Access | Permission |
+| --- | --- | --- | --- |
+| GET | `/health` | Public | — |
+| GET | `/ready` | Public | — |
+| GET | `/v1/docs` | Public, development only | — |
+| POST | `/v1/auth/register` | Public | — |
+| POST | `/v1/auth/login` | Public | — |
+| POST | `/v1/auth/logout` | Public (valid refresh token) | — |
+| POST | `/v1/auth/refresh-tokens` | Public (valid refresh token) | — |
+| POST | `/v1/auth/forgot-password` | Public | — |
+| POST | `/v1/auth/reset-password` | Public (valid reset token) | — |
+| POST | `/v1/auth/restore-account` | Public | — |
+| POST | `/v1/auth/restore-account/confirm` | Public | — |
+| POST | `/v1/auth/verify-email` | Public | — |
+| POST | `/v1/auth/send-verification-email` | Auth | — |
+| PATCH | `/v1/auth/change-password` | Auth | — |
+| GET | `/v1/users/me` | Auth | `manageUser` |
+| GET | `/v1/users/me/reviews` | Auth | `manageReviews` |
+| POST | `/v1/users/deactivate` | Auth | `manageUser` |
+| POST | `/v1/users` | Auth | `manageUsers` |
+| GET | `/v1/users` | Auth | `getUsers` |
+| GET | `/v1/users/:userId` | Auth | `getUsers` or self |
+| PATCH | `/v1/users/:userId` | Auth | `manageUsers` or self |
+| DELETE | `/v1/users/:userId` | Auth | `manageUsers` or self |
+| POST | `/v1/profiles` | Auth | `manageUser` |
+| GET | `/v1/profiles/:profileId` | Auth | `manageUser` (owner only) |
+| PATCH | `/v1/profiles/:profileId` | Auth | `manageUser` (owner only) |
+| DELETE | `/v1/profiles/:profileId` | Auth | `manageUser` (owner only) |
+| GET | `/v1/destinations` | Public | — |
+| POST | `/v1/destinations` | Auth | `manageDestinations` |
+| GET | `/v1/destinations/:destinationId` | Public | — |
+| PATCH | `/v1/destinations/:destinationId` | Auth | `manageDestinations` |
+| DELETE | `/v1/destinations/:destinationId` | Auth | `manageDestinations` |
+| GET | `/v1/attractions` | Public | — |
+| POST | `/v1/attractions` | Auth | `manageAttractions` |
+| GET | `/v1/attractions/top-5` | Public | — |
+| GET | `/v1/attractions/attraction-stats` | Public | — |
+| GET | `/v1/attractions/categories` | Public | — |
+| GET | `/v1/attractions/:attractionId` | Public | — |
+| PATCH | `/v1/attractions/:attractionId` | Auth | `manageAttractions` |
+| DELETE | `/v1/attractions/:attractionId` | Auth | `manageAttractions` |
+| GET | `/v1/attractions/attraction/:slug` | Public | — |
+| GET | `/v1/attractions/slug/:slug` | Public | — |
+| GET | `/v1/tours` | Public | — |
+| POST | `/v1/tours` | Auth | `manageTours` |
+| GET | `/v1/tours/top-5` | Public | — |
+| GET | `/v1/tours/tour-stats` | Public | — |
+| GET | `/v1/tours/monthly-plan/:year` | Public | — |
+| GET | `/v1/tours/:tourId` | Public | — |
+| PATCH | `/v1/tours/:tourId` | Auth | `manageTours` |
+| DELETE | `/v1/tours/:tourId` | Auth | `manageTours` |
+| GET | `/v1/tours/tour/:slug` | Public | — |
+| GET | `/v1/tours/slug/:slug` | Public | — |
+| POST | `/v1/tours/:tourId/reviews` | Auth | `createReview` |
+| GET | `/v1/tours/:tourId/reviews` | Auth | `manageReviews` |
+| PATCH | `/v1/tours/:tourId/reviews/:reviewId` | Auth | `manageReviews` (author) |
+| DELETE | `/v1/tours/:tourId/reviews/:reviewId` | Auth | `deleteReview` |
+| POST | `/v1/attractions/:attractionId/reviews` | Auth | `createReview` |
+| GET | `/v1/attractions/:attractionId/reviews` | Auth | `manageReviews` |
+| GET | `/v1/reviews` | Auth | `manageReviews` |
+| GET | `/v1/reviews/:reviewId` | Auth | `manageReviews` |
+| PATCH | `/v1/reviews/:reviewId` | Auth | `manageReviews` (author) |
+| DELETE | `/v1/reviews/:reviewId` | Auth | `deleteReview` |
+| POST | `/v1/restore-requests` | Auth | — |
+| GET | `/v1/restore-requests` | Auth | `manageUsers` |
+| GET | `/v1/restore-requests/mine` | Auth | — |
+| PATCH | `/v1/restore-requests/:requestId` | Auth | `manageUsers` |
+| DELETE | `/v1/restore-requests/:requestId` | Auth | — |
+| GET | `/v1/restore-requests/deleted` | Auth | `manageUsers` |
+| GET | `/v1/restore-requests/deleted/:resourceType/:id` | Auth | `manageUsers` |
+| DELETE | `/v1/restore-requests/purge/:resourceType/:id` | Auth | `manageUsers` |
+| GET | `/v1/audit-events` | Auth | `manageUsers` |
+
+Geo endpoints are listed in their resource sections; nested tours/reviews share
+the same handlers as their flat counterparts.
+
+## Health
+
+### `GET /health`
+
+Liveness. Always `200` while the process is running; does not touch MongoDB.
+
+```json
+{
+  "status": "ok",
+  "uptime": 42,
+  "timestamp": "2026-12-11T11:00:00.000Z",
+  "requestId": "b0f5…"
+}
+```
+
+### `GET /ready`
+
+Readiness. Returns `200` only when Mongoose is connected **and**
+`db.admin().ping()` succeeds; otherwise `503`.
+
+```json
+{
+  "status": "ok",
+  "database": "connected",
+  "timestamp": "2026-12-11T11:00:00.000Z",
+  "requestId": "b0f5…"
+}
+```
+
+`database` is one of `connected`, `disconnected`, `unreachable`. Use `/health`
+for the container/process liveness check and `/ready` for load-balancer
+readiness; the Docker healthcheck uses `/health`.
+
+## Auth endpoints
+
+### `POST /v1/auth/register`
+
+Public. Creates a user (default role `user`) and returns tokens.
+
+| Body field | Type | Rules |
+| --- | --- | --- |
+| `username` | string | Required, unique |
+| `email` | string | Required, valid email, unique, lowercased |
+| `password` | string | Required, ≥ 8 characters, at least one letter and one digit |
+
+Response `201` with `{ user, tokens }`, same shape as login. Errors: `400`
+(validation, duplicate email), `409` if a unique index is violated.
+
+### `POST /v1/auth/login`
+
+Public.
+
+| Body field | Type | Rules |
+| --- | --- | --- |
+| `email` | string | Required |
+| `password` | string | Required |
+
+Response `200` with `{ user, tokens }`. Invalid credentials or a deactivated
+account return `401 Incorrect email or password`.
+
+### `POST /v1/auth/logout`
+
+Public. Invalidates one refresh token.
+
+| Body field | Type | Rules |
+| --- | --- | --- |
+| `refreshToken` | string | Required |
+
+`204` on success; `404` when the token does not exist or was already used
+(the token document is deleted, not blacklisted).
+
+### `POST /v1/auth/refresh-tokens`
+
+Public. Rotates a refresh token.
+
+| Body field | Type | Rules |
+| --- | --- | --- |
+| `refreshToken` | string | Required, not blacklisted, not expired |
+
+Response `200` with a new `{ access, refresh }` pair. `401` for an invalid or
+expired token.
+
+### `POST /v1/auth/forgot-password`
+
+Public. Sends a reset email if the account exists.
+
+| Body field | Type | Rules |
+| --- | --- | --- |
+| `email` | string | Required, valid email |
+
+Always returns `204`, whether or not the account exists (anti-enumeration).
+
+### `POST /v1/auth/reset-password`
+
+Public. Consumes a reset token.
+
+| Field | Location | Rules |
+| --- | --- | --- |
+| `token` | body (preferred) or query (deprecated) | Required |
+| `password` | body | Required, same rules as registration |
+
+`204` on success, `400` when the token is missing, `401` for an invalid/expired
+token. Resetting revokes existing refresh tokens.
+
+### `POST /v1/auth/change-password`
+
+Authenticated. Changes the current user's password.
+
+| Body field | Type | Rules |
+| --- | --- | --- |
+| `currentPassword` | string | Required, must match |
+| `password` | string | Required, new password rules |
+
+`200 {"status":"Ok","message":"Password changed successfully"}`. Wrong current
+password or invalid new password → `400`. Existing refresh tokens are revoked and
+access tokens become stale.
+
+### `POST /v1/auth/send-verification-email`
+
+Authenticated. Sends a verification email. `204`; already-verified users also get
+`204` without a new email.
+
+### `POST /v1/auth/verify-email`
+
+Public.
+
+| Field | Location | Rules |
+| --- | --- | --- |
+| `token` | body (preferred) or query (deprecated) | Required |
+
+`204` on success, `400` when missing, `401` for invalid/expired tokens.
+
+### `POST /v1/auth/restore-account`
+
+Public. Requests an account-restore email for a **soft-deleted** account. Always
+`204` to avoid revealing whether an account exists. Rate-limited to 5 requests
+per hour per IP in production.
+
+| Body field | Type | Rules |
+| --- | --- | --- |
+| `email` | string | Required, valid email |
+
+### `POST /v1/auth/restore-account/confirm`
+
+Public. Converts a restore email token into a pending restore request
+(`status: "pending"`) that an admin must approve.
+
+| Body field | Type | Rules |
+| --- | --- | --- |
+| `token` | string | Required, single-use |
+
+`201 {"status":"success","request":{…}}`. `400` when missing and `401` for an
+invalid or expired token. This endpoint is rate-limited together with
+`/v1/auth/restore-account` (5/hour/IP in production).
+
+## User endpoints
+
+Models return `id` (not `_id`) and omit `__v`, `createdAt`, `updatedAt`, and
+private fields such as `password`.
+
+### `GET /v1/users/me`
+
+Authenticated (`manageUser`). Returns the caller with their profile populated.
+
+```json
+{
+  "status": "success",
+  "user": {
+    "id": "65f...",
+    "username": "Tendai Moyo",
+    "email": "admin@example.com",
+    "role": "admin",
+    "isEmailVerified": false,
+    "profile": { "personal_info": { "firstName": "Tendai" }, "photo": { "url": "…" } }
+  }
+}
+```
+
+### `GET /v1/users/me/reviews`
+
+Authenticated (`manageReviews`). Lists the caller's reviews. Accepts the same
+filters as `GET /v1/reviews`: `rating` (number or `gte`/`lte` object), `user`,
+`attraction`, `tour`, `sortBy`, `limit`, `page`. `user` defaults to the caller.
+
+### `POST /v1/users/deactivate`
+
+Authenticated (`manageUser`). Non-destructive deactivation: sets `active: false`
+and the profile's `profile_status: false`. Returns `204`. The account cannot log
+in while deactivated and is not restorable through the soft-delete restore
+workflow (use a restore request only for deleted records).
+
+### `POST /v1/users`
+
+Admin (`manageUsers`). Creates a user directly.
+
+| Body field | Type | Rules |
+| --- | --- | --- |
+| `username` | string | Required |
+| `email` | string | Required, unique |
+| `password` | string | Required, password rules |
+| `role` | string | Required, one of `user`, `guide`, `leadGuide`, `admin` |
+
+`201 {"status":"success","user":{…}}`; `400` for validation or duplicate email.
+
+### `GET /v1/users`
+
+Admin (`getUsers`). Query: `username`, `role`, `sortBy`, `limit` (≤ 100), `page`.
+Returns `{ status, users: { results, … } }`.
+
+### `GET /v1/users/:userId`
+
+Admin, or the caller's own ID. Returns the user with `profile` populated.
+`403` if another non-admin requests the record; `404` if missing.
+
+### `PATCH /v1/users/:userId`
+
+Admin, or self. Updates `username` and/or `email`; at least one field is required.
+Password changes are rejected (`400`) — use `PATCH /v1/auth/change-password`.
+Returns the raw user document (no wrapper). `400` for duplicate email.
+
+### `DELETE /v1/users/:userId`
+
+Admin, or self. Soft deletes the user, their profile, and cascade records.
+Returns `204` with `X-Deletion-Batch-Id`. Optional `reason` in the body or query
+(≤ 500 characters). See [Soft deletion](#soft-deletion).
+
+### Legacy profile mounts
+
+`/v1/users/profile` and `/v1/users/:profileId/profile` are legacy aliases for the
+profile routes below. Prefer `/v1/profiles`.
+
+## Profile endpoints
+
+Profiles contain `personal_info`, `contact_details`, `emergency_contacts`, and a
+`photo`. The owning user is always derived from the token, never from the body.
+
+### `POST /v1/profiles`
+
+Authenticated (`manageUser`). Creates the caller's profile and links it on the
+user. Multipart field `photo` is optional; JSON fields `personal_info`,
+`contact_details`, `emergency_contacts` may be sent as JSON strings. Returns
+`201 {"status":"success","newProfile":{…}}`. A user may have only one profile;
+a second request returns `403`.
+
+### `GET /v1/profiles/:profileId`
+
+Authenticated (`manageUser`), owner only. Returns
+`{"status":"success","data":{…}}`. Non-owners (including admins) get `403`.
+
+### `PATCH /v1/profiles/:profileId`
+
+Authenticated (`manageUser`), owner only. Same fields as create; `user` cannot be
+reassigned. Replaced photos are deleted from Cloudinary. Returns
+`{"status":"success","data":{…}}`.
+
+### `DELETE /v1/profiles/:profileId`
+
+Authenticated (`manageUser`), owner only. Soft deletes the profile; `204` with
+`X-Deletion-Batch-Id`.
+
+## Destination endpoints
+
+A destination has `name` (unique), `summary`, `description`, `keywords`, a GeoJSON
+`location` (`Point`), and a Cloudinary `cover`. Slugs are generated from `name` on
+save.
+
+### `GET /v1/destinations`
+
+Public. Query: `name`, `sortBy`, `limit` (≤ 100), `page`.
+
+```json
+{ "status": "success", "destinations": { "results": [], "page": 1, "limit": 10, "totalPages": 0, "totalResults": 0 } }
+```
+
+### `POST /v1/destinations`
+
+Admin (`manageDestinations`). `multipart/form-data`:
+
+| Field | Type | Rules |
+| --- | --- | --- |
+| `name` | string | Required, unique |
+| `summary` | string | Required |
+| `description` | string | Optional |
+| `keywords` | JSON array of strings | Optional |
+| `location` | JSON object | Required; `{ "type": "Point", "coordinates": [lng, lat] }` |
+| `cover` | file | Optional image |
+
+Returns `201` with the raw destination document.
+
+### `GET /v1/destinations/:destinationId`
+
+Public. Returns the destination with `includesAttraction` populated (name,
+summary, slug) — the raw document, not wrapped. `404` if missing.
+
+### `PATCH /v1/destinations/:destinationId`
+
+Admin (`manageDestinations`). Same fields as create, all optional. Replacing
+`cover` deletes the previous asset. Returns `{ status, destination }`.
+
+### `DELETE /v1/destinations/:destinationId`
+
+Admin (`manageDestinations`). Soft deletes the destination **and cascades** to its
+attractions, their tours, and all related reviews. `204` with
+`X-Deletion-Batch-Id`. Optional `reason` (body or query).
+
+### `GET /v1/destinations/destinations-within/:distance/center/:latLng/unit/:unit`
+
+Public. Returns `{ status, results, destination: [...] }` for destinations inside
+the radius.
+
+### `GET /v1/destinations/distances/:latLng/unit/:unit`
+
+Public. Returns `{ results, distance: [{ _id, name, distance }] }` sorted nearest
+first.
+
+## Attraction endpoints
+
+An attraction has `attractionName` (unique), `altName`, `category`, `summary`,
+`description`, `openingHours`, `slogan`, `isAccessibleForFree`, `publicAccess`,
+GeoJSON `location`, up to 5 `highlightSpots`, `mainImage`, `images`, and a
+`destination` reference (populated as `{ id, name }` on reads unless deleted).
+
+### `GET /v1/attractions`
+
+Public. Query: `attractionName`, `category`, `slug`, `destination` (ObjectId),
+`ratingsAverage` (number or `{gte,lte}`), `sortBy`, `limit` (≤ 100), `page`.
+Returns `{ status, attractions: { results, … } }`.
+
+### `POST /v1/attractions`
+
+Admin (`manageAttractions`), `multipart/form-data`:
+
+| Field | Type | Rules |
+| --- | --- | --- |
+| `attractionName` | string | Required, unique |
+| `altName`, `category`, `summary`, `description`, `openingHours`, `slogan`, `isAccessibleForFree`, `publicAccess`, `destination` | — | Optional additional fields |
+| `location` | JSON object | Required; coordinates `[lng, lat]` |
+| `highlightSpots` | JSON array | Max 5; each `{ name, type: "Point", coordinates, description }` |
+| `mainImage` | file | Optional |
+| `images` | files | Up to 3 |
+| `highlightImages` | files | Up to 5; count must match `highlightSpots` |
+
+Returns `201 { status, attraction }`. Mismatched highlight image count → `400`.
+
+### `GET /v1/attractions/:attractionId`
+
+Public. Populates `reviews` and `tours`. Returns `{ status, attraction }`.
+
+### `PATCH /v1/attractions/:attractionId`
+
+Admin (`manageAttractions`). Same fields, all optional. Text-only updates preserve
+existing highlight images when the number of spots is unchanged. Replaced images
+are deleted from Cloudinary. Returns `{ message, data }`.
+
+### `DELETE /v1/attractions/:attractionId`
+
+Admin (`manageAttractions`). Soft deletes the attraction, its tours, and related
+reviews. `204` with `X-Deletion-Batch-Id`.
+
+### `GET /v1/attractions/attraction/:slug` and `GET /v1/attractions/slug/:slug`
+
+Public. Same result as the ID lookup, resolved by slug.
+
+### `GET /v1/attractions/top-5`
+
+Public. Equivalent to `GET /v1/attractions?limit=5&sortBy=-ratingsAverage`; query
+parameters still apply but `limit`/`sortBy` are overwritten.
+
+### `GET /v1/attractions/attraction-stats`
+
+Public. Aggregates attractions rated 4.5 or higher, grouped by destination
+(number of attractions, tours, ratings, and average rating). Response
+`{ stats }`, sorted by average rating ascending.
+
+### `GET /v1/attractions/categories`
+
+Public. Returns `{ status, results, categories: ["…"] }` from the distinct
+non-deleted categories. `404` when none exist.
+
+### Geospatial
+
+- `GET /v1/attractions/attractions-within/:distance/center/:latLng/unit/:unit` →
+  `{ status, results, attraction: [...] }`
+- `GET /v1/attractions/distances/:latLng/unit/:unit` →
+  `{ results, distance: [{ _id, distance }] }` (attractions store
+  `attractionName`, so there is no `name` field)
+
+### Nested tours
+
+| Method | Path | Access |
+| --- | --- | --- |
+| GET | `/v1/attractions/:attractionId/tours` | Public |
+| POST | `/v1/attractions/:attractionId/tours` | `manageTours` |
+| GET | `/v1/attractions/tours` | Public (no attraction filter) |
+
+The nested POST sets `attraction` from the URL, so it does not need to be in the
+body.
+
+### Nested reviews
+
+`GET`/`POST` `/v1/attractions/:attractionId/reviews` behave like the tour nesting
+described under [Review endpoints](#review-endpoints). `/v1/attractions/reviews`
+lists all reviews; `/v1/attractions/:attractionId/review` (singular) is an alias
+for the nested collection.
+
+## Tour endpoints
+
+A tour has `name` (unique, 10–40 chars), `slug`, `category`, `duration`,
+`maxGroupSize`, `difficulty` (`easy` | `medium` | `difficult`), `price`,
+`priceDiscount` (must be below `price`), `summary`, `description`, `startDates`,
+`locations`, `guides` (users, populated; deleted guides are omitted), `attraction`,
+`mainImage`, and `images`. `ratingsAverage` and `ratingsQuantity` are denormalized
+from reviews. `secretTour` is hidden from all normal queries.
+
+### `GET /v1/tours`
+
+Public. Query: `name`, `category`, `difficulty`, `attraction` (ObjectId),
+`duration`, `maxGroupSize`, `price`, `priceDiscount`, `ratingsAverage` (number or
+`{gte,lte}`), `sortBy`, `limit` (≤ 100), `page`. Returns
+`{ status, tour: { results, … } }`. Secret tours are excluded.
+
+### `POST /v1/tours`
+
+`manageTours` (admin, guide, leadGuide), `multipart/form-data`:
+
+| Field | Type | Rules |
+| --- | --- | --- |
+| `name` | string | Required, 10–40 chars, unique |
+| `duration` | integer | Required, ≥ 1 |
+| `maxGroupSize` | integer | Required, ≥ 1 |
+| `difficulty` | string | Required: `easy`, `medium`, `difficult` |
+| `price` | number | Required, ≥ 0 |
+| `description` | string | Required |
+| `startDates` | JSON array of dates | Required, ≥ 1 |
+| `locations` | JSON array | Required, ≥ 1; each `{ type, coordinates, address, description, day }` |
+| `guides` | JSON array of ObjectIds | Required, ≥ 1 |
+| `attraction` | ObjectId | Required unless the route is nested under an attraction |
+| `category`, `summary`, `priceDiscount`, `secretTour`, `location` | — | Optional |
+| `mainImage` / `images` | files | 1 / up to 3 |
+
+Returns `201 { status, tour }`. A missing attraction → `400` with the legacy body
+`{ "status": "fail", "message": "Please specify an attraction" }`.
+
+### `GET /v1/tours/:tourId`
+
+Public. Populates `reviews`; `guides` are populated by the model query
+middleware. Returns `{ status, tour }`.
+
+### `PATCH /v1/tours/:tourId`
+
+`manageTours`. Same fields, all optional. Replaced images are deleted from
+Cloudinary. Returns `{ message, data }`.
+
+### `DELETE /v1/tours/:tourId`
+
+`manageTours`. Soft deletes the tour and its reviews; `204` with
+`X-Deletion-Batch-Id`.
+
+### `GET /v1/tours/tour/:slug` and `GET /v1/tours/slug/:slug`
+
+Public. Lookup by slug.
+
+### `GET /v1/tours/top-5`
+
+Public. `limit=5`, sorted by `-ratingsAverage`.
+
+### `GET /v1/tours/tour-stats`
+
+Public. Aggregates tours rated 4.5 or higher, grouped by difficulty (tour count,
+average rating, average/min/max price). Response `{ stats }`, sorted by average
+price descending.
+
+### `GET /v1/tours/monthly-plan/:year`
+
+Public. `year` must be an integer between 1970 and 2100. Returns
+`{ plan: [{ month, numToursStarts, tours }] }` — one entry per month with tour
+starts, sorted by start count and limited to 12 months.
+
+### Geospatial
+
+- `GET /v1/tours/tours-within/:distance/center/:latLng/unit/:unit` →
+  `{ status, results, tours: [...] }`
+- `GET /v1/tours/distances/:latLng/unit/:unit` →
+  `{ results, distance: [{ _id, name, distance }] }` (secret tours excluded)
+
+## Review endpoints
+
+A review has `review` (10–500 characters), `rating` (1–5, one decimal), `user`,
+exactly one of `tour` or `attraction`, `authorSnapshot.username`, and timestamps.
+Creating, updating, or deleting a review recalculates the target's
+`ratingsAverage` and `ratingsQuantity`.
+
+Rules:
+
+- One review per user per tour and one per user per attraction (`409` on a
+  duplicate).
+- Users can review both a tour and an attraction; the uniqueness keys are separate.
+- Deleting a tour or attraction cascades to its reviews. Reviews whose **author**
+  is deleted remain readable; the author falls back to
+  `authorSnapshot.username`, then `"Deleted user"`.
+- Admins cannot create reviews and cannot edit other users' reviews.
+
+### `POST /v1/tours/:tourId/reviews` or `POST /v1/attractions/:attractionId/reviews`
+
+`createReview` (user, guide, leadGuide). The target comes from the URL.
+
+| Body field | Type | Rules |
+| --- | --- | --- |
+| `review` | string | Required, 10–500 chars |
+| `rating` | number | Required, 1–5 |
+
+`201 { status, review }`; `400` for validation and `409` for a duplicate. The
+target's existence is **not** verified (see [Known quirks](#known-quirks)).
+
+> Creating a review requires a nested path. `POST /v1/reviews` fails validation
+> because the target is not in the route parameters.
+
+### `GET /v1/tours/:tourId/reviews` or `GET /v1/attractions/:attractionId/reviews`
+
+`manageReviews` (user, admin). Lists reviews for that target; the nested target
+overrides query filters. Returns `{ status, review: { results, … } }`.
+
+### `GET /v1/reviews`
+
+`manageReviews`. Filters: `rating` (number or `{gte,lte}`), `user`, `attraction`,
+`tour`, `sortBy`, `limit` (≤ 100), `page`. Returns `{ status, review: { … } }`.
+
+### `GET /v1/reviews/:reviewId`
+
+`manageReviews`. Returns `{ status, review }`.
+
+### `PATCH /v1/reviews/:reviewId`
+
+`manageReviews`, and the caller must be the original author (admins get `403`).
+Body: optional `review` and/or `rating` (at least one). Returns
+`{ message: "success", review }`.
+
+### `DELETE /v1/reviews/:reviewId`
+
+`deleteReview` (user, admin). Allowed for the original author or an admin.
+Optional `reason` in body/query. Returns `200 {"message":"review deleted successfully"}`
+with `X-Deletion-Batch-Id`.
+
+Nested variants (`/v1/tours/:tourId/reviews/:reviewId`) behave identically; the
+`tourId` is copied onto the update body when present.
+
+## Restore request endpoints
+
+Deleted records are restored through a two-step workflow: an owner creates a
+request, an admin approves it. Restores are whole-batch. Resource types are
+`user`, `profile`, `attraction`, `tour`, `destination`, `review`.
+
+### `POST /v1/restore-requests`
+
+Authenticated. Creates a request for a record the caller owns (admins may request
+any record).
+
+| Body field | Type | Rules |
+| --- | --- | --- |
+| `resourceType` | string | Required, one of the six types |
+| `resourceId` | ObjectId | Required |
+| `reason` | string | Required, 5–500 chars |
+
+`201 { status, request }`. Errors: `404` (not a deleted record), `403` (not the
+owner), `409` (already pending, or the record was purged).
+
+### `GET /v1/restore-requests`
+
+Admin (`manageUsers`). Query: `status` (`pending` | `approved` | `rejected` |
+`cancelled`), `resourceType`. Returns up to 100 requests, newest first, with
+`requestedBy.username` populated.
+
+### `GET /v1/restore-requests/mine`
+
+Authenticated. Query: `status`. Returns the caller's requests.
+
+### `PATCH /v1/restore-requests/:requestId`
+
+Admin (`manageUsers`). Approve or reject a pending request.
+
+| Body field | Type | Rules |
+| --- | --- | --- |
+| `status` | string | Required: `approved` or `rejected` |
+| `decisionReason` | string | Optional, ≤ 500 chars |
+
+`200 { status, request }`. `403` if an admin tries to approve their own request
+(four-eyes rule); `409` if the request is not pending or a parent resource is
+still deleted (for example, restore the destination before its attraction).
+
+### `DELETE /v1/restore-requests/:requestId`
+
+Authenticated. Cancels a pending request; allowed for the requester or an admin.
+`200 { status, request }`; `403` for anyone else; `409` if the request is not
+pending.
+
+### `GET /v1/restore-requests/deleted`
+
+Admin (`manageUsers`). Query: `resourceType` (required), `page`, `limit` (≤ 100).
+Returns deleted records newest-first with passwords removed.
+
+### `GET /v1/restore-requests/deleted/:resourceType/:id`
+
+Admin (`manageUsers`). Returns one deleted record. `404` if the record is not
+deleted or does not exist.
+
+### `DELETE /v1/restore-requests/purge/:resourceType/:id`
+
+Admin (`manageUsers`). Permanently purges a record **after**
+`DELETED_RETENTION_DAYS` and only when no restore request is pending. Removes
+Cloudinary assets. `200 { status, ...result }`; `409` when retention has not
+elapsed or a pending request blocks purging. A user with reviews is anonymized
+and their reviews are kept; a user without reviews is purged completely.
+
+## Audit event endpoints
+
+### `GET /v1/audit-events`
+
+Admin (`manageUsers`). Query: `action`, `resourceType`, `resourceId`, `batchId`,
+`page`, `limit` (≤ 100; default 25). Sorted newest first.
+
+```json
+{
+  "status": "success",
+  "auditEvents": {
+    "results": [
+      {
+        "action": "content.deleted",
+        "resourceType": "tour",
+        "resourceId": "65f...",
+        "actorId": "65f...",
+        "actorRole": "admin",
+        "batchId": "b3a...",
+        "reason": "Spam",
+        "createdAt": "2026-12-11T11:00:00.000Z"
+      }
+    ],
+    "page": 1,
+    "limit": 25,
+    "totalPages": 1,
+    "totalResults": 1
+  }
+}
+```
+
+Audit actions: `content.deleted`, `content.restored`, `content.purged`,
+`restore.requested`, `restore.approved`, `restore.rejected`, `restore.cancelled`,
+`user.deleted`, `user.anonymized`. Records expire after `AUDIT_RETENTION_DAYS`
+(default 365) via a TTL index.
+
+## Route mounting and aliases
+
+The routers are mounted in `src/routes/v1/index.js`:
+
+| Prefix | Router |
+| --- | --- |
+| `/v1/auth` | `auth.route.js` |
+| `/v1/users` | `user.route.js` (also mounts profile routes) |
+| `/v1/profiles` | `profile.route.js` |
+| `/v1/destinations` | `destination.route.js` |
+| `/v1/attractions` | `attraction.route.js` (also mounts tour and review routes) |
+| `/v1/tours` | `tour.route.js` (also mounts review routes) |
+| `/v1/reviews` | `review.route.js` |
+| `/v1/restore-requests` | `restoreRequest.route.js` |
+| `/v1/audit-events` | `auditEvent.route.js` |
+| `/v1/docs` | `docs.route.js` — **development only** |
+
+Aliases:
+
+- `/v1/attractions/attraction/:slug` and `/v1/attractions/slug/:slug`
+- `/v1/tours/tour/:slug` and `/v1/tours/slug/:slug`
+- `/v1/attractions/:attractionId/review`, `…/reviews`, and `…/reviews` under tours
+- `/v1/users/profile`, `/v1/users/:profileId/profile` → profile router
+
+## Known quirks
+
+These are current behaviors worth knowing before integrating:
+
+1. **Review creation must use a nested path.** `POST /v1/reviews` has no target
+   parameter and fails validation; use `/v1/tours/:tourId/reviews` or
+   `/v1/attractions/:attractionId/reviews`.
+2. **The root profile routes are legacy.** `GET`/`PATCH`/`DELETE` on
+   `/v1/profiles` require a `profileId` that cannot be supplied at that path, so
+   only `POST /v1/profiles` and `/:profileId` routes are usable. The legacy
+   `/v1/users/profile` mount behaves the same way.
+3. **Admins cannot create reviews or edit others' reviews.** Only the author can
+   update a review; admins can delete any review.
+4. **Self-service user routes.** For routes with a `:userId` parameter, the auth
+   middleware allows the caller's own ID through even without the admin right.
+   Profile routes are stricter: access is owner-only, including for admins.
+5. **Response shapes are not fully uniform.** Some endpoints return a raw
+   document, some return `{ status, resource }`, and updates on attractions/tours
+   return `{ message, data }`. Check each endpoint above.
+6. **Rate limiting is production-only.** Tests and local development are not
+   limited.
+7. **Swagger UI is development-only** and covers the primary routes; aliases,
+   health probes, and some edge cases are only described here. This file is the
+   complete reference.
+8. **Stripe is configured but not integrated.** `STRIPE_SECRET_KEY` and
+   `STRIPE_WEBHOOK_SECRET` are accepted by config validation but no routes use
+   them yet.
+9. **Review targets are not verified.** Creating a review with a syntactically
+   valid ObjectId for a missing tour or attraction returns `201` and creates an
+   orphan review instead of `404`.
+10. **One error path bypasses the standard body.** `POST /v1/tours` without an
+    attraction returns `{ "status": "fail", "message": "…" }` instead of
+    `{ "code": 400, "message": "…" }`.

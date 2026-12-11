@@ -1,0 +1,1476 @@
+paths:
+  /users/me:
+    get:
+      summary: Get the authenticated user
+      description: Returns the caller with their profile populated.
+      tags: [Users]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The authenticated user
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  user:
+                    $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /users/me/reviews:
+    get:
+      summary: List the authenticated user's reviews
+      tags: [Users]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: rating
+          schema:
+            type: number
+            minimum: 1
+            maximum: 5
+        - in: query
+          name: user
+          schema:
+            type: string
+        - in: query
+          name: tour
+          schema:
+            type: string
+        - in: query
+          name: attraction
+          schema:
+            type: string
+        - in: query
+          name: sortBy
+          schema:
+            type: string
+            enum: [rating, '-rating', createdAt, '-createdAt', popularity]
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+      responses:
+        '200':
+          description: Paginated reviews
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  review:
+                    allOf:
+                      - $ref: '#/components/schemas/PaginationMeta'
+                      - type: object
+                        properties:
+                          results:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/Review'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /users/deactivate:
+    post:
+      summary: Deactivate the authenticated account
+      description: >
+        Sets the account inactive and hides its profile. This is a
+        non-destructive deactivation, not a soft delete.
+      tags: [Users]
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Account deactivated
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /profiles:
+    post:
+      summary: Create the authenticated user's profile
+      description: >
+        Multipart form. `personal_info`, `contact_details`, and
+        `emergency_contacts` must be JSON-encoded strings. A user may have only
+        one profile.
+      tags: [Profiles]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                personal_info:
+                  type: string
+                  description: JSON object with firstName, lastName, age
+                  example: '{"firstName":"Tendai","lastName":"Moyo","age":38}'
+                contact_details:
+                  type: string
+                  description: JSON object with phone, email, and social_media
+                emergency_contacts:
+                  type: string
+                  description: JSON array of emergency contacts
+                photo:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Profile created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  newProfile:
+                    $ref: '#/components/schemas/Profile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /profiles/{profileId}:
+    parameters:
+      - in: path
+        name: profileId
+        required: true
+        schema:
+          type: string
+    get:
+      summary: Get a profile
+      description: Owner only; admins cannot read another user's profile.
+      tags: [Profiles]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The profile
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/Profile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      summary: Update a profile
+      description: Owner only. Replaced photos are removed from Cloudinary.
+      tags: [Profiles]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                personal_info:
+                  type: string
+                contact_details:
+                  type: string
+                emergency_contacts:
+                  type: string
+                photo:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Updated profile
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      summary: Soft delete a profile
+      description: Owner only. Returns the deletion batch id in `X-Deletion-Batch-Id`.
+      tags: [Profiles]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: reason
+          schema:
+            type: string
+            maxLength: 500
+      responses:
+        '204':
+          description: Profile soft deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /destinations:
+    get:
+      summary: List destinations
+      tags: [Destinations]
+      parameters:
+        - in: query
+          name: name
+          schema:
+            type: string
+        - in: query
+          name: sortBy
+          schema:
+            type: string
+            example: name:asc
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+      responses:
+        '200':
+          description: Paginated destinations
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  destinations:
+                    allOf:
+                      - $ref: '#/components/schemas/PaginationMeta'
+                      - type: object
+                        properties:
+                          results:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/Destination'
+    post:
+      summary: Create a destination
+      tags: [Destinations]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [name, summary, location]
+              properties:
+                name:
+                  type: string
+                summary:
+                  type: string
+                description:
+                  type: string
+                keywords:
+                  type: string
+                  description: JSON array of strings
+                  example: '["safari","unesco"]'
+                location:
+                  type: string
+                  description: JSON GeoJSON Point in [longitude, latitude] order
+                  example: '{"type":"Point","coordinates":[31.0335,-17.8252]}'
+                cover:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Created destination (raw document)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Destination'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /destinations/{destinationId}:
+    parameters:
+      - in: path
+        name: destinationId
+        required: true
+        schema:
+          type: string
+    get:
+      summary: Get a destination
+      description: Returns the destination with its attractions (`includesAttraction`).
+      tags: [Destinations]
+      responses:
+        '200':
+          description: The destination (raw document)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Destination'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      summary: Update a destination
+      tags: [Destinations]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                summary:
+                  type: string
+                description:
+                  type: string
+                keywords:
+                  type: string
+                location:
+                  type: string
+                cover:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Updated destination
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      summary: Soft delete a destination
+      description: >
+        Cascades to the destination's attractions, their tours, and related
+        reviews. Optional reason in the body or query.
+      tags: [Destinations]
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Destination and related records soft deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /destinations/destinations-within/{distance}/center/{latLng}/unit/{unit}:
+    get:
+      summary: Find destinations within a radius
+      tags: [Destinations]
+      parameters:
+        - in: path
+          name: distance
+          required: true
+          schema:
+            type: number
+            maximum: 20000
+        - in: path
+          name: latLng
+          required: true
+          description: latitude,longitude
+          schema:
+            type: string
+            example: -17.8252,31.0335
+        - in: path
+          name: unit
+          required: true
+          schema:
+            type: string
+            enum: [km, mi]
+      responses:
+        '200':
+          description: Destinations inside the radius
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /destinations/distances/{latLng}/unit/{unit}:
+    get:
+      summary: List distances from a point to destinations
+      tags: [Destinations]
+      parameters:
+        - in: path
+          name: latLng
+          required: true
+          schema:
+            type: string
+            example: -17.8252,31.0335
+        - in: path
+          name: unit
+          required: true
+          schema:
+            type: string
+            enum: [km, mi]
+      responses:
+        '200':
+          description: Destinations with a `distance` field, nearest first
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /attractions:
+    get:
+      summary: List attractions
+      tags: [Attractions]
+      parameters:
+        - in: query
+          name: attractionName
+          schema:
+            type: string
+        - in: query
+          name: category
+          schema:
+            type: string
+        - in: query
+          name: slug
+          schema:
+            type: string
+        - in: query
+          name: destination
+          schema:
+            type: string
+        - in: query
+          name: ratingsAverage
+          schema:
+            type: number
+            minimum: 1
+            maximum: 5
+          description: Also accepts `ratingsAverage[gte]` and `ratingsAverage[lte]`
+        - in: query
+          name: sortBy
+          schema:
+            type: string
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+      responses:
+        '200':
+          description: Paginated attractions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  attractions:
+                    allOf:
+                      - $ref: '#/components/schemas/PaginationMeta'
+                      - type: object
+                        properties:
+                          results:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/Attraction'
+    post:
+      summary: Create an attraction
+      description: >
+        Multipart form. `location` and `highlightSpots` are JSON-encoded. If
+        `highlightImages` are supplied, their count must equal the number of
+        `highlightSpots`.
+      tags: [Attractions]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [attractionName, location]
+              properties:
+                attractionName:
+                  type: string
+                altName:
+                  type: string
+                category:
+                  type: string
+                summary:
+                  type: string
+                description:
+                  type: string
+                openingHours:
+                  type: string
+                slogan:
+                  type: string
+                isAccessibleForFree:
+                  type: boolean
+                publicAccess:
+                  type: boolean
+                destination:
+                  type: string
+                location:
+                  type: string
+                  description: JSON GeoJSON Point
+                highlightSpots:
+                  type: string
+                  description: JSON array of up to 5 spots
+                mainImage:
+                  type: string
+                  format: binary
+                images:
+                  type: array
+                  maxItems: 3
+                  items:
+                    type: string
+                    format: binary
+                highlightImages:
+                  type: array
+                  maxItems: 5
+                  items:
+                    type: string
+                    format: binary
+      responses:
+        '201':
+          description: Created attraction
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /attractions/{attractionId}:
+    parameters:
+      - in: path
+        name: attractionId
+        required: true
+        schema:
+          type: string
+    get:
+      summary: Get an attraction
+      description: Populates reviews and tours.
+      tags: [Attractions]
+      responses:
+        '200':
+          description: The attraction
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  attraction:
+                    $ref: '#/components/schemas/Attraction'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      summary: Update an attraction
+      tags: [Attractions]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                attractionName:
+                  type: string
+                altName:
+                  type: string
+                category:
+                  type: string
+                summary:
+                  type: string
+                description:
+                  type: string
+                openingHours:
+                  type: string
+                slogan:
+                  type: string
+                isAccessibleForFree:
+                  type: boolean
+                publicAccess:
+                  type: boolean
+                destination:
+                  type: string
+                location:
+                  type: string
+                highlightSpots:
+                  type: string
+                mainImage:
+                  type: string
+                  format: binary
+                images:
+                  type: array
+                  maxItems: 3
+                  items:
+                    type: string
+                    format: binary
+                highlightImages:
+                  type: array
+                  maxItems: 5
+                  items:
+                    type: string
+                    format: binary
+      responses:
+        '200':
+          description: Updated attraction (`{ message, data }`)
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      summary: Soft delete an attraction
+      description: Cascades to its tours and related reviews.
+      tags: [Attractions]
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Attraction and related records soft deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /attractions/top-5:
+    get:
+      summary: Top 5 attractions by rating
+      description: Equivalent to `limit=5&sortBy=-ratingsAverage`.
+      tags: [Attractions]
+      responses:
+        '200':
+          description: Five highest-rated attractions
+
+  /attractions/attraction-stats:
+    get:
+      summary: Attraction statistics
+      tags: [Attractions]
+      responses:
+        '200':
+          description: Aggregated attraction statistics
+
+  /attractions/categories:
+    get:
+      summary: List attraction categories
+      tags: [Attractions]
+      responses:
+        '200':
+          description: Distinct non-deleted categories
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  results:
+                    type: integer
+                  categories:
+                    type: array
+                    items:
+                      type: string
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /attractions/slug/{slug}:
+    get:
+      summary: Get an attraction by slug
+      description: Alias available at `/attractions/attraction/{slug}`.
+      tags: [Attractions]
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The attraction
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /attractions/attractions-within/{distance}/center/{latLng}/unit/{unit}:
+    get:
+      summary: Find attractions within a radius
+      tags: [Attractions]
+      parameters:
+        - in: path
+          name: distance
+          required: true
+          schema:
+            type: number
+            maximum: 20000
+        - in: path
+          name: latLng
+          required: true
+          schema:
+            type: string
+            example: -17.8252,31.0335
+        - in: path
+          name: unit
+          required: true
+          schema:
+            type: string
+            enum: [km, mi]
+      responses:
+        '200':
+          description: Attractions inside the radius
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /attractions/distances/{latLng}/unit/{unit}:
+    get:
+      summary: List distances from a point to attractions
+      tags: [Attractions]
+      parameters:
+        - in: path
+          name: latLng
+          required: true
+          schema:
+            type: string
+            example: -17.8252,31.0335
+        - in: path
+          name: unit
+          required: true
+          schema:
+            type: string
+            enum: [km, mi]
+      responses:
+        '200':
+          description: Attractions with a `distance` field
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /attractions/{attractionId}/tours:
+    parameters:
+      - in: path
+        name: attractionId
+        required: true
+        schema:
+          type: string
+    get:
+      summary: List tours for an attraction
+      tags: [Attractions, Tours]
+      responses:
+        '200':
+          description: Paginated tours
+    post:
+      summary: Create a tour for an attraction
+      description: The `attraction` is taken from the path.
+      tags: [Attractions, Tours]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [name, duration, maxGroupSize, difficulty, price, description, startDates, locations, guides]
+              properties:
+                name:
+                  type: string
+                duration:
+                  type: integer
+                maxGroupSize:
+                  type: integer
+                difficulty:
+                  type: string
+                  enum: [easy, medium, difficult]
+                price:
+                  type: number
+                description:
+                  type: string
+                startDates:
+                  type: string
+                  description: JSON array of ISO dates
+                locations:
+                  type: string
+                  description: JSON array of locations
+                guides:
+                  type: string
+                  description: JSON array of user ids
+                mainImage:
+                  type: string
+                  format: binary
+                images:
+                  type: array
+                  maxItems: 3
+                  items:
+                    type: string
+                    format: binary
+      responses:
+        '201':
+          description: Created tour
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /attractions/{attractionId}/reviews:
+    parameters:
+      - in: path
+        name: attractionId
+        required: true
+        schema:
+          type: string
+    get:
+      summary: List reviews for an attraction
+      tags: [Attractions, Reviews]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Paginated reviews
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      summary: Review an attraction
+      tags: [Attractions, Reviews]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [review, rating]
+              properties:
+                review:
+                  type: string
+                  minLength: 10
+                  maxLength: 500
+                rating:
+                  type: number
+                  minimum: 1
+                  maximum: 5
+      responses:
+        '201':
+          description: Created review
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /tours:
+    get:
+      summary: List tours
+      tags: [Tours]
+      parameters:
+        - in: query
+          name: name
+          schema:
+            type: string
+        - in: query
+          name: category
+          schema:
+            type: string
+        - in: query
+          name: difficulty
+          schema:
+            type: string
+            enum: [easy, medium, difficult]
+        - in: query
+          name: attraction
+          schema:
+            type: string
+        - in: query
+          name: duration
+          schema:
+            type: number
+        - in: query
+          name: maxGroupSize
+          schema:
+            type: number
+        - in: query
+          name: price
+          schema:
+            type: number
+        - in: query
+          name: ratingsAverage
+          schema:
+            type: number
+            minimum: 1
+            maximum: 5
+          description: Also accepts `ratingsAverage[gte]` and `ratingsAverage[lte]`
+        - in: query
+          name: sortBy
+          schema:
+            type: string
+            example: price:asc
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+      responses:
+        '200':
+          description: Paginated tours
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  tour:
+                    allOf:
+                      - $ref: '#/components/schemas/PaginationMeta'
+                      - type: object
+                        properties:
+                          results:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/Tour'
+    post:
+      summary: Create a tour
+      tags: [Tours]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [name, duration, maxGroupSize, difficulty, price, description, startDates, locations, guides, attraction]
+              properties:
+                name:
+                  type: string
+                category:
+                  type: string
+                duration:
+                  type: integer
+                maxGroupSize:
+                  type: integer
+                difficulty:
+                  type: string
+                  enum: [easy, medium, difficult]
+                price:
+                  type: number
+                priceDiscount:
+                  type: number
+                summary:
+                  type: string
+                description:
+                  type: string
+                secretTour:
+                  type: boolean
+                startDates:
+                  type: string
+                  description: JSON array of ISO dates
+                locations:
+                  type: string
+                  description: JSON array of locations
+                guides:
+                  type: string
+                  description: JSON array of user ids
+                attraction:
+                  type: string
+                location:
+                  type: string
+                  description: JSON GeoJSON Point
+                mainImage:
+                  type: string
+                  format: binary
+                images:
+                  type: array
+                  maxItems: 3
+                  items:
+                    type: string
+                    format: binary
+      responses:
+        '201':
+          description: Created tour
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /tours/{tourId}:
+    parameters:
+      - in: path
+        name: tourId
+        required: true
+        schema:
+          type: string
+    get:
+      summary: Get a tour
+      description: Populates reviews and guides.
+      tags: [Tours]
+      responses:
+        '200':
+          description: The tour
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  tour:
+                    $ref: '#/components/schemas/Tour'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      summary: Update a tour
+      tags: [Tours]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                category:
+                  type: string
+                duration:
+                  type: integer
+                maxGroupSize:
+                  type: integer
+                difficulty:
+                  type: string
+                  enum: [easy, medium, difficult]
+                price:
+                  type: number
+                priceDiscount:
+                  type: number
+                summary:
+                  type: string
+                description:
+                  type: string
+                secretTour:
+                  type: boolean
+                startDates:
+                  type: string
+                locations:
+                  type: string
+                guides:
+                  type: string
+                attraction:
+                  type: string
+                location:
+                  type: string
+                mainImage:
+                  type: string
+                  format: binary
+                images:
+                  type: array
+                  maxItems: 3
+                  items:
+                    type: string
+                    format: binary
+      responses:
+        '200':
+          description: Updated tour (`{ message, data }`)
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      summary: Soft delete a tour
+      description: Cascades to its reviews.
+      tags: [Tours]
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Tour and related reviews soft deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /tours/top-5:
+    get:
+      summary: Top 5 tours by rating
+      description: Equivalent to `limit=5&sortBy=-ratingsAverage`.
+      tags: [Tours]
+      responses:
+        '200':
+          description: Five highest-rated tours
+
+  /tours/tour-stats:
+    get:
+      summary: Tour statistics
+      tags: [Tours]
+      responses:
+        '200':
+          description: Aggregated tour statistics
+
+  /tours/monthly-plan/{year}:
+    get:
+      summary: Monthly tour plan for a year
+      tags: [Tours]
+      parameters:
+        - in: path
+          name: year
+          required: true
+          schema:
+            type: integer
+            minimum: 1970
+            maximum: 2100
+      responses:
+        '200':
+          description: Tours grouped by month
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /tours/slug/{slug}:
+    get:
+      summary: Get a tour by slug
+      description: Alias available at `/tours/tour/{slug}`.
+      tags: [Tours]
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The tour
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /tours/tours-within/{distance}/center/{latLng}/unit/{unit}:
+    get:
+      summary: Find tours within a radius
+      tags: [Tours]
+      parameters:
+        - in: path
+          name: distance
+          required: true
+          schema:
+            type: number
+            maximum: 20000
+        - in: path
+          name: latLng
+          required: true
+          schema:
+            type: string
+            example: -17.8252,31.0335
+        - in: path
+          name: unit
+          required: true
+          schema:
+            type: string
+            enum: [km, mi]
+      responses:
+        '200':
+          description: Tours inside the radius
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /tours/distances/{latLng}/unit/{unit}:
+    get:
+      summary: List distances from a point to tours
+      description: Secret tours are excluded.
+      tags: [Tours]
+      parameters:
+        - in: path
+          name: latLng
+          required: true
+          schema:
+            type: string
+            example: -17.8252,31.0335
+        - in: path
+          name: unit
+          required: true
+          schema:
+            type: string
+            enum: [km, mi]
+      responses:
+        '200':
+          description: Tours with a `distance` field
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /tours/{tourId}/reviews:
+    parameters:
+      - in: path
+        name: tourId
+        required: true
+        schema:
+          type: string
+    get:
+      summary: List reviews for a tour
+      tags: [Tours, Reviews]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Paginated reviews
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      summary: Review a tour
+      description: Use this nested path (or the attraction equivalent) to create a review.
+      tags: [Tours, Reviews]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [review, rating]
+              properties:
+                review:
+                  type: string
+                  minLength: 10
+                  maxLength: 500
+                rating:
+                  type: number
+                  minimum: 1
+                  maximum: 5
+      responses:
+        '201':
+          description: Created review
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /reviews:
+    get:
+      summary: List reviews
+      description: Nested tour/attraction routes override these filters.
+      tags: [Reviews]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: rating
+          schema:
+            type: number
+            minimum: 1
+            maximum: 5
+        - in: query
+          name: user
+          schema:
+            type: string
+        - in: query
+          name: tour
+          schema:
+            type: string
+        - in: query
+          name: attraction
+          schema:
+            type: string
+        - in: query
+          name: sortBy
+          schema:
+            type: string
+            enum: [rating, '-rating', createdAt, '-createdAt', popularity]
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+      responses:
+        '200':
+          description: Paginated reviews
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  review:
+                    allOf:
+                      - $ref: '#/components/schemas/PaginationMeta'
+                      - type: object
+                        properties:
+                          results:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/Review'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /reviews/{reviewId}:
+    parameters:
+      - in: path
+        name: reviewId
+        required: true
+        schema:
+          type: string
+    get:
+      summary: Get a review
+      tags: [Reviews]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The review
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  review:
+                    $ref: '#/components/schemas/Review'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      summary: Update a review
+      description: Only the original author may update; admins are rejected.
+      tags: [Reviews]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                review:
+                  type: string
+                  minLength: 10
+                  maxLength: 500
+                rating:
+                  type: number
+                  minimum: 1
+                  maximum: 5
+      responses:
+        '200':
+          description: Updated review
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      summary: Soft delete a review
+      description: Allowed for the original author or an admin.
+      tags: [Reviews]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: reason
+          schema:
+            type: string
+            maxLength: 500
+      responses:
+        '200':
+          description: Review soft deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
