@@ -3,7 +3,24 @@ const httpStatus = require('http-status');
 const ApiError = require('../utils/ApiError');
 
 // Models
-const { Review } = require('../models');
+const { Review, Tour, Attraction } = require('../models');
+
+const ensureTargetExists = async ({ tour, attraction }) => {
+  if (tour && attraction) {
+    throw new ApiError(httpStatus.BAD_REQUEST, 'Review must target either a tour or an attraction, not both');
+  }
+  if (tour) {
+    const tourExists = await Tour.countDocuments({ _id: tour });
+    if (!tourExists) throw new ApiError(httpStatus.NOT_FOUND, 'Tour not found');
+    return;
+  }
+  if (attraction) {
+    const attractionExists = await Attraction.countDocuments({ _id: attraction });
+    if (!attractionExists) throw new ApiError(httpStatus.NOT_FOUND, 'Attraction not found');
+    return;
+  }
+  throw new ApiError(httpStatus.BAD_REQUEST, 'Review must target a tour or an attraction');
+};
 
 /**
  * @desc    Create New Review
@@ -13,17 +30,20 @@ const { Review } = require('../models');
  * @returns { Promise<review> }
  */
 const createReview = async (reviewBody) => {
+  // 1) Reject orphan reviews and ambiguous targets before touching the rating cache
+  await ensureTargetExists(reviewBody);
+
   const target = reviewBody.tour ? { tour: reviewBody.tour } : { attraction: reviewBody.attraction };
   const existingReview = await Review.findOne({ user: reviewBody.user, ...target });
 
-  // 1) One review per user per tour/attraction
+  // 2) One review per user per tour/attraction
   if (existingReview) {
     throw new ApiError(httpStatus.CONFLICT, 'You have already reviewed this item. Use update instead.');
   }
 
-  // 2) Create review
+  // 3) Create review
   const newReview = await Review.create(reviewBody);
-  // 3) Recalculate the rating cache for the reviewed target
+  // 4) Recalculate the rating cache for the reviewed target
   await Review.calcAverageRatings(newReview.tour, newReview.attraction);
 
   return newReview;

@@ -21,9 +21,51 @@ const envVarsSchema = Joi.object()
     SHUTDOWN_TIMEOUT_MS: Joi.number().integer().min(1).default(10000),
     DELETED_RETENTION_DAYS: Joi.number().integer().min(1).default(90),
     CLIENT_URL: Joi.string().uri().default('http://localhost:3000'),
+    CORS_ORIGINS: Joi.string()
+      .empty('')
+      .custom((value, helpers) => {
+        const origins = value
+          .split(',')
+          .map((origin) => origin.trim())
+          .filter(Boolean);
+        const invalid = origins.find((origin) => origin !== '*' && !/^https?:\/\/[^/\s]+\/?$/.test(origin));
+        if (invalid) return helpers.error('any.invalid');
+        return value;
+      })
+      .messages({
+        'any.invalid': '{{#label}} must be a comma-separated list of http(s) origins or *',
+      })
+      .description('Comma-separated browser origins allowed by CORS; defaults to CLIENT_URL in production'),
+    TRUST_PROXY: Joi.number()
+      .integer()
+      .min(0)
+      .max(10)
+      .default(0)
+      .description('Number of reverse proxies in front of Express (0 disables trust proxy)'),
     AUDIT_RETENTION_DAYS: Joi.number().integer().min(1).default(365),
     DB_PASSWORD: Joi.string().description('Database password'),
-    JWT_SECRET: Joi.string().required().description('JWT secret key'),
+    JWT_SECRET: Joi.string()
+      .required()
+      .when('NODE_ENV', {
+        is: 'production',
+        then: Joi.string()
+          .min(32)
+          .invalid(
+            'thisisasamplesecret',
+            'change-me-to-a-long-random-string',
+            'replace-with-at-least-32-random-characters',
+            'changeme',
+            'secret',
+            'test-secret'
+          )
+          .required(),
+        otherwise: Joi.string().required(),
+      })
+      .messages({
+        'string.min': '{{#label}} must be at least 32 characters in production',
+        'any.invalid': '{{#label}} must not use a sample or placeholder value in production',
+      })
+      .description('JWT secret key; at least 32 characters and not a sample value in production'),
     JWT_ISSUER: Joi.string().optional().description('Optional JWT issuer claim'),
     JWT_AUDIENCE: Joi.string().optional().description('Optional JWT audience claim'),
     JWT_ACCESS_EXPIRATION_MINUTES: Joi.number().default(30).description('minutes after which access tokens expire'),
@@ -61,6 +103,17 @@ if (envVars.NODE_ENV !== 'test' && !databaseUrl) {
   throw new Error('Config validation error: "MONGODB_URL" or "MONGODB_ATLAS_URL" is required');
 }
 
+const clientUrl = envVars.CLIENT_URL.replace(/\/+$/, '');
+
+let corsOrigins = ['*'];
+if (envVars.CORS_ORIGINS) {
+  corsOrigins = envVars.CORS_ORIGINS.split(',')
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+} else if (envVars.NODE_ENV === 'production') {
+  corsOrigins = [clientUrl];
+}
+
 module.exports = {
   env: envVars.NODE_ENV,
   port: envVars.PORT,
@@ -76,7 +129,11 @@ module.exports = {
     retentionDays: envVars.DELETED_RETENTION_DAYS,
     auditRetentionDays: envVars.AUDIT_RETENTION_DAYS,
   },
-  clientUrl: envVars.CLIENT_URL,
+  clientUrl,
+  cors: {
+    origins: corsOrigins,
+  },
+  trustProxy: envVars.TRUST_PROXY,
   jwt: {
     secret: envVars.JWT_SECRET,
     issuer: envVars.JWT_ISSUER,

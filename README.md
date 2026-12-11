@@ -16,6 +16,7 @@ and an append-only audit trail.
 | Document | What it covers |
 | --- | --- |
 | [docs/API.md](docs/API.md) | Complete endpoint reference: auth, parameters, payloads, status codes, quirks |
+| [docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md) | Tracked P0 launch gate, P1 product roadmap, and P2/P3 hardening checklist |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Request flow, data model, soft-delete engine, uploads, jobs, extension guide |
 | [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | Every environment variable, defaults, and validation rules |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | Setup, seeding, cron jobs, deployment, runbook, backups |

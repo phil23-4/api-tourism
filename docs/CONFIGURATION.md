@@ -67,8 +67,24 @@ omitted.
 | --- | --- | --- | --- |
 | `NODE_ENV` | Yes | — | `production`, `development`, or `test` |
 | `PORT` | No | `3000` | HTTP port |
-| `CLIENT_URL` | No | `http://localhost:3000` | Frontend origin used in account-restore emails (`/restore-account?token=…`) |
+| `CLIENT_URL` | No | `http://localhost:3000` | Frontend origin used in reset-password, verification, and account-restore links |
+| `CORS_ORIGINS` | No | `*` (dev/test); `CLIENT_URL` (production) | Comma-separated browser origins allowed by CORS |
+| `TRUST_PROXY` | No | `0` | Number of reverse proxies in front of Express; set `1` behind nginx/ALB/PaaS |
 | `SHUTDOWN_TIMEOUT_MS` | No | `10000` | Graceful shutdown grace period before a forced exit |
+
+CORS behavior:
+
+- `development` and `test` allow any origin.
+- `production` allows only `CLIENT_URL` unless `CORS_ORIGINS` is set.
+- `CORS_ORIGINS` accepts a comma-separated list of `http(s)` origins; `*`
+  explicitly re-enables a public API.
+- Requests without an `Origin` header (server-to-server, curl) are always
+  allowed.
+
+`TRUST_PROXY` is the number of proxies in front of Express. Set it to `1` behind
+one nginx/ALB/PaaS proxy so `req.ip`, rate limits, and logs use the client IP.
+Leave it at `0` when clients connect directly. Do not set it to a value larger
+than the real proxy chain, or clients can spoof `X-Forwarded-For`.
 
 ## Database variables
 
@@ -100,7 +116,7 @@ Runtime behavior:
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
-| `JWT_SECRET` | Yes | — | HMAC signing secret; use a long random value in production |
+| `JWT_SECRET` | Yes | — | HMAC signing secret; production requires ≥ 32 characters and rejects sample values |
 | `JWT_ISSUER` | No | — | When set, tokens are signed with and verified against this issuer |
 | `JWT_AUDIENCE` | No | — | When set, tokens are signed with and verified against this audience |
 | `JWT_ACCESS_EXPIRATION_MINUTES` | No | `30` | Access-token lifetime |
@@ -109,7 +125,9 @@ Runtime behavior:
 | `JWT_VERIFY_EMAIL_EXPIRATION_MINUTES` | No | `10` | Email-verification token lifetime |
 
 The same reset-password expiration is used for account-restore tokens. Tokens are
-`HS256`; changing `JWT_SECRET` invalidates every issued token.
+`HS256`; changing `JWT_SECRET` invalidates every issued token. In production the
+secret must be at least 32 characters and must not be one of the documented
+sample values; startup fails otherwise.
 
 ## Email variables
 
@@ -123,8 +141,9 @@ The same reset-password expiration is used for account-restore tokens. Tokens ar
 
 If SMTP is unreachable, the process logs a warning and continues to start;
 password-reset, verification, and restore emails will then fail at send time.
-The test environment does not connect to SMTP. For local development, use a fake
-SMTP inbox such as [Ethereal](https://ethereal.email/create).
+Reset, verification, and restore links are all built from `CLIENT_URL`. The test
+environment does not connect to SMTP. For local development, use a fake SMTP
+inbox such as [Ethereal](https://ethereal.email/create).
 
 ## Cloudinary variables
 
@@ -180,9 +199,15 @@ JWT_SECRET=test-secret
 
 Production notes:
 
-- Use a strong `JWT_SECRET`, real Mongo/SMTP/Cloudinary credentials, and
-  (optionally) `JWT_ISSUER`/`JWT_AUDIENCE`. PM2 sets `NODE_ENV=production`; set it
-  explicitly if you run `node src/index.js` directly.
+- Use a strong `JWT_SECRET` (≥ 32 random characters), real
+  Mongo/SMTP/Cloudinary credentials, and (optionally)
+  `JWT_ISSUER`/`JWT_AUDIENCE`. PM2 sets `NODE_ENV=production`; set it explicitly
+  if you run `node src/index.js` directly.
+- Set `CLIENT_URL` to the deployed frontend; reset, verification, and restore
+  emails depend on it.
+- Set `CORS_ORIGINS` if more than one browser origin calls the API. Without it,
+  production allows only `CLIENT_URL`.
+- Set `TRUST_PROXY` when running behind a reverse proxy or load balancer.
 - Do not commit `.env`; it is git-ignored.
 - Docker Compose reads `.env` and overrides `MONGODB_URL` to the bundled Mongo
   service. It also passes other `.env` values into the container, so avoid setting
@@ -190,8 +215,10 @@ Production notes:
 
 ## Validation rules
 
-- Empty strings are treated as unset for the Mongo URLs (`empty('')`).
+- Empty strings are treated as unset for the Mongo URLs (`empty('')`) and
+  `CORS_ORIGINS`.
 - `MONGODB_*` values, `CLIENT_URL`, and `NODE_ENV` are validated as URIs/enums.
+- `CORS_ORIGINS` entries must be `http(s)` origins (`*` is allowed explicitly).
 - Numeric defaults apply when a variable is absent; invalid values fail startup.
 - Config errors print the offending key, for example:
 

@@ -6,6 +6,7 @@ const profileValidation = require('../../validations/profile.validation');
 const { singleFile } = require('../../utils/multer');
 const parseJsonFields = require('../../middlewares/parseJsonFields');
 const uploadFiles = require('../../middlewares/upload');
+const { uploadLimiter } = require('../../middlewares/rateLimiter');
 const { TRANSFORMATIONS } = require('../../services/upload.service');
 
 const router = express.Router({ mergeParams: true });
@@ -15,6 +16,7 @@ router
   .get(auth('manageUser'), validate(profileValidation.getProfile), profileController.getProfile)
   .post(
     auth('manageUser'),
+    uploadLimiter,
     singleFile('tourism/users', 'photo'),
     parseJsonFields(['personal_info', 'contact_details', 'emergency_contacts']),
     validate(profileValidation.createProfile),
@@ -23,6 +25,7 @@ router
   )
   .patch(
     auth('manageUser'),
+    uploadLimiter,
     singleFile('tourism/users', 'photo'),
     parseJsonFields(['personal_info', 'contact_details', 'emergency_contacts']),
     validate(profileValidation.updateProfile),
@@ -38,6 +41,7 @@ router
   .get(auth('manageUser'), validate(profileValidation.getProfile), profileController.getProfile)
   .patch(
     auth('manageUser'),
+    uploadLimiter,
     singleFile('tourism/users', 'photo'),
     parseJsonFields(['personal_info', 'contact_details', 'emergency_contacts']),
     validate(profileValidation.updateProfile),

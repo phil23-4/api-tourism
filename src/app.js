@@ -9,7 +9,7 @@ const httpStatus = require('http-status');
 const config = require('./config/config');
 const morgan = require('./config/morgan');
 const { jwtStrategy } = require('./config/passport');
-const { authLimiter, restoreLimiter, uploadLimiter } = require('./middlewares/rateLimiter');
+const { authLimiter, restoreLimiter } = require('./middlewares/rateLimiter');
 const routes = require('./routes/v1');
 const { errorConverter, errorHandler } = require('./middlewares/error');
 const requestId = require('./middlewares/requestId');
@@ -17,6 +17,12 @@ const healthController = require('./controllers/health.controller');
 const ApiError = require('./utils/ApiError');
 
 const app = express();
+
+// Required behind nginx, a load balancer, or a PaaS so req.ip is the client,
+// not the proxy. Keep this at 0 when the app is exposed directly.
+if (config.trustProxy > 0) {
+  app.set('trust proxy', config.trustProxy);
+}
 
 // attach a request id before any logging middleware
 app.use(requestId);
@@ -44,8 +50,19 @@ app.use(compression());
 
 app.disable('x-powered-by');
 
-// enable cors
-const corsOptions = { exposedHeaders: ['X-Request-Id', 'X-Deletion-Batch-Id'] };
+// enable cors. Production is allowlisted through CORS_ORIGINS (or CLIENT_URL);
+// development and test keep the permissive '*' default.
+const allowedOrigins = config.cors.origins;
+const allowAllOrigins = allowedOrigins.includes('*');
+const corsOptions = {
+  exposedHeaders: ['X-Request-Id', 'X-Deletion-Batch-Id'],
+  origin: allowAllOrigins
+    ? '*'
+    : (origin, callback) => {
+        if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+        return callback(new ApiError(httpStatus.FORBIDDEN, 'Origin not allowed by CORS'));
+      },
+};
 app.use(cors(corsOptions));
 app.options('*', cors(corsOptions));
 
@@ -61,11 +78,6 @@ app.get('/ready', healthController.ready);
 if (config.env === 'production') {
   app.use('/v1/auth/restore-account', restoreLimiter);
   app.use('/v1/auth', authLimiter);
-}
-
-// limit repeated failed requests to route endpoints
-if (config.env === 'production') {
-  app.use('/v1', uploadLimiter);
 }
 
 // v1 api routes

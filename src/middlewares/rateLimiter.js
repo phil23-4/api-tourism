@@ -1,24 +1,44 @@
 const rateLimit = require('express-rate-limit');
+const httpStatus = require('http-status');
+const config = require('../config/config');
 
-// Rate limiting configuration
+const isProduction = () => config.env === 'production';
+
+const handler = (message) => (req, res) => {
+  res.status(httpStatus.TOO_MANY_REQUESTS).json({
+    code: httpStatus.TOO_MANY_REQUESTS,
+    message,
+  });
+};
+
+// Rate limiting is a production concern; tests and local development stay
+// unlimited so they are not flaky or dependent on a shared IP.
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 20,
   skipSuccessfulRequests: true,
+  skip: () => !isProduction(),
+  handler: handler('Too many authentication attempts, please try again later'),
 });
 
 const restoreLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   max: 5,
   skipSuccessfulRequests: false,
-  message: 'Too many account restore attempts, please try again later',
+  skip: () => !isProduction(),
+  handler: handler('Too many account restore attempts, please try again later'),
 });
 
+// Applied only to routes that accept uploads, after authentication, so a
+// failed read request never consumes an upload quota and limits follow the
+// account rather than a shared proxy IP.
 const uploadLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100, // limit each IP to 100 requests per windowMs
-  skipSuccessfulRequests: true,
-  message: 'Too many upload requests from this IP, please try again later',
+  windowMs: 15 * 60 * 1000,
+  max: 100,
+  skipSuccessfulRequests: false,
+  skip: () => !isProduction(),
+  keyGenerator: (req) => (req.user ? String(req.user.id) : req.ip),
+  handler: handler('Too many upload attempts, please try again later'),
 });
 
 module.exports = {

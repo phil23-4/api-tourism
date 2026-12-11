@@ -1,0 +1,265 @@
+# Production Readiness Checklist
+
+Tracked launch gate for the Zim Tourism API. This document turns the
+production-readiness review into small, reviewable work items.
+
+- **Status key:** `[x]` done, `[~]` in progress / partially done, `[ ]` open.
+- **P0** items block launch. **P1** items are the first product release.
+  **P2/P3** items are follow-on hardening and platform work.
+- Every item must ship with tests and a short evidence note. Update the status
+  and link the PR in the same change that completes it.
+- Keep PRs focused: one P0 theme per PR where possible.
+
+Last reviewed: 2026-12-11.
+
+## Progress log
+
+- **2026-12-11 — P0.1 (`feat/p0-production-hardening`):** production config
+  validation (JWT/CORS/trust proxy), `CLIENT_URL` email links, review-target and
+  rating-default integrity, and upload-limiter scoping. Result: 31 suites / 255
+  tests pass, lint clean, 91.8% line coverage.
+- **Next up:** P0-01 dependency upgrades, then P0-06 deployment reproducibility
+  and P0-07 observability.
+
+## Baseline
+
+Measured on `master` at `d64403e` before the first P0 PR:
+
+| Check | Result |
+| --- | --- |
+| `yarn lint` | Pass |
+| `yarn test` | 29 suites, 242 tests pass |
+| Coverage | 92.0% lines, 71.1% branches, 89.7% functions |
+| `yarn audit --groups dependencies` | 217 advisories (158 unique: 5 critical, 70 high) |
+| Local Node | 24.13.1 vs `engines.node >=26`; commands need `--ignore-engines` locally |
+| Deployment targets | CI/Docker use Node 26 and MongoDB 7; Compose still pins MongoDB 4.2.1 |
+
+The baseline is healthy for a content API. The gaps below are about production
+safety and the missing booking/payment domain, not code structure.
+
+## P0 — Launch blockers
+
+### P0-01 — Upgrade vulnerable dependencies
+
+- [ ] Upgrade runtime dependencies to patched releases, prioritising:
+      `mongoose` (≥ 8.24.10), `mongodb` driver, `express` (≥ 4.21.x),
+      `body-parser`, `path-to-regexp`, `qs`, `jsonwebtoken` (≥ 9),
+      `nodemailer` (≥ 9.1), `sharp` (≥ 0.35.5), `joi` (≥ 17.13.9),
+      `cloudinary` (≥ 2.7), `compression` (≥ 1.8.2), `validator` (≥ 13.15.22).
+- [ ] Replace `moment` with a maintained date library, or upgrade to ≥ 2.29.4
+      as an interim step.
+- [ ] Replace deprecated `xss-clean` with a maintained sanitizer or rely on
+      output encoding plus a strict CSP.
+- [ ] Make `yarn audit --groups dependencies` (or `npm audit --omit=dev`) a CI
+      gate for critical/high advisories.
+- [ ] Add Dependabot/Renovate for weekly dependency PRs.
+
+**Acceptance:** `yarn audit --groups dependencies` reports zero critical/high
+findings in production dependencies; lint and the full test suite pass; the
+upgrade PR records any behaviour changes. Track the major-version bumps
+(`jsonwebtoken`, `nodemailer`, `sharp`) separately if they grow too large.
+
+### P0-02 — Production configuration and secrets
+
+- [x] Reject weak/default `JWT_SECRET` values in production and require at
+      least 32 characters.
+- [x] Add a CORS allowlist (`CORS_ORIGINS`) instead of `Access-Control-Allow-Origin: *`
+      in production.
+- [x] Add `TRUST_PROXY` so `req.ip`, rate limits, and logs work behind a
+      reverse proxy.
+- [x] Cover config validation with unit tests.
+- [ ] Move secrets to a managed secret store and document rotation.
+- [ ] Add `JWT_ISSUER`/`JWT_AUDIENCE` to the production template and verify
+      them in staging.
+- [ ] Add an admin MFA and per-account login-lockout design.
+
+**Acceptance:** a production process with a short/default `JWT_SECRET`, an
+invalid `CORS_ORIGINS`, or a negative `TRUST_PROXY` fails fast with a clear
+config error; a valid production config boots. `CORS_ORIGINS` defaults to
+`CLIENT_URL` in production and remains open in development/test.
+
+### P0-03 — Correct transactional email links
+
+- [x] Build reset-password links from `CLIENT_URL`, not
+      `http://link-to-app/reset-password`.
+- [x] Build verification links from `CLIENT_URL`, not
+      `http://link-to-app/verify-email`.
+- [x] Cover both links with unit tests.
+- [ ] Send a real reset/verification/restore email in staging and confirm the
+      links land on the deployed frontend.
+
+**Acceptance:** the outgoing email body contains
+`${CLIENT_URL}/reset-password?token=…` and
+`${CLIENT_URL}/verify-email?token=…`; no `link-to-app` string remains in the
+repository.
+
+### P0-04 — Edge, proxy, and rate-limit correctness
+
+- [x] Remove the global `uploadLimiter` from `/v1` (it counted every failed
+      request and could throttle unrelated traffic).
+- [x] Apply upload limits only to routes that accept uploads.
+- [x] Key upload limits by authenticated user, falling back to IP.
+- [x] Return the API's JSON error envelope for `429` responses.
+- [x] Keep all limiters disabled outside production.
+- [ ] Move rate-limit state to Redis so limits are shared across PM2 workers
+      and containers.
+- [ ] Add a global per-IP/per-key API quota and document 429 client behaviour.
+- [ ] Add request timeouts and body-size limits at the proxy and in Express.
+
+**Acceptance:** upload routes are limited independently of read routes; a failed
+`GET /v1/tours` never consumes an upload quota; multi-instance deployments use a
+shared store before launch.
+
+### P0-05 — Data integrity
+
+- [x] Verify that a review target exists before creating a review; return
+      `404 Tour not found` / `404 Attraction not found` instead of creating an
+      orphan review.
+- [x] Reject a review that targets both a tour and an attraction in the service.
+- [x] Start new tours/attractions at `ratingsAverage: 0` instead of a fake
+      `4.5`.
+- [x] Reset `ratingsAverage` to `0` when the last review is removed.
+- [x] Add integration tests for missing targets, new records, and last-review
+      deletion.
+- [ ] Add a scheduled rating-cache reconciliation job.
+- [ ] Use MongoDB transactions (replica set) for cascades before introducing
+      financial records.
+
+**Acceptance:** orphan reviews are impossible through the HTTP API; unrated
+content reports `0` with `ratingsQuantity: 0`; deleting the last review leaves
+the target at `0/0`, not `4.5/0`.
+
+### P0-06 — Deployable, reproducible infrastructure
+
+- [ ] Remove the source bind mount from the production Compose path so the
+      immutable image is what runs.
+- [ ] Pin MongoDB 7+ (replica set) in Compose, matching CI.
+- [ ] Replace the leftover `node-boilerplate` database name.
+- [ ] Remove `vercel.json`, `.travis.yml`, and the dangling `package.json`
+      `bin` entry, or document them as unsupported.
+- [ ] Run the image as non-root in every Compose variant and verify the
+      `HEALTHCHECK`.
+- [ ] Add container/image scanning (Trivy or equivalent) and an SBOM.
+
+**Acceptance:** `yarn docker:prod` runs the built image with no host source
+mount; `docker compose config` contains no EOL images; a clean host can boot,
+migrate, and pass `/ready`.
+
+### P0-07 — Observability and performance
+
+- [ ] Add structured request metrics (latency, status, route) and a
+      Prometheus-compatible `/metrics` endpoint protected from public access.
+- [ ] Add tracing (OpenTelemetry) across HTTP, Mongo, and Cloudinary calls.
+- [ ] Add error tracking (Sentry or equivalent) with release and request ID.
+- [ ] Define SLOs and alerts for `/ready`, 5xx rate, p95 latency, and job
+      staleness.
+- [ ] Add a load test (k6/artillery) for the read paths and one write path;
+      record a baseline before launch.
+- [ ] Test backup restore, not just backup creation.
+
+**Acceptance:** a staging failure produces an alert and a trace; the load test
+meets the agreed p95 target at 2× expected launch traffic; a restore drill is
+recorded.
+
+### P0-08 — API contract stability
+
+- [ ] Normalise response envelopes in a `v2` (keep `v1` compatible).
+- [ ] Introduce stable string error codes alongside numeric HTTP status.
+- [ ] Publish a static OpenAPI document in production (behind auth or as a
+      build artifact) and generate a TypeScript SDK/client.
+- [ ] Add `Idempotency-Key` support for future booking/payment POSTs.
+- [ ] Fix the unusable root profile routes and the flat `POST /v1/reviews`
+      path, or remove them in `v2`.
+- [ ] Add cursor pagination for large collections.
+
+**Acceptance:** clients can rely on documented envelopes and error codes; the
+OpenAPI document matches the integration tests; duplicate POSTs with the same
+idempotency key have one effect.
+
+## Launch gate
+
+All of these must be true before calling the API production-ready:
+
+- [ ] Every P0 item above is checked, or explicitly waived with a dated,
+      owner-approved note.
+- [ ] Staging smoke test: login, refresh, verified-email flow, one read, one
+      protected write, one upload, one soft delete + restore.
+- [ ] Production backup taken and a restore drill completed.
+- [ ] Secrets rotated from every example/default value; `.env` is not in the
+      image.
+- [ ] `/ready` alerting and on-call ownership are live.
+- [ ] Rollback path tested for the current image and the last migration.
+- [ ] Load test at 2× expected launch traffic.
+- [ ] Security review of auth, uploads, CORS, and proxy configuration.
+
+## P1 — First product release: bookings and payments
+
+### P1-01 — Booking domain
+
+- [ ] `Booking` model: user, tour, departure date, party size, price snapshot,
+      currency, status, cancellation policy, timestamps.
+- [ ] Availability inventory per departure date with capacity, holds, and
+      expiry; enforce `maxGroupSize`.
+- [ ] Status machine: `pending → confirmed → completed`, plus `cancelled` and
+      `no-show`, with allowed transitions and audit events.
+- [ ] Owner/admin booking APIs: create, list, get, cancel, complete.
+- [ ] Concurrency-safe capacity decrement (atomic update or transaction).
+
+### P1-02 — Payments
+
+- [ ] Stripe PaymentIntent/capture/refund for international cards.
+- [ ] Paynow/EcoCash/InnBucks integration for Zimbabwean rails.
+- [ ] Raw-body webhook verification, replay protection, and idempotent
+      handlers.
+- [ ] `Idempotency-Key` on booking/payment creation.
+- [ ] Reconciliation job and an operator-visible payment ledger.
+- [ ] Payouts to guides/operators (Stripe Connect or local equivalent).
+- [ ] Refund and cancellation policy enforcement.
+
+### P1-03 — Notifications
+
+- [ ] Queued email/SMS/WhatsApp templates for booking confirmation, reminder,
+      cancellation, refund, and review request.
+- [ ] Outbox/worker retries with dead-letter handling.
+- [ ] Notification preferences and opt-outs.
+
+### P1-04 — Money and locale correctness
+
+- [ ] Store amounts in minor units with an ISO currency code.
+- [ ] Support USD and ZiG with an explicit FX policy.
+- [ ] Add currency-aware filtering/sorting and display in API responses.
+
+## P2 — Discovery, trust, and engagement
+
+- [ ] Full-text/Atlas Search across destinations, attractions, and tours,
+      with filters for dates, price, duration, rating, and category.
+- [ ] Autocomplete and "similar tours" recommendations.
+- [ ] Reviews tied to completed bookings ("verified traveller"), reporting,
+      and an admin moderation queue.
+- [ ] Guide/operator verification: licence, languages, specialties,
+      availability, and ratings.
+- [ ] Favourites/wishlists, itineraries, and recently viewed.
+- [ ] Admin MFA, session listing/revocation, and refresh-token reuse detection.
+- [ ] Audit events for auth and admin actions, not only content lifecycle.
+
+## P3 — Platform and scale
+
+- [ ] API keys/OAuth client credentials, scopes, quotas, and per-key usage
+      dashboards for partners.
+- [ ] Signed outbound webhooks with retries and an event log.
+- [ ] Redis for distributed rate limits, cache, and sessions.
+- [ ] BullMQ (or equivalent) for purge/reconcile/email/webhook jobs.
+- [ ] Migrations framework and a schema-change runbook.
+- [ ] Data export/DSAR, consent records, and retention policy aligned with
+      Zimbabwe's Cyber and Data Protection Act.
+- [ ] Load/soak testing, capacity plan, and disaster-recovery runbook.
+- [ ] OpenAPI-generated SDK and contract tests for external consumers.
+
+## Explicitly deferred
+
+- Multi-tenant operator isolation.
+- Loyalty/referral programmes.
+- Native mobile push notifications.
+- Real-time availability streaming.
+
+Add an item here before building it, so the launch gate stays honest.

@@ -92,7 +92,7 @@ reviewSchema.statics.calcAverageRatings = async function (tourId, attractionId) 
   } else {
     await model.findByIdAndUpdate(id, {
       ratingsQuantity: 0,
-      ratingsAverage: 4.5,
+      ratingsAverage: 0,
     });
   }
 };
