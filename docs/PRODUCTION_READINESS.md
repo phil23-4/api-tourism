@@ -14,8 +14,9 @@ Last reviewed: 2026-12-11.
 
 ## Progress log
 
-- **2026-12-11 — P0.1 (`feat/p0-production-hardening`):** production config
-  validation (JWT/CORS/trust proxy), `CLIENT_URL` email links, review-target and
+- **2026-12-11 — P0.1 (PR [#1](https://github.com/phil23-4/api-tourism/pull/1),
+  `feat/p0-production-hardening`):** production config validation
+  (JWT/CORS/trust proxy), `CLIENT_URL` email links, review-target and
   rating-default integrity, and upload-limiter scoping. Result: 31 suites / 255
   tests pass, lint clean, 91.8% line coverage.
 - **Next up:** P0-01 dependency upgrades, then P0-06 deployment reproducibility
