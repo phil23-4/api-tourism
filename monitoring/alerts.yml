@@ -1,0 +1,66 @@
+groups:
+  - name: zim-tourism-api
+    rules:
+      - alert: ZimTourismApiDown
+        expr: up{job="zim-tourism-api"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Zim Tourism API scrape target is down'
+          description: 'Prometheus has failed to scrape the API for more than 2 minutes.'
+
+      - alert: ZimTourismDatabaseNotReady
+        expr: zim_tourism_database_ready == 0 or absent(zim_tourism_database_ready)
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Zim Tourism API database is not ready'
+          description: 'The /ready probe has reported MongoDB unavailable for more than 2 minutes.'
+
+      - alert: ZimTourismHigh5xxRate
+        expr: |
+          sum(rate(zim_tourism_http_requests_total{status_code=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(zim_tourism_http_requests_total[5m])), 0.001) > 0.02
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Zim Tourism API 5xx rate is above 2%'
+          description: 'The 5xx ratio has exceeded the 2% error budget for 10 minutes.'
+
+      - alert: ZimTourismHighLatencyP95
+        expr: |
+          histogram_quantile(0.95,
+            sum(rate(zim_tourism_http_request_duration_seconds_bucket[5m])) by (le)
+          ) > 0.5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Zim Tourism API p95 latency is above 500ms'
+          description: 'The p95 request latency has exceeded the SLO for 10 minutes.'
+
+      - alert: ZimTourismPurgeJobStale
+        expr: |
+          (time() - zim_tourism_job_last_success_timestamp_seconds{job="purge-deleted"} > 90000)
+          or absent(zim_tourism_job_last_success_timestamp_seconds{job="purge-deleted"})
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Purge job has not succeeded in 25 hours'
+          description: 'Check the purge-deleted cron job and its logs.'
+
+      - alert: ZimTourismReconcileJobStale
+        expr: |
+          (time() - zim_tourism_job_last_success_timestamp_seconds{job="reconcile-soft-deletes"} > 4500)
+          or absent(zim_tourism_job_last_success_timestamp_seconds{job="reconcile-soft-deletes"})
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Reconcile job has not succeeded in 75 minutes'
+          description: 'Check the reconcile-soft-deletes cron job and its logs.'

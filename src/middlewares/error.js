@@ -3,6 +3,7 @@ const httpStatus = require('http-status');
 const config = require('../config/config');
 const logger = require('../config/logger');
 const { redactUrl } = require('../config/morgan');
+const { captureException } = require('../observability/sentry');
 const ApiError = require('../utils/ApiError');
 
 const errorConverter = (err, req, res, next) => {
@@ -54,6 +55,16 @@ const errorHandler = (err, req, res, next) => {
       method: req.method,
       path: redactUrl(req.originalUrl || req.url || ''),
       statusCode,
+    });
+  }
+
+  if (statusCode >= 500) {
+    captureException(err, {
+      requestId: req.id,
+      method: req.method,
+      path: redactUrl(req.originalUrl || req.url || ''),
+      statusCode,
+      userId: req.user && req.user.id,
     });
   }
 

@@ -178,6 +178,7 @@ erDiagram
 | `restore_requests` | Restore workflow | Partial unique index on pending (`resourceType`, `resourceId`), `status`, `requestedBy`, `decidedBy` |
 | `audit_events` | Append-only trail | `action`, `resourceType`, `resourceId`, `batchId`, `expireAt` TTL index |
 | `job_locks` | Cross-process job locks | `key` unique, `expiresAt` TTL index |
+| `jobheartbeats` | Last successful/failed maintenance job | `name` unique, `lastSuccessAt`, `lastErrorAt` |
 
 Model conventions:
 
@@ -395,6 +396,20 @@ Design points:
   captures stdout/stderr to files.
 - **Health probes**: `/health` is process liveness; `/ready` checks Mongo
   connectivity plus `ping`. Docker's `HEALTHCHECK` uses `/health`.
+- **Metrics**: `GET /metrics` is opt-in via `METRICS_ENABLED`; in production it
+  requires a bearer `METRICS_TOKEN` and returns `404` when disabled. HTTP counters
+  and latency histograms use Express route patterns, not raw IDs, so cardinality
+  stays bounded.
+- **Tracing**: OpenTelemetry traces are opt-in via `OTEL_ENABLED`; incoming HTTP
+  and MongoDB calls are instrumented, with health/readiness/metrics probes
+  excluded. The OTLP/HTTP exporter and sampling ratio are configurable.
+- **Errors**: Sentry is opt-in via `SENTRY_DSN`; only 5xx failures are captured,
+  tagged with request ID, method, path, status, and release.
+- **Job freshness**: `purge-deleted` and `reconcile-soft-deletes` write a
+  `JobHeartbeat` on success or failure. `/metrics` exposes the last-success
+  timestamp so Prometheus can alert on stale jobs.
+- **SLOs**: Prometheus rules and the Grafana dashboard live in
+  [monitoring/](../monitoring/README.md).
 - **Audit trail**: all delete/restore/purge/anonymize actions are recorded with
   actor, role, reason, batch, and request ID, readable by admins at
   `/v1/audit-events`.
@@ -452,10 +467,13 @@ Supported runtimes:
 Startup sequence in `src/index.js`:
 
 1. Validate env (`config.js` fails fast on invalid config).
-2. Connect to MongoDB with retries (`MONGODB_CONNECT_RETRIES` × delay).
-3. `model.init()` for every model (indexes ready before traffic).
-4. `app.listen(PORT)` and notify PM2 with `process.send('ready')`.
-5. On fatal errors/signals, graceful shutdown with a hard timeout.
+2. Initialize Sentry and OpenTelemetry before Express and Mongoose load, so
+   HTTP and MongoDB instrumentation is active.
+3. Connect to MongoDB with retries (`MONGODB_CONNECT_RETRIES` × delay).
+4. `model.init()` for every model (indexes ready before traffic).
+5. `app.listen(PORT)` and notify PM2 with `process.send('ready')`.
+6. On fatal errors/signals, shutdown the server, Mongoose, tracing, and Sentry
+   with a hard timeout.
 
 ## Extending the API
 

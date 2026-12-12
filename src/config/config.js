@@ -42,6 +42,24 @@ const envVarsSchema = Joi.object()
       .max(10)
       .default(0)
       .description('Number of reverse proxies in front of Express (0 disables trust proxy)'),
+    METRICS_ENABLED: Joi.boolean()
+      .default(false)
+      .description('Expose Prometheus metrics at /metrics; production requires METRICS_TOKEN'),
+    METRICS_TOKEN: Joi.string()
+      .empty('')
+      .min(16)
+      .description('Bearer token required to scrape /metrics when enabled in production'),
+    OTEL_ENABLED: Joi.boolean().default(false).description('Enable OpenTelemetry tracing'),
+    OTEL_EXPORTER_OTLP_ENDPOINT: Joi.string()
+      .uri()
+      .empty('')
+      .optional()
+      .description('OTLP/HTTP trace endpoint; defaults to the OTel exporter default'),
+    OTEL_SERVICE_NAME: Joi.string().default('zim-tourism-api').description('OpenTelemetry service.name resource'),
+    OTEL_SAMPLE_RATE: Joi.number().min(0).max(1).default(0.1).description('Root trace sampling ratio between 0 and 1'),
+    SENTRY_DSN: Joi.string().uri().empty('').optional().description('Optional Sentry DSN for error tracking'),
+    SENTRY_ENVIRONMENT: Joi.string().empty('').optional().description('Sentry environment; defaults to NODE_ENV'),
+    RELEASE: Joi.string().empty('').optional().description('Release identifier attached to Sentry events'),
     AUDIT_RETENTION_DAYS: Joi.number().integer().min(1).default(365),
     DB_PASSWORD: Joi.string().description('Database password'),
     JWT_SECRET: Joi.string()
@@ -103,6 +121,10 @@ if (envVars.NODE_ENV !== 'test' && !databaseUrl) {
   throw new Error('Config validation error: "MONGODB_URL" or "MONGODB_ATLAS_URL" is required');
 }
 
+if (envVars.METRICS_ENABLED && envVars.NODE_ENV === 'production' && !envVars.METRICS_TOKEN) {
+  throw new Error('Config validation error: "METRICS_TOKEN" is required when METRICS_ENABLED=true in production');
+}
+
 const clientUrl = envVars.CLIENT_URL.replace(/\/+$/, '');
 
 let corsOrigins = ['*'];
@@ -134,6 +156,21 @@ module.exports = {
     origins: corsOrigins,
   },
   trustProxy: envVars.TRUST_PROXY,
+  metrics: {
+    enabled: envVars.METRICS_ENABLED,
+    token: envVars.METRICS_TOKEN,
+  },
+  otel: {
+    enabled: envVars.OTEL_ENABLED,
+    endpoint: envVars.OTEL_EXPORTER_OTLP_ENDPOINT,
+    serviceName: envVars.OTEL_SERVICE_NAME,
+    sampleRate: envVars.OTEL_SAMPLE_RATE,
+  },
+  sentry: {
+    dsn: envVars.SENTRY_DSN,
+    environment: envVars.SENTRY_ENVIRONMENT || envVars.NODE_ENV,
+    release: envVars.RELEASE || `zim-tourism-app@${process.env.npm_package_version || '1.0.0'}`,
+  },
   jwt: {
     secret: envVars.JWT_SECRET,
     issuer: envVars.JWT_ISSUER,

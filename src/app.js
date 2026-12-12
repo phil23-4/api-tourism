@@ -14,6 +14,7 @@ const routes = require('./routes/v1');
 const { errorConverter, errorHandler } = require('./middlewares/error');
 const requestId = require('./middlewares/requestId');
 const healthController = require('./controllers/health.controller');
+const { metricsMiddleware, metricsEndpoint } = require('./observability/metrics');
 const ApiError = require('./utils/ApiError');
 
 const app = express();
@@ -26,6 +27,9 @@ if (config.trustProxy > 0) {
 
 // attach a request id before any logging middleware
 app.use(requestId);
+
+// Prometheus metrics are recorded only when the endpoint is enabled.
+app.use(metricsMiddleware);
 
 if (config.env !== 'test') {
   app.use(morgan.successHandler);
@@ -73,6 +77,7 @@ passport.use('jwt', jwtStrategy);
 // liveness and readiness probes
 app.get('/health', healthController.health);
 app.get('/ready', healthController.ready);
+app.get('/metrics', metricsEndpoint);
 
 // limit repeated failed requests to auth endpoints
 if (config.env === 'production') {

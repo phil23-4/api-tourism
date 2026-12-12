@@ -19,7 +19,7 @@ const runConfig = (overrides = {}) => {
   const script = `
     try {
       const config = require('./src/config/config');
-      console.log(JSON.stringify({ cors: config.cors, clientUrl: config.clientUrl, trustProxy: config.trustProxy, env: config.env }));
+      console.log(JSON.stringify({ cors: config.cors, clientUrl: config.clientUrl, trustProxy: config.trustProxy, env: config.env, metrics: config.metrics, otel: config.otel, sentry: config.sentry }));
     } catch (error) {
       console.error(error.message);
       process.exit(1);
@@ -84,6 +84,31 @@ describe('production config validation', () => {
     const config = readConfig(result);
     expect(config.cors.origins).toEqual(['https://app.example.com', 'https://admin.example.com']);
     expect(config.trustProxy).toBe(2);
+  });
+
+  test('requires METRICS_TOKEN when metrics are enabled in production', () => {
+    const result = runConfig({ METRICS_ENABLED: 'true', METRICS_TOKEN: '' });
+
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('METRICS_TOKEN');
+  });
+
+  test('accepts a token when metrics are enabled in production', () => {
+    const result = runConfig({ METRICS_ENABLED: 'true', METRICS_TOKEN: 'metrics-token-32-characters-long' });
+
+    expect(result.status).toBe(0);
+    const config = readConfig(result);
+    expect(config.metrics).toEqual({ enabled: true, token: 'metrics-token-32-characters-long' });
+  });
+
+  test('observability is disabled by default', () => {
+    const result = runConfig({ METRICS_ENABLED: 'false', OTEL_ENABLED: 'false' });
+
+    expect(result.status).toBe(0);
+    const config = readConfig(result);
+    expect(config.metrics.enabled).toBe(false);
+    expect(config.otel).toMatchObject({ enabled: false, sampleRate: 0.1, serviceName: 'zim-tourism-api' });
+    expect(config.sentry.environment).toBe('production');
   });
 
   test('allows a short JWT secret outside production', () => {
