@@ -24,7 +24,8 @@ const bookingSchema = new Schema(
       default: 'unpaid',
       index: true,
     },
-    refundStatus: { type: String, enum: ['none', 'pending', 'refunded'], default: 'none' },
+    refundStatus: { type: String, enum: ['none', 'pending', 'refunded', 'failed'], default: 'none' },
+    latestPayment: { type: Schema.Types.ObjectId, ref: 'Payment', default: null },
     holdExpiresAt: { type: Date, default: null, index: true },
     cancellationPolicy: {
       freeCancellationHours: { type: Number, required: true },
@@ -34,6 +35,8 @@ const bookingSchema = new Schema(
     confirmedAt: { type: Date, default: null },
     cancelledAt: { type: Date, default: null },
     completedAt: { type: Date, default: null },
+    paidAt: { type: Date, default: null },
+    refundedAt: { type: Date, default: null },
     cancellationReason: { type: String, default: null },
     refundAmountMinor: { type: Number, default: 0 },
   },

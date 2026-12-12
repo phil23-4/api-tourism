@@ -1,0 +1,147 @@
+const httpStatus = require('http-status');
+const ApiError = require('../../utils/ApiError');
+const stripeProvider = require('./stripe.provider');
+const paynowProvider = require('./paynow.provider');
+
+/**
+ * Deterministic in-memory provider used by the test suite and by local
+ * development when PAYMENTS_MOCK=true. It never performs network I/O.
+ */
+const intents = new Map();
+const refunds = new Map();
+const transfers = new Map();
+
+const keyForPayment = (payment) => payment._id.toString();
+
+const normalize = (entry) => ({
+  providerPaymentId: entry.providerPaymentId,
+  providerChargeId: entry.providerChargeId || null,
+  providerStatus: entry.providerStatus,
+  status: entry.status,
+  amountMinor: entry.amountMinor,
+  amountReceivedMinor: entry.amountReceivedMinor || 0,
+  amountCapturableMinor: entry.amountCapturableMinor || 0,
+  failureCode: entry.failureCode || null,
+  failureMessage: entry.failureMessage || null,
+  raw: entry,
+});
+
+const createPayment = async ({ payment }) => {
+  const providerPaymentId = payment.provider === 'stripe' ? `mock_pi_${payment._id}` : `mock_paynow_${payment._id}`;
+  const status = payment.provider === 'paynow' ? 'requires_action' : 'requires_payment';
+  const entry = {
+    providerPaymentId,
+    providerStatus: payment.provider === 'paynow' ? 'ok' : 'requires_payment_method',
+    status,
+    amountMinor: payment.amountMinor,
+    amountReceivedMinor: 0,
+    amountCapturableMinor: 0,
+    providerReference: payment.reference,
+  };
+  intents.set(keyForPayment(payment), entry);
+
+  if (payment.provider === 'paynow') {
+    return {
+      ...normalize(entry),
+      clientSecret: null,
+      pollUrl: `https://mock.paynow.local/poll/${payment._id}`,
+      redirectUrl: `https://mock.paynow.local/pay/${payment._id}`,
+      instructions: 'Mock Paynow payment: complete it with the webhook test helper.',
+    };
+  }
+
+  return {
+    ...normalize(entry),
+    clientSecret: `mock_pi_${payment._id}_secret_test`,
+    redirectUrl: null,
+    instructions: null,
+  };
+};
+
+const requireIntent = (payment) => {
+  const entry = intents.get(keyForPayment(payment));
+  if (!entry) {
+    throw new ApiError(httpStatus.CONFLICT, 'Mock payment intent not found', true, '', 'PAYMENT_NOT_SYNCABLE');
+  }
+  return entry;
+};
+
+const retrievePayment = async (payment) => normalize(requireIntent(payment));
+
+const capturePayment = async (payment, amountMinor) => {
+  const entry = requireIntent(payment);
+  entry.status = 'succeeded';
+  entry.providerStatus = 'succeeded';
+  entry.amountCapturableMinor = 0;
+  entry.amountReceivedMinor = amountMinor || entry.amountMinor;
+  entry.providerChargeId = `mock_ch_${payment._id}`;
+  return {
+    ...normalize(entry),
+    amountMinor: payment.amountMinor,
+  };
+};
+
+const cancelPayment = async (payment) => {
+  const entry = requireIntent(payment);
+  entry.status = 'cancelled';
+  entry.providerStatus = 'canceled';
+  return normalize(entry);
+};
+
+const refundPayment = async ({ payment, refund, amountMinor }) => {
+  const providerRefundId = `mock_re_${refund._id}`;
+  const entry = {
+    providerRefundId,
+    providerStatus: 'succeeded',
+    status: 'succeeded',
+    amountMinor,
+    payment: payment._id,
+  };
+  refunds.set(providerRefundId, entry);
+  return { ...entry, raw: entry };
+};
+
+const retrieveRefund = async (refund) => {
+  const entry = refunds.get(refund.providerRefundId);
+  if (!entry) {
+    throw new ApiError(httpStatus.CONFLICT, 'Mock refund not found', true, '', 'PAYMENT_REFUND_NOT_FOUND');
+  }
+  return { ...entry, raw: entry };
+};
+
+const createTransfer = async ({ payout, providerAccountId }) => {
+  const providerTransferId = `mock_tr_${payout._id}`;
+  const entry = { providerTransferId, providerStatus: 'paid', status: 'paid', destination: providerAccountId };
+  transfers.set(providerTransferId, entry);
+  return { ...entry, raw: entry };
+};
+
+/**
+ * Test/development helper: move a mock intent to a terminal state so the
+ * reconciliation path can be exercised without a live gateway.
+ */
+const setPaymentStatus = (payment, status, extra = {}) => {
+  const entry = requireIntent(payment);
+  Object.assign(entry, { status, providerStatus: status, ...extra });
+  return normalize(entry);
+};
+
+const reset = () => {
+  intents.clear();
+  refunds.clear();
+  transfers.clear();
+};
+
+module.exports = {
+  createPayment,
+  retrievePayment,
+  capturePayment,
+  cancelPayment,
+  refundPayment,
+  retrieveRefund,
+  createTransfer,
+  constructEvent: stripeProvider.constructEvent,
+  parseWebhook: paynowProvider.parseWebhook,
+  setPaymentStatus,
+  reset,
+};

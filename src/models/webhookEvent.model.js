@@ -1,0 +1,29 @@
+const mongoose = require('mongoose');
+
+const { Schema } = mongoose;
+const { toJSON } = require('./plugins');
+
+const webhookEventSchema = new Schema(
+  {
+    provider: { type: String, enum: ['stripe', 'paynow'], required: true },
+    eventId: { type: String, required: true },
+    type: { type: String, default: 'unknown' },
+    status: { type: String, enum: ['processing', 'processed', 'failed', 'ignored'], default: 'processing', index: true },
+    attempts: { type: Number, default: 0, min: 0 },
+    payloadHash: { type: String, default: null },
+    payment: { type: Schema.Types.ObjectId, ref: 'Payment', default: null },
+    error: { type: String, default: null },
+    processedAt: { type: Date, default: null },
+    expireAt: { type: Date, default: null },
+  },
+  { timestamps: true }
+);
+
+webhookEventSchema.plugin(toJSON);
+
+webhookEventSchema.index({ provider: 1, eventId: 1 }, { unique: true });
+webhookEventSchema.index({ status: 1, createdAt: 1 });
+webhookEventSchema.index({ expireAt: 1 }, { expireAfterSeconds: 0 });
+
+const WebhookEvent = mongoose.model('WebhookEvent', webhookEventSchema);
+module.exports = WebhookEvent;

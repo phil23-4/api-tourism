@@ -14,6 +14,7 @@ without the bearer token. Health and readiness stay unauthenticated at
 | Readiness | `/ready` returns 200 within 2 minutes of a DB outage recovery | Database ping based |
 | Purge freshness | `purge-deleted` succeeds every 25 hours | Daily cron with one-hour slack |
 | Reconcile freshness | `reconcile-soft-deletes` succeeds every 75 minutes | 15-minute cadence with slack |
+| Payment reconcile freshness | `reconcile-payments` succeeds every 45 minutes | 5–15-minute cadence with slack |
 
 ## Metrics
 
@@ -37,7 +38,7 @@ the bearer token from `/etc/prometheus/metrics-token`; create that file from the
 same secret as `METRICS_TOKEN`.
 
 Load [alerts.yml](./alerts.yml) as rule files. It covers API down, database not
-ready, 5xx ratio, p95 latency, and stale purge/reconcile heartbeats.
+ready, 5xx ratio, p95 latency, and stale purge/reconcile/payment heartbeats.
 
 ## Grafana
 
