@@ -124,6 +124,7 @@ data anywhere real. See [docs/OPERATIONS.md#seed-data](docs/OPERATIONS.md#seed-d
 | `yarn test:watch` | Jest watch mode |
 | `yarn coverage` | Coverage report (text, lcov, clover, html) |
 | `yarn coverage:coveralls` | Coverage upload to Coveralls |
+| `yarn audit:prod` | Audit production dependencies for critical/high advisories |
 | `yarn lint` / `yarn lint:fix` | ESLint check / auto-fix |
 | `yarn prettier` / `yarn prettier:fix` | Prettier check / write |
 | `NODE_ENV=development yarn seed:zimbabwe` | Idempotent demo data seed |

@@ -19,8 +19,12 @@ Last reviewed: 2026-12-11.
   (JWT/CORS/trust proxy), `CLIENT_URL` email links, review-target and
   rating-default integrity, and upload-limiter scoping. Result: 31 suites / 255
   tests pass, lint clean, 91.8% line coverage.
-- **Next up:** P0-01 dependency upgrades, then P0-06 deployment reproducibility
-  and P0-07 observability.
+- **2026-12-12 — P0-01a (PR #2, `feat/p0-01a-runtime-upgrades`):** patch/minor
+  runtime upgrades and removal of unused `jshint`. Production audit reduced from
+  5 critical / 70 high to 3 critical / 43 high (unique); 31 suites / 255 tests
+  still pass.
+- **Next up:** P0-01b major upgrades + blocking audit gate, then P0-06 deployment
+  reproducibility and P0-07 observability.
 
 ## Baseline
 
@@ -42,23 +46,30 @@ safety and the missing booking/payment domain, not code structure.
 
 ### P0-01 — Upgrade vulnerable dependencies
 
-- [ ] Upgrade runtime dependencies to patched releases, prioritising:
-      `mongoose` (≥ 8.24.10), `mongodb` driver, `express` (≥ 4.21.x),
-      `body-parser`, `path-to-regexp`, `qs`, `jsonwebtoken` (≥ 9),
-      `nodemailer` (≥ 9.1), `sharp` (≥ 0.35.5), `joi` (≥ 17.13.9),
-      `cloudinary` (≥ 2.7), `compression` (≥ 1.8.2), `validator` (≥ 13.15.22).
-- [ ] Replace `moment` with a maintained date library, or upgrade to ≥ 2.29.4
-      as an interim step.
+Split into two PRs so the low-risk upgrade does not wait on major-version
+migration.
+
+- [x] **P0-01a — patch/minor runtime upgrades (PR #2):** Express 4.22,
+      Mongoose 8.24, Joi 17.13, Cloudinary 2.11, compression 1.8, validator
+      13.15, moment 2.31, multer 1.4.5-lts.2, express-rate-limit 5.5,
+      swagger-jsdoc 6.3, swagger-ui-express 4.6; removed unused `jshint`; added
+      `yarn audit:prod` and Dependabot.
+- [ ] **P0-01b — major upgrades + blocking gate (PR #3):** `jsonwebtoken` 9,
+      `nodemailer` 10, `sharp` 0.35, `pm2` 7, Mongoose 9/MongoDB driver 7 (or a
+      documented SRV allowlist), and move `cross-env` to devDependencies.
+      Replace `xss-clean`; make `yarn audit:prod` blocking in CI.
+- [x] Upgrade `moment` to ≥ 2.29.4 as an interim step (2.31 installed); a native
+      date-library migration remains optional follow-up work.
 - [ ] Replace deprecated `xss-clean` with a maintained sanitizer or rely on
       output encoding plus a strict CSP.
-- [ ] Make `yarn audit --groups dependencies` (or `npm audit --omit=dev`) a CI
-      gate for critical/high advisories.
-- [ ] Add Dependabot/Renovate for weekly dependency PRs.
+- [ ] Make `yarn audit:prod` a blocking CI gate for production critical/high
+      advisories.
+- [x] Add Dependabot for weekly dependency PRs.
 
-**Acceptance:** `yarn audit --groups dependencies` reports zero critical/high
-findings in production dependencies; lint and the full test suite pass; the
-upgrade PR records any behaviour changes. Track the major-version bumps
-(`jsonwebtoken`, `nodemailer`, `sharp`) separately if they grow too large.
+**Acceptance:** P0-01a passes lint and the full test suite without new audit
+criticals. P0-01b makes `yarn audit:prod` blocking and reports zero
+unallowlisted critical/high findings; every allowlist entry has an owner,
+reason, and expiry date.
 
 ### P0-02 — Production configuration and secrets
 
