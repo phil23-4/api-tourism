@@ -439,8 +439,8 @@ Supported runtimes:
   instance (scale out deliberately).
 - **Docker** — `Dockerfile` uses `node:26-alpine`, runs as the non-root `node`
   user, installs with `HUSKY=0`, exposes 3000, and healthchecks `/health`.
-  `docker-compose.yml` provides the app plus MongoDB (the bundled compose file
-  pins `mongo:4.2.1-bionic`; CI uses `mongo:7`).
+  `docker-compose.yml` provides the app plus MongoDB and pins `mongo:7`, matching
+  CI; Mongoose 9 uses the MongoDB Node driver 7.
 - **CI** — GitHub Actions (`.github/workflows/ci.yml`): Node 26, MongoDB 7
   service, `yarn install --frozen-lockfile`, lint, test. `.travis.yml` is a legacy
   leftover.
@@ -516,8 +516,6 @@ Checklist for any mutating endpoint:
 - **`src/public` is dead weight.** Sample images are committed but never served.
 - **`.travis.yml` and `vercel.json` are leftovers** from the upstream boilerplate.
 - **`package.json` `bin`** still points to a removed `bin/createNodejsApp.js`.
-- **MongoDB version drift.** Docker Compose pins MongoDB 4.2.1 while CI uses 7;
-  align them before relying on newer server features.
 - **Swagger coverage is primary-route only.** The generated OpenAPI document
   (and therefore `/v1/docs`) covers auth, users, profiles, content, restore, and
   audit endpoints, but not every alias or nested variant. [API.md](./API.md)

@@ -26,7 +26,7 @@ lifecycle behavior behind the jobs is described in
 | --- | --- | --- |
 | Node.js | 26.x | Declared in `package.json` `engines` and used by CI/Docker |
 | Yarn | 1.22.x | Classic Yarn; `yarn.lock` is committed. `postinstall` runs `patch-package` |
-| MongoDB | 4.2+ (7 recommended) | Docker Compose pins 4.2.1; CI uses 7. Replica set optional |
+| MongoDB | 7+ | Docker Compose and CI both use MongoDB 7; replica set optional until transactions are introduced |
 | Cloudinary account | — | Required only for upload endpoints |
 | SMTP server | — | Required only for password-reset/verification/restore emails |
 
@@ -183,26 +183,29 @@ Behavior to expect:
    reuse `.env.example` secrets.
 3. **Install**: `yarn install --frozen-lockfile` (Docker does this with
    `HUSKY=0` outside a git checkout).
-4. **Run `NODE_ENV=production yarn migrate:indexes` once** if upgrading from the
+4. **Audit**: run `yarn audit:prod`; any unallowlisted critical/high advisory
+   fails the deploy. The allowlist lives in `scripts/audit-allowlist.json` and
+   entries must have an owner, reason, and expiry.
+5. **Run `NODE_ENV=production yarn migrate:indexes` once** if upgrading from the
    legacy schema. It
    refuses to proceed when duplicate user/target reviews exist, drops obsolete
    indexes, repairs partial tour locations, and builds the current indexes.
    Startup also awaits `model.init()`, but the migration is required to drop
    legacy indexes.
-5. **Deploy** with PM2 or Docker. Confirm the process reaches "Database indexes
+6. **Deploy** with PM2 or Docker. Confirm the process reaches "Database indexes
    ready" and "Listening on port".
-6. **Verify**:
+7. **Verify**:
    ```bash
    curl -fsS https://api.example.com/health
    curl -fsS https://api.example.com/ready
    ```
    Then exercise login, one read endpoint, and one protected write with a
    throwaway account.
-7. **Schedule jobs** (purge, reconcile).
-8. **Smoke-test docs** only in development; `/v1/docs` is deliberately absent in
+8. **Schedule jobs** (purge, reconcile).
+9. **Smoke-test docs** only in development; `/v1/docs` is deliberately absent in
    production.
-9. **Rollback**: redeploy the previous image and restore the database backup if a
-   migration must be undone. Index migrations are not automatically reversed.
+10. **Rollback**: redeploy the previous image and restore the database backup if a
+    migration must be undone. Index migrations are not automatically reversed.
 
 ### Proxy and CORS checks
 

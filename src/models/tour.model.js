@@ -135,9 +135,8 @@ tourSchema.virtual('reviews', {
 });
 
 // DOCUMENT MIDDLEWARE: runs before .save() and .create()
-tourSchema.pre('save', function (next) {
+tourSchema.pre('save', function () {
   this.slug = slugify(this.name, { lower: true });
-  next();
 });
 
 /* tourSchema.pre("save", async function (next) {
@@ -147,24 +146,21 @@ tourSchema.pre('save', function (next) {
 }); */
 
 // QUERY MIDDLEWARE:
-tourSchema.pre('countDocuments', function (next) {
+tourSchema.pre('countDocuments', function () {
   if (!this.getOptions().includeDeleted) this.where({ secretTour: { $ne: true } });
-  next();
 });
 
-tourSchema.pre(/^find/, function (next) {
+tourSchema.pre(/^find/, function () {
   if (!this.getOptions().includeDeleted) this.find({ secretTour: { $ne: true } });
   this.start = Date.now();
-  next();
 });
 
-tourSchema.pre(/^find/, function (next) {
+tourSchema.pre(/^find/, function () {
   this.populate({
     path: 'guides',
     select: '-__v -passwordChangedAt',
     match: { deletedAt: null },
   });
-  next();
 });
 
 // AGGREGATION MIDDLEWARE:

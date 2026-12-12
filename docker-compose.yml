@@ -27,7 +27,7 @@ services:
       - node-network
 
   mongodb:
-    image: mongo:4.2.1-bionic
+    image: mongo:7
     ports:
       - '27017:27017'
     volumes:
@@ -35,7 +35,7 @@ services:
     networks:
       - node-network
     healthcheck:
-      test: ['CMD-SHELL', "mongo --quiet --eval 'db.runCommand({ ping: 1 })' || exit 1"]
+      test: ['CMD-SHELL', "mongosh --quiet --eval 'db.runCommand({ ping: 1 })' || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 5

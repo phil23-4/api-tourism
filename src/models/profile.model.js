@@ -58,16 +58,14 @@ profileSchema.plugin(paginate);
 profileSchema.plugin(softDelete);
 
 // QUERY MIDDLEWARE:
-profileSchema.pre('countDocuments', function (next) {
+profileSchema.pre('countDocuments', function () {
   if (!this.getOptions().includeDeleted) this.where({ profile_status: { $ne: false } });
-  next();
 });
 
-profileSchema.pre(/^find/, function (next) {
+profileSchema.pre(/^find/, function () {
   //  this points to the current query
   if (!this.getOptions().includeDeleted) this.find({ profile_status: { $ne: false } });
   this.start = Date.now();
-  next();
 });
 /**
  * @typedef Profile
