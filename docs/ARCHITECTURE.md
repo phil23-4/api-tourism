@@ -439,14 +439,15 @@ Supported runtimes:
   instance (scale out deliberately).
 - **Docker** — `Dockerfile` uses `node:26-alpine`, runs as the non-root `node`
   user, installs with `HUSKY=0`, exposes 3000, and healthchecks `/health`.
-  `docker-compose.yml` provides the app plus MongoDB and pins `mongo:7`, matching
-  CI; Mongoose 9 uses the MongoDB Node driver 7.
+  `docker-compose.yml` runs the built image with no host source mount and a
+  single-node MongoDB 7 replica set; `docker-compose.dev.yml` adds the source
+  mount and MongoDB port for development only. The bundled replica set is for
+  local/CI use, not production high availability. Scripts require Docker Compose
+  v2 (`docker compose`).
 - **CI** — GitHub Actions (`.github/workflows/ci.yml`): Node 26, MongoDB 7
-  service, `yarn install --frozen-lockfile`, lint, test. `.travis.yml` is a legacy
-  leftover.
-- **Vercel** — `vercel.json` is a boilerplate leftover and is **not** a supported
-  deployment target: the server exports `{ app, start, shutdown }` rather than a
-  handler, and the rewrite maps every path to `/v1`, which would hide `/health`.
+  service, `yarn install --frozen-lockfile`, production audit, lint, test.
+  `.github/workflows/security.yml` validates all Compose overlays, builds the
+  image, scans it with Trivy, and uploads a CycloneDX SBOM.
 
 Startup sequence in `src/index.js`:
 
@@ -514,8 +515,6 @@ Checklist for any mutating endpoint:
 - **Stripe is not wired.** Env vars and the dependency exist, but no payment
   routes or webhook verification are implemented.
 - **`src/public` is dead weight.** Sample images are committed but never served.
-- **`.travis.yml` and `vercel.json` are leftovers** from the upstream boilerplate.
-- **`package.json` `bin`** still points to a removed `bin/createNodejsApp.js`.
 - **Swagger coverage is primary-route only.** The generated OpenAPI document
   (and therefore `/v1/docs`) covers auth, users, profiles, content, restore, and
   audit endpoints, but not every alias or nested variant. [API.md](./API.md)

@@ -1,6 +1,6 @@
-version: '3'
-
 services:
   node-app:
     container_name: zim-tourism-app-prod
-    command: yarn start
+    command: node src/index.js
+    environment:
+      NODE_ENV: production

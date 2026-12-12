@@ -1,6 +1,18 @@
-version: '3'
-
 services:
   node-app:
     container_name: zim-tourism-app-dev
+    build:
+      context: .
+      target: build
     command: yarn dev -L
+    environment:
+      NODE_ENV: development
+    volumes:
+      # Source is mounted only in development; production uses the image.
+      - .:/usr/src/zim-tourism-app
+      # Keep the image's node_modules instead of the host's native modules.
+      - /usr/src/zim-tourism-app/node_modules
+
+  mongodb:
+    ports:
+      - '27017:27017'

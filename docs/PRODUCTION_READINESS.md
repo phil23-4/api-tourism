@@ -29,8 +29,14 @@ Last reviewed: 2026-12-11.
   devDependencies, Compose MongoDB bumped to 7, and a blocking `audit:prod` CI
   gate added. Audit is now **0 critical / 0 high unallowlisted**; 3 PM2
   transitive highs are allowlisted until 2027-03-31.
-- **Next up:** P0-06 deployment reproducibility (bind mount, database name,
-  replica set) and P0-07 observability.
+- **2026-12-12 — P0-06 (PR #13, `feat/p0-06-reproducible-infra`):** immutable
+  Compose runtime (no host source mount), MongoDB 7 single-node replica set,
+  `zim_tourism` database name, removal of `vercel.json`/`.travis.yml`/dangling
+  `bin`, multi-stage non-root production image with no devDependencies, Compose
+  v2 test exit handling, and a Trivy + CycloneDX SBOM workflow. The image gate
+  passes with **0 critical** findings; the high report currently shows 14 high
+  findings, including the tracked `multer` 1.x follow-up.
+- **Next up:** P0-07 observability and performance.
 
 ## Baseline
 
@@ -43,7 +49,7 @@ Measured on `master` at `d64403e` before the first P0 PR:
 | Coverage | 92.0% lines, 71.1% branches, 89.7% functions |
 | `yarn audit --groups dependencies` | 217 advisories (158 unique: 5 critical, 70 high) |
 | Local Node | 24.13.1 vs `engines.node >=26`; commands need `--ignore-engines` locally |
-| Deployment targets | CI/Docker use Node 26; Compose now uses MongoDB 7, but still binds the host source tree (P0-06) |
+| Deployment targets | CI/Docker use Node 26; Compose runs Node 26 + MongoDB 7 replica set; source is mounted only in the dev overlay |
 
 The baseline is healthy for a content API. The gaps below are about production
 safety and the missing booking/payment domain, not code structure.
@@ -70,6 +76,9 @@ migration.
       date-library migration remains optional follow-up work.
 - [ ] Replace deprecated `xss-clean` with a maintained sanitizer or rely on
       output encoding plus a strict CSP (deferred; not audit-flagged).
+- [ ] Follow-up from the image scan: upgrade `multer` 1.4.5-lts.2 to 2.x. Trivy
+      reports multiple high-severity DoS advisories fixed in 2.x; the current
+      audit gate does not surface them.
 - [x] Make `yarn audit:prod` a blocking CI gate for production critical/high
       advisories.
 - [x] Add Dependabot for weekly dependency PRs.
@@ -152,20 +161,24 @@ the target at `0/0`, not `4.5/0`.
 
 ### P0-06 — Deployable, reproducible infrastructure
 
-- [ ] Remove the source bind mount from the production Compose path so the
-      immutable image is what runs.
-- [~] Pin MongoDB 7+ (replica set) in Compose: the image is now `mongo:7` and
-      matches CI; a replica set and transaction-ready configuration remain open.
-- [ ] Replace the leftover `node-boilerplate` database name.
-- [ ] Remove `vercel.json`, `.travis.yml`, and the dangling `package.json`
-      `bin` entry, or document them as unsupported.
-- [ ] Run the image as non-root in every Compose variant and verify the
-      `HEALTHCHECK`.
-- [ ] Add container/image scanning (Trivy or equivalent) and an SBOM.
+- [x] Remove the source bind mount from the production Compose path: the base
+      Compose file runs the immutable image; only the dev overlay mounts source.
+- [x] Pin MongoDB 7 as a single-node replica set (`rs0`) for local/CI, with the
+      app connecting through `replicaSet=rs0`; production should use a managed
+      replica set for high availability.
+- [x] Replace the leftover `node-boilerplate` database name with `zim_tourism`
+      (and `zim_tourism_test` in the test overlay).
+- [x] Remove `vercel.json`, `.travis.yml`, and the dangling `package.json`
+      `bin` entry.
+- [x] Run the image as the non-root `node` user in every Compose variant and keep
+      the `/health` healthcheck.
+- [x] Add a Trivy image scan and CycloneDX SBOM workflow, plus Compose
+      configuration validation for all overlays.
 
 **Acceptance:** `yarn docker:prod` runs the built image with no host source
 mount; `docker compose config` contains no EOL images; a clean host can boot,
-migrate, and pass `/ready`.
+migrate, and pass `/ready`. The `Container Security` workflow validates Compose,
+builds the image, scans it, and publishes the SBOM.
 
 ### P0-07 — Observability and performance
 

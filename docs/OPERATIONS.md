@@ -26,7 +26,8 @@ lifecycle behavior behind the jobs is described in
 | --- | --- | --- |
 | Node.js | 26.x | Declared in `package.json` `engines` and used by CI/Docker |
 | Yarn | 1.22.x | Classic Yarn; `yarn.lock` is committed. `postinstall` runs `patch-package` |
-| MongoDB | 7+ | Docker Compose and CI both use MongoDB 7; replica set optional until transactions are introduced |
+| MongoDB | 7+ | Docker Compose runs a single-node MongoDB 7 replica set; CI uses MongoDB 7 |
+| Docker Compose | v2 | Only needed for the Docker workflows; use `docker compose`, not legacy `docker-compose` |
 | Cloudinary account | — | Required only for upload endpoints |
 | SMTP server | — | Required only for password-reset/verification/restore emails |
 
@@ -74,9 +75,9 @@ For tests, create a separate database whose name ends in `_test` and set
 | --- | --- | --- |
 | Development | `yarn dev` | Nodemon, `NODE_ENV=development`, docs enabled, no rate limits |
 | Production (PM2) | `yarn start` | `pm2 start ecosystem.config.json --no-daemon`; waits for readiness, 15 s kill timeout, 512 MB restart |
-| Docker (dev) | `yarn docker:dev` | Compose app + MongoDB with `yarn dev -L` |
-| Docker (prod) | `yarn docker:prod` | Compose app + MongoDB with `yarn start` |
-| Docker (test) | `yarn docker:test` | Runs `yarn test` in the container; needs `NODE_ENV=test` and a container-reachable `MONGODB_TEST_URL` |
+| Docker (dev) | `yarn docker:dev` | Compose v2 app + MongoDB 7 replica set; mounts source and exposes MongoDB for local tools |
+| Docker (prod) | `yarn docker:prod` | Runs the immutable image with `node src/index.js`; no source mount, no MongoDB host port |
+| Docker (test) | `yarn docker:test` | Runs `yarn test` against `zim_tourism_test` in the replica set and exits with Jest's status |
 | Plain Node | `NODE_ENV=production node src/index.js` | No process manager |
 
 Startup only begins listening after MongoDB connects and all model indexes are
@@ -193,7 +194,9 @@ Behavior to expect:
    Startup also awaits `model.init()`, but the migration is required to drop
    legacy indexes.
 6. **Deploy** with PM2 or Docker. Confirm the process reaches "Database indexes
-   ready" and "Listening on port".
+   ready" and "Listening on port". The `Container Security` workflow builds and
+   scans the image and publishes a CycloneDX SBOM; review scan findings before
+   promoting the image.
 7. **Verify**:
    ```bash
    curl -fsS https://api.example.com/health
@@ -261,8 +264,10 @@ Suggested alerting: `/ready` failing for > 2 minutes, 5xx rate above baseline fo
 - **Restore procedure**: stop writers, restore the dump, deploy the matching app
   version, run `node scripts/migrate-indexes.js` if the schema version changed,
   then start the app and verify `/ready`.
-- **Point-in-time recovery** requires a MongoDB replica set or Atlas; the bundled
-  compose file runs a standalone MongoDB, which only supports dump-based backups.
+- **Point-in-time recovery** requires a MongoDB replica set plus oplog backups (or
+  Atlas continuous backups). The bundled single-node replica set enables
+  transactions and oplog-based testing, but it is not highly available; use a
+  managed replica set for production recovery objectives.
 - Test restores in staging. Never run purge for the first time directly in
   production.
 
@@ -313,6 +318,7 @@ Suggested alerting: `/ready` failing for > 2 minutes, 5xx rate above baseline fo
 | PM2 restarts repeatedly | Memory limit (512 MB) or crash loop | Inspect `pm2 logs`; look for unhandled errors/slow queries |
 | Slow list endpoints | Missing/unused indexes, large counts, deep pages | Add indexes for filters; cap `limit`; prefer keyset-friendly access patterns |
 | Mongo storage growing unexpectedly | Deleted records awaiting purge, audit events, logs | Verify purge/reconcile jobs run; TTL indexes exist |
+| Compose MongoDB fails after the MongoDB 7 upgrade | The old `dbdata` volume was created by `mongo:4.2` and is not a supported in-place upgrade path | Dump the old database with the old image, remove the volume, start the new replica set, and restore the dump |
 
 Useful commands:
 
