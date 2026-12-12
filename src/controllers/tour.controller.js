@@ -113,6 +113,7 @@ const getTours = catchAsync(async (req, res) => {
       'maxGroupSize',
       'price',
       'priceDiscount',
+      'currency',
       'name',
     ]);
   }

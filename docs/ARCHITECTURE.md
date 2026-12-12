@@ -180,6 +180,8 @@ erDiagram
 | `job_locks` | Cross-process job locks | `key` unique, `expiresAt` TTL index |
 | `jobheartbeats` | Last successful/failed maintenance job | `name` unique, `lastSuccessAt`, `lastErrorAt` |
 | `idempotency_keys` | Replayable mutation responses | compound unique `{user,key}`, `requestHash`, TTL `expiresAt` |
+| `bookings` | Tour reservations | user/tour ids, departure date, party size, minor-unit price snapshot, currency, status, hold expiry |
+| `tour_departures` | Per-date capacity ledger | unique `{tour,date}`, `capacity`, `remaining` |
 
 Model conventions:
 
@@ -431,6 +433,23 @@ Design points:
   `idempotency_keys` collection stores a request hash and completed response for
   24 hours; mismatched reuse returns `409` and a concurrent request returns
   `IDEMPOTENCY_IN_PROGRESS`.
+
+## Booking lifecycle
+
+1. `POST /v1/bookings` verifies the departure is one of the tour's `startDates`
+   and the party fits `maxGroupSize`.
+2. The service lazily creates a `TourDeparture` for the date and atomically
+   decrements `remaining` only when enough places exist. A failed booking
+   creation compensates by returning the reserved places.
+3. The booking snapshots `unitPriceMinor`, `totalPriceMinor`, `currency`, and the
+   cancellation policy. Tour prices remain major-unit numbers for compatibility;
+   bookings are minor-unit ledgers.
+4. The booking starts `pending` with `holdExpiresAt`. The
+   `bookings:expire-holds` job cancels expired holds and releases capacity.
+5. `confirm`, `complete`, `cancel`, and `no-show` enforce the status machine and
+   write audit events. Cancellation releases capacity and computes the refund
+   amount from the snapshotted policy; payment/refund execution is P1-02 work.
+6. `GET /v1/bookings/availability/:tourId` exposes the departure ledger publicly.
 
 ## Background jobs and locks
 

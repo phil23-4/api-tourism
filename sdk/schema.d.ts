@@ -159,3 +159,33 @@ export interface Error {
   message?: string;
 }
 
+export interface BookingInput {
+  tour: string;
+  departureDate: string;
+  partySize: number;
+  notes?: string;
+}
+
+export interface Booking {
+  id?: string;
+  user?: string;
+  tour?: (string | Tour);
+  departureDate?: string;
+  partySize?: number;
+  unitPriceMinor?: number;
+  totalPriceMinor?: number;
+  currency?: "USD" | "ZiG";
+  status?: "pending" | "confirmed" | "completed" | "cancelled" | "no-show";
+  paymentStatus?: "unpaid" | "requires_payment" | "paid" | "failed" | "refunded" | "partially_refunded";
+  refundStatus?: "none" | "pending" | "refunded";
+  holdExpiresAt?: string | null;
+  cancellationPolicy?: {
+    freeCancellationHours?: number;
+    refundPercentage?: number;
+  };
+  notes?: string;
+  confirmedAt?: string;
+  cancelledAt?: string;
+  completedAt?: string;
+}
+

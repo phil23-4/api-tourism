@@ -1,0 +1,311 @@
+/* eslint-disable no-param-reassign */
+const httpStatus = require('http-status');
+const config = require('../config/config');
+const logger = require('../config/logger');
+const ApiError = require('../utils/ApiError');
+const { Booking, Tour, TourDeparture } = require('../models');
+const softDeleteService = require('./softDelete.service');
+
+const HOLD_MS = config.booking.holdMinutes * 60 * 1000;
+
+const normalizeDate = (value) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime()))
+    throw new ApiError(httpStatus.BAD_REQUEST, 'Invalid departure date', true, '', 'INVALID_DEPARTURE');
+  date.setUTCHours(0, 0, 0, 0);
+  return date;
+};
+
+const dateKey = (value) => normalizeDate(value).toISOString().slice(0, 10);
+
+const isAdmin = (actor) => actor.role === 'admin';
+
+const populateBooking = (query) =>
+  query.populate([
+    { path: 'tour', select: 'name slug currency price maxGroupSize' },
+    { path: 'user', select: 'username email' },
+  ]);
+
+const getOwnedBooking = async (actor, bookingId) => {
+  const booking = await populateBooking(Booking.findById(bookingId));
+  if (!booking) throw new ApiError(httpStatus.NOT_FOUND, 'Booking not found', true, '', 'BOOKING_NOT_FOUND');
+  const ownerId = booking.user && (booking.user._id || booking.user);
+  if (ownerId.toString() !== actor.id.toString() && !isAdmin(actor)) {
+    throw new ApiError(httpStatus.FORBIDDEN, 'You do not own this booking', true, '', 'FORBIDDEN');
+  }
+  return booking;
+};
+
+const ensureDeparture = async (tour, date) => {
+  const find = () => TourDeparture.findOne({ tour: tour._id, date });
+  let departure = await find();
+  if (departure) return departure;
+
+  try {
+    departure = await TourDeparture.create({
+      tour: tour._id,
+      date,
+      capacity: tour.maxGroupSize,
+      remaining: tour.maxGroupSize,
+    });
+  } catch (error) {
+    if (error.code !== 11000) throw error;
+    departure = await find();
+  }
+  return departure;
+};
+
+const reserveCapacity = async (departure, partySize) => {
+  const reserved = await TourDeparture.findOneAndUpdate(
+    { _id: departure._id, remaining: { $gte: partySize } },
+    { $inc: { remaining: -partySize } },
+    { returnDocument: 'after' }
+  );
+  if (!reserved) {
+    throw new ApiError(httpStatus.CONFLICT, 'Not enough places remain on this departure', true, '', 'BOOKING_SOLD_OUT');
+  }
+  return reserved;
+};
+
+const releaseCapacity = async (booking) => {
+  await TourDeparture.updateOne(
+    { tour: booking.tour._id || booking.tour, date: booking.departureDate },
+    { $inc: { remaining: booking.partySize } }
+  );
+};
+
+const auditBooking = (booking, action, actor, requestId, metadata = {}) =>
+  softDeleteService
+    .recordAudit({
+      action,
+      resourceType: 'booking',
+      resourceId: booking._id,
+      actor: actor ? { id: actor.id, role: actor.role } : null,
+      requestId,
+      metadata: { tour: booking.tour, departureDate: booking.departureDate, partySize: booking.partySize, ...metadata },
+    })
+    .catch((error) => logger.warn(`Unable to write booking audit event: ${error.message}`));
+
+const createBooking = async (actor, payload, requestId) => {
+  const tour = await Tour.findById(payload.tour);
+  if (!tour) throw new ApiError(httpStatus.NOT_FOUND, 'Tour not found', true, '', 'TOUR_NOT_FOUND');
+
+  const departureDate = normalizeDate(payload.departureDate);
+  const allowed = (tour.startDates || []).some((date) => dateKey(date) === dateKey(departureDate));
+  if (!allowed) {
+    throw new ApiError(
+      httpStatus.BAD_REQUEST,
+      'Departure date is not one of the tour start dates',
+      true,
+      '',
+      'INVALID_DEPARTURE'
+    );
+  }
+
+  const partySize = Number(payload.partySize);
+  if (!Number.isInteger(partySize) || partySize < 1) {
+    throw new ApiError(httpStatus.BAD_REQUEST, 'partySize must be a positive integer', true, '', 'INVALID_PARTY_SIZE');
+  }
+  if (partySize > tour.maxGroupSize) {
+    throw new ApiError(
+      httpStatus.CONFLICT,
+      `This tour allows at most ${tour.maxGroupSize} travellers`,
+      true,
+      '',
+      'BOOKING_CAPACITY_EXCEEDED'
+    );
+  }
+
+  const unitPrice = tour.priceDiscount != null ? tour.priceDiscount : tour.price;
+  if (!Number.isFinite(unitPrice) || unitPrice < 0) {
+    throw new ApiError(httpStatus.CONFLICT, 'Tour price is not configured', true, '', 'PRICE_NOT_CONFIGURED');
+  }
+
+  const departure = await ensureDeparture(tour, departureDate);
+  const reserved = await reserveCapacity(departure, partySize);
+
+  try {
+    const booking = await Booking.create({
+      user: actor.id,
+      tour: tour._id,
+      departureDate,
+      partySize,
+      unitPriceMinor: Math.round(unitPrice * 100),
+      totalPriceMinor: Math.round(unitPrice * 100) * partySize,
+      currency: tour.currency || 'USD',
+      status: 'pending',
+      paymentStatus: 'unpaid',
+      holdExpiresAt: new Date(Date.now() + HOLD_MS),
+      cancellationPolicy: {
+        freeCancellationHours: config.booking.freeCancellationHours,
+        refundPercentage: config.booking.refundPercentage,
+      },
+      notes: payload.notes,
+    });
+
+    await auditBooking(booking, 'booking.created', actor, requestId, { remainingAfter: reserved.remaining });
+    return populateBooking(Booking.findById(booking._id));
+  } catch (error) {
+    await TourDeparture.updateOne({ _id: departure._id }, { $inc: { remaining: partySize } }).catch(() => {});
+    throw error;
+  }
+};
+
+const listBookings = async (actor, filter, options) => {
+  const query = { ...filter };
+  if (!isAdmin(actor)) query.user = actor.id;
+  const result = await Booking.paginate(query, { ...options, populate: 'tour' });
+  return result;
+};
+
+const getBooking = (actor, bookingId) => getOwnedBooking(actor, bookingId);
+
+const cancelBooking = async (actor, bookingId, reason, requestId) => {
+  const booking = await getOwnedBooking(actor, bookingId);
+  if (!['pending', 'confirmed'].includes(booking.status)) {
+    throw new ApiError(
+      httpStatus.CONFLICT,
+      `Booking cannot be cancelled from ${booking.status}`,
+      true,
+      '',
+      'BOOKING_INVALID_TRANSITION'
+    );
+  }
+
+  await releaseCapacity(booking);
+
+  const hoursUntilDeparture = (new Date(booking.departureDate).getTime() - Date.now()) / (60 * 60 * 1000);
+  const eligible = hoursUntilDeparture >= booking.cancellationPolicy.freeCancellationHours;
+  if (booking.paymentStatus === 'paid') {
+    booking.refundStatus = eligible ? 'pending' : 'none';
+    booking.refundAmountMinor = eligible
+      ? Math.round((booking.totalPriceMinor * booking.cancellationPolicy.refundPercentage) / 100)
+      : 0;
+  }
+
+  booking.status = 'cancelled';
+  booking.cancelledAt = new Date();
+  booking.cancellationReason = reason || 'Cancelled by user';
+  booking.holdExpiresAt = null;
+  await booking.save();
+  await auditBooking(booking, 'booking.cancelled', actor, requestId, { reason: booking.cancellationReason });
+  return populateBooking(Booking.findById(booking._id));
+};
+
+const confirmBooking = async (actor, bookingId, requestId) => {
+  const booking = await Booking.findById(bookingId);
+  if (!booking) throw new ApiError(httpStatus.NOT_FOUND, 'Booking not found', true, '', 'BOOKING_NOT_FOUND');
+  if (!['pending', 'confirmed'].includes(booking.status)) {
+    throw new ApiError(
+      httpStatus.CONFLICT,
+      `Booking cannot be confirmed from ${booking.status}`,
+      true,
+      '',
+      'BOOKING_INVALID_TRANSITION'
+    );
+  }
+  if (booking.status === 'confirmed') return populateBooking(Booking.findById(booking._id));
+
+  booking.status = 'confirmed';
+  booking.confirmedAt = new Date();
+  booking.holdExpiresAt = null;
+  await booking.save();
+  await auditBooking(booking, 'booking.confirmed', actor, requestId);
+  return populateBooking(Booking.findById(booking._id));
+};
+
+const completeBooking = async (actor, bookingId, requestId) => {
+  const booking = await Booking.findById(bookingId);
+  if (!booking) throw new ApiError(httpStatus.NOT_FOUND, 'Booking not found', true, '', 'BOOKING_NOT_FOUND');
+  if (booking.status !== 'confirmed') {
+    throw new ApiError(
+      httpStatus.CONFLICT,
+      'Only confirmed bookings can be completed',
+      true,
+      '',
+      'BOOKING_INVALID_TRANSITION'
+    );
+  }
+  booking.status = 'completed';
+  booking.completedAt = new Date();
+  await booking.save();
+  await auditBooking(booking, 'booking.completed', actor, requestId);
+  return populateBooking(Booking.findById(booking._id));
+};
+
+const markNoShow = async (actor, bookingId, requestId) => {
+  const booking = await Booking.findById(bookingId);
+  if (!booking) throw new ApiError(httpStatus.NOT_FOUND, 'Booking not found', true, '', 'BOOKING_NOT_FOUND');
+  if (booking.status !== 'confirmed') {
+    throw new ApiError(
+      httpStatus.CONFLICT,
+      'Only confirmed bookings can be marked no-show',
+      true,
+      '',
+      'BOOKING_INVALID_TRANSITION'
+    );
+  }
+  booking.status = 'no-show';
+  await booking.save();
+  await auditBooking(booking, 'booking.no_show', actor, requestId);
+  return populateBooking(Booking.findById(booking._id));
+};
+
+const expireHolds = async (limit = 100) => {
+  const expired = await Booking.find({ status: 'pending', holdExpiresAt: { $lte: new Date() } }).limit(limit);
+  await expired.reduce(
+    (promise, booking) =>
+      promise.then(async () => {
+        await releaseCapacity(booking);
+        booking.status = 'cancelled';
+        booking.cancelledAt = new Date();
+        booking.cancellationReason = 'Hold expired before confirmation';
+        booking.holdExpiresAt = null;
+        await booking.save();
+        await auditBooking(booking, 'booking.expired', null, 'job:expire-booking-holds');
+      }),
+    Promise.resolve()
+  );
+  return expired.length;
+};
+
+const getAvailability = async (tourId, date) => {
+  const tour = await Tour.findById(tourId);
+  if (!tour) throw new ApiError(httpStatus.NOT_FOUND, 'Tour not found', true, '', 'TOUR_NOT_FOUND');
+
+  const dates = date ? [normalizeDate(date)] : (tour.startDates || []).map(normalizeDate);
+  if (date && !(tour.startDates || []).some((start) => dateKey(start) === dateKey(dates[0]))) {
+    throw new ApiError(
+      httpStatus.BAD_REQUEST,
+      'Departure date is not one of the tour start dates',
+      true,
+      '',
+      'INVALID_DEPARTURE'
+    );
+  }
+
+  const departures = await TourDeparture.find({ tour: tour._id, date: { $in: dates } });
+  const byDate = new Map(departures.map((departure) => [dateKey(departure.date), departure]));
+  return dates.map((departureDate) => {
+    const departure = byDate.get(dateKey(departureDate));
+    return {
+      departureDate,
+      capacity: departure ? departure.capacity : tour.maxGroupSize,
+      remaining: departure ? departure.remaining : tour.maxGroupSize,
+      booked: departure ? departure.capacity - departure.remaining : 0,
+      currency: tour.currency || 'USD',
+    };
+  });
+};
+
+module.exports = {
+  createBooking,
+  listBookings,
+  getBooking,
+  cancelBooking,
+  confirmBooking,
+  completeBooking,
+  markNoShow,
+  expireHolds,
+  getAvailability,
+};

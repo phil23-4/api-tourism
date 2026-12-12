@@ -1,0 +1,257 @@
+paths:
+  /bookings:
+    post:
+      summary: Create a booking
+      description: Holds capacity on a tour departure. Send an Idempotency-Key to make retries safe.
+      tags: [Bookings]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+          required: false
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BookingInput'
+      responses:
+        '201':
+          description: Booking created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  booking:
+                    $ref: '#/components/schemas/Booking'
+        '409':
+          description: Capacity, price, or idempotency conflict
+    get:
+      summary: List the caller's bookings, or all bookings for an admin
+      tags: [Bookings]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [pending, confirmed, completed, cancelled, no-show]
+        - in: query
+          name: tour
+          schema:
+            type: string
+        - in: query
+          name: from
+          schema:
+            type: string
+            format: date
+        - in: query
+          name: to
+          schema:
+            type: string
+            format: date
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: Paginated bookings
+
+  /bookings/availability/{tourId}:
+    get:
+      summary: List departure availability for a tour
+      tags: [Bookings]
+      parameters:
+        - in: path
+          name: tourId
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: date
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Capacity and remaining places by departure date
+
+  /bookings/{bookingId}:
+    get:
+      summary: Get a booking owned by the caller or any booking for an admin
+      tags: [Bookings]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: bookingId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Booking
+
+  /bookings/{bookingId}/cancel:
+    post:
+      summary: Cancel a pending or confirmed booking and release its capacity
+      tags: [Bookings]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: bookingId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  maxLength: 500
+      responses:
+        '200':
+          description: Cancelled booking
+
+  /bookings/{bookingId}/confirm:
+    post:
+      summary: Confirm a pending booking (admin only)
+      tags: [Bookings]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: bookingId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Confirmed booking
+
+  /bookings/{bookingId}/complete:
+    post:
+      summary: Mark a confirmed booking completed (admin only)
+      tags: [Bookings]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: bookingId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Completed booking
+
+  /bookings/{bookingId}/no-show:
+    post:
+      summary: Mark a confirmed booking as a no-show (admin only)
+      tags: [Bookings]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: bookingId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: No-show booking
+
+components:
+  schemas:
+    BookingInput:
+      type: object
+      required: [tour, departureDate, partySize]
+      properties:
+        tour:
+          type: string
+        departureDate:
+          type: string
+          format: date
+        partySize:
+          type: integer
+          minimum: 1
+        notes:
+          type: string
+          maxLength: 1000
+    Booking:
+      type: object
+      properties:
+        id:
+          type: string
+        user:
+          type: string
+        tour:
+          oneOf:
+            - type: string
+            - $ref: '#/components/schemas/Tour'
+        departureDate:
+          type: string
+          format: date-time
+        partySize:
+          type: integer
+        unitPriceMinor:
+          type: integer
+        totalPriceMinor:
+          type: integer
+        currency:
+          type: string
+          enum: [USD, ZiG]
+        status:
+          type: string
+          enum: [pending, confirmed, completed, cancelled, no-show]
+        paymentStatus:
+          type: string
+          enum: [unpaid, requires_payment, paid, failed, refunded, partially_refunded]
+        refundStatus:
+          type: string
+          enum: [none, pending, refunded]
+        holdExpiresAt:
+          type: string
+          format: date-time
+          nullable: true
+        cancellationPolicy:
+          type: object
+          properties:
+            freeCancellationHours:
+              type: integer
+            refundPercentage:
+              type: number
+        notes:
+          type: string
+        confirmedAt:
+          type: string
+          format: date-time
+        cancelledAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time

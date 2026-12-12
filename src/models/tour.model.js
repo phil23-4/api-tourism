@@ -43,6 +43,11 @@ const tourSchema = Schema(
     price: {
       type: Number,
     },
+    currency: {
+      type: String,
+      enum: ['USD', 'ZiG'],
+      default: 'USD',
+    },
     priceDiscount: {
       type: Number,
       validate: {

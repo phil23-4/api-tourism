@@ -12,6 +12,7 @@ process exit immediately with `Config validation error: …`.
 - [Database variables](#database-variables)
 - [JWT and token variables](#jwt-and-token-variables)
 - [Observability variables](#observability-variables)
+- [Booking variables](#booking-variables)
 - [Email variables](#email-variables)
 - [Cloudinary variables](#cloudinary-variables)
 - [Stripe variables](#stripe-variables)
@@ -154,6 +155,18 @@ dashboard setup.
 Tracing starts before Express and Mongoose load, so HTTP and MongoDB calls are
 instrumented. Health, readiness, and metrics requests are excluded from incoming
 HTTP traces. Sentry is optional and only captures 5xx errors when a DSN is set.
+
+## Booking variables
+
+| Variable | Required | Default | Description |
+| --- | --- | --- | --- |
+| `BOOKING_HOLD_MINUTES` | No | `15` | Minutes a pending booking holds departure capacity |
+| `BOOKING_FREE_CANCELLATION_HOURS` | No | `48` | Hours before departure when the refund policy applies |
+| `BOOKING_REFUND_PERCENTAGE` | No | `100` | Percentage refunded when cancellation is inside the free window |
+
+These defaults are snapshotted on each booking, so changing them does not alter
+existing bookings. Tour prices are major-unit numbers; bookings store minor units
+and an explicit `USD`/`ZiG` currency.
 
 ## Email variables
 
