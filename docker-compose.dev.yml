@@ -1,6 +1,9 @@
 services:
   node-app:
     container_name: zim-tourism-app-dev
+    build:
+      context: .
+      target: build
     command: yarn dev -L
     environment:
       NODE_ENV: development

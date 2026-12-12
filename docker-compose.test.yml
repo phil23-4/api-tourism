@@ -1,6 +1,9 @@
 services:
   node-app:
     container_name: zim-tourism-app-test
+    build:
+      context: .
+      target: build
     command: yarn test
     environment:
       NODE_ENV: test

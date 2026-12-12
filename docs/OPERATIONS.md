@@ -76,7 +76,7 @@ For tests, create a separate database whose name ends in `_test` and set
 | Development | `yarn dev` | Nodemon, `NODE_ENV=development`, docs enabled, no rate limits |
 | Production (PM2) | `yarn start` | `pm2 start ecosystem.config.json --no-daemon`; waits for readiness, 15 s kill timeout, 512 MB restart |
 | Docker (dev) | `yarn docker:dev` | Compose v2 app + MongoDB 7 replica set; mounts source and exposes MongoDB for local tools |
-| Docker (prod) | `yarn docker:prod` | Runs the immutable image with `yarn start`; no source mount, no MongoDB host port |
+| Docker (prod) | `yarn docker:prod` | Runs the immutable image with `node src/index.js`; no source mount, no MongoDB host port |
 | Docker (test) | `yarn docker:test` | Runs `yarn test` against `zim_tourism_test` in the replica set and exits with Jest's status |
 | Plain Node | `NODE_ENV=production node src/index.js` | No process manager |
 

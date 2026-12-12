@@ -1,6 +1,8 @@
 services:
   node-app:
-    build: .
+    build:
+      context: .
+      target: runtime
     image: zim-tourism-app
     env_file:
       - .env

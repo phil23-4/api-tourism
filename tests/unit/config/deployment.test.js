@@ -17,6 +17,7 @@ describe('deployment manifests', () => {
     expect(base.version).toBeUndefined();
     expect(base.services['node-app'].volumes).toBeUndefined();
     expect(base.services['node-app'].image).toBe('zim-tourism-app');
+    expect(base.services['node-app'].build.target).toBe('runtime');
     expect(base.services['node-app'].depends_on.mongodb.condition).toBe('service_healthy');
   });
 
@@ -36,10 +37,11 @@ describe('deployment manifests', () => {
     );
     expect(dev.services.mongodb.ports).toBeDefined();
     expect(dev.services['node-app'].environment.NODE_ENV).toBe('development');
+    expect(dev.services['node-app'].build.target).toBe('build');
   });
 
   test('production runs the image without a source mount', () => {
-    expect(prod.services['node-app'].command).toBe('yarn start');
+    expect(prod.services['node-app'].command).toBe('node src/index.js');
     expect(prod.services['node-app'].environment.NODE_ENV).toBe('production');
     expect(prod.services['node-app'].volumes).toBeUndefined();
   });
@@ -51,11 +53,17 @@ describe('deployment manifests', () => {
     expect(app.environment.MONGODB_TEST_URL).toContain('replicaSet=rs0');
     expect(app.restart).toBe('no');
     expect(app.healthcheck.disable).toBe(true);
+    expect(app.build.target).toBe('build');
     expect(app.volumes).toEqual(expect.arrayContaining(['./tests:/usr/src/zim-tourism-app/tests:ro']));
   });
 
   test('the image runs as the non-root node user', () => {
     const dockerfile = read('Dockerfile');
+    expect(dockerfile).toContain('FROM base AS build');
+    expect(dockerfile).toContain('FROM base AS production-deps');
+    expect(dockerfile).toContain('FROM node:26-alpine AS runtime');
+    expect(dockerfile).toContain('--production --ignore-scripts');
+    expect(dockerfile).toContain('rm -rf /usr/local/lib/node_modules/npm');
     expect(dockerfile).toContain('USER node');
     expect(dockerfile).not.toContain('USER root');
     expect(dockerfile).toContain('COPY --chown=node:node');
@@ -86,5 +94,7 @@ describe('deployment manifests', () => {
     expect(steps.some((step) => String(step.uses || '').includes('aquasecurity/trivy-action'))).toBe(true);
     expect(steps.some((step) => step.name === 'Upload SBOM')).toBe(true);
     expect(read('.github/workflows/security.yml')).toContain('cyclonedx');
+    expect(read('.github/workflows/security.yml')).toContain('severity: CRITICAL');
+    expect(read('.github/workflows/security.yml')).toContain('severity: HIGH');
   });
 });
