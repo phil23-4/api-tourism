@@ -71,6 +71,7 @@ omitted.
 | `CLIENT_URL` | No | `http://localhost:3000` | Frontend origin used in reset-password, verification, and account-restore links |
 | `CORS_ORIGINS` | No | `*` (dev/test); `CLIENT_URL` (production) | Comma-separated browser origins allowed by CORS |
 | `TRUST_PROXY` | No | `0` | Number of reverse proxies in front of Express; set `1` behind nginx/ALB/PaaS |
+| `OPENAPI_SERVER_URL` | No | `http://localhost:<PORT>/v1` | Server URL embedded in `docs/openapi.json` |
 | `SHUTDOWN_TIMEOUT_MS` | No | `10000` | Graceful shutdown grace period before a forced exit |
 
 CORS behavior:
@@ -233,6 +234,8 @@ Production notes:
 - Set `CORS_ORIGINS` if more than one browser origin calls the API. Without it,
   production allows only `CLIENT_URL`.
 - Set `TRUST_PROXY` when running behind a reverse proxy or load balancer.
+- Set `OPENAPI_SERVER_URL` before regenerating `docs/openapi.json` for a
+  deployed environment; it defaults to localhost.
 - Set `METRICS_ENABLED=true` and a random `METRICS_TOKEN` (≥ 16 chars) only
   when Prometheus is configured to scrape `/metrics`.
 - Set `OTEL_ENABLED=true` and `OTEL_EXPORTER_OTLP_ENDPOINT` when an OTLP collector

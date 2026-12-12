@@ -119,7 +119,11 @@ describe('Auth routes', () => {
 
       const res = await request(app).post('/v1/auth/login').send(loginCredentials).expect(httpStatus.UNAUTHORIZED);
 
-      expect(res.body).toEqual({ code: httpStatus.UNAUTHORIZED, message: 'Incorrect email or password' });
+      expect(res.body).toEqual({
+        code: httpStatus.UNAUTHORIZED,
+        errorCode: 'UNAUTHORIZED',
+        message: 'Incorrect email or password',
+      });
     });
 
     test('should return 401 error if password is wrong', async () => {
@@ -131,7 +135,11 @@ describe('Auth routes', () => {
 
       const res = await request(app).post('/v1/auth/login').send(loginCredentials).expect(httpStatus.UNAUTHORIZED);
 
-      expect(res.body).toEqual({ code: httpStatus.UNAUTHORIZED, message: 'Incorrect email or password' });
+      expect(res.body).toEqual({
+        code: httpStatus.UNAUTHORIZED,
+        errorCode: 'UNAUTHORIZED',
+        message: 'Incorrect email or password',
+      });
     });
   });
 

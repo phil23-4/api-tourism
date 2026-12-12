@@ -10,3 +10,4 @@ module.exports.RestoreRequest = require('./restoreRequest.model');
 module.exports.DeletionBatch = require('./deletionBatch.model');
 module.exports.JobLock = require('./jobLock.model');
 module.exports.JobHeartbeat = require('./jobHeartbeat.model');
+module.exports.IdempotencyKey = require('./idempotencyKey.model');

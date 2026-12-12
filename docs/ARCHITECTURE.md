@@ -179,6 +179,7 @@ erDiagram
 | `audit_events` | Append-only trail | `action`, `resourceType`, `resourceId`, `batchId`, `expireAt` TTL index |
 | `job_locks` | Cross-process job locks | `key` unique, `expiresAt` TTL index |
 | `jobheartbeats` | Last successful/failed maintenance job | `name` unique, `lastSuccessAt`, `lastErrorAt` |
+| `idempotency_keys` | Replayable mutation responses | compound unique `{user,key}`, `requestHash`, TTL `expiresAt` |
 
 Model conventions:
 
@@ -378,8 +379,8 @@ Design points:
   - `ApiError` → unchanged
   - anything else → `500` (message hidden in production for non-operational errors)
 - `errorHandler` logs with request ID, method, redacted path, and status
-  (`error` for 5xx, `warn` otherwise), then sends `{ code, message }` and, only in
-  development, `stack`.
+  (`error` for 5xx, `warn` otherwise), then sends
+  `{ code, errorCode, message }` and, only in development, `stack`.
 - Validation errors aggregate all Joi messages (`abortEarly: false`) joined by
   `, `.
 - Mongoose `runValidators` is enabled on `findByIdAndUpdate` updates so schema
@@ -416,6 +417,20 @@ Design points:
 - **Graceful shutdown**: SIGTERM/SIGINT stop accepting connections, close idle
   connections, disconnect Mongo, and force-exit after `SHUTDOWN_TIMEOUT_MS`.
   PM2 uses `kill_timeout: 15000`.
+
+## API contract artifacts
+
+- `docs/openapi.json` is generated from the route annotations and
+  `src/docs/*.yml`, served at `/v1/openapi.json`, and checked by CI for drift.
+- `sdk/schema.d.ts` is generated from the OpenAPI component schemas by
+  `scripts/generate-sdk.js`; it provides TypeScript interfaces for API clients.
+- Error responses carry a stable `errorCode` such as `VALIDATION_ERROR`,
+  `NOT_FOUND`, `DUPLICATE_KEY`, or `IDEMPOTENCY_KEY_REUSED` in addition to the
+  numeric `code`.
+- `Idempotency-Key` is accepted on authenticated review creation. The
+  `idempotency_keys` collection stores a request hash and completed response for
+  24 hours; mismatched reuse returns `409` and a concurrent request returns
+  `IDEMPOTENCY_IN_PROGRESS`.
 
 ## Background jobs and locks
 

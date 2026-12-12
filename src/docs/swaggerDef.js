@@ -28,8 +28,8 @@ const swaggerDef = {
   },
   servers: [
     {
-      url: `http://localhost:${config.port}/v1`,
-      description: 'Local development server',
+      url: config.openapi.serverUrl,
+      description: 'Configured API server',
     },
   ],
   tags: [

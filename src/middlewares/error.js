@@ -5,6 +5,7 @@ const logger = require('../config/logger');
 const { redactUrl } = require('../config/morgan');
 const { captureException } = require('../observability/sentry');
 const ApiError = require('../utils/ApiError');
+const { codeForStatus } = require('../utils/errorCodes');
 
 const errorConverter = (err, req, res, next) => {
   let error = err;
@@ -13,18 +14,22 @@ const errorConverter = (err, req, res, next) => {
     let message;
     let isOperational = false;
 
+    let errorCode = '';
     if (error.code === 11000) {
       statusCode = httpStatus.CONFLICT;
       message = 'Duplicate field value';
       isOperational = true;
+      errorCode = 'DUPLICATE_KEY';
     } else if (error instanceof mongoose.Error.ValidationError) {
       statusCode = httpStatus.BAD_REQUEST;
       message = error.message;
       isOperational = true;
+      errorCode = 'VALIDATION_ERROR';
     } else if (error instanceof mongoose.Error.CastError) {
       statusCode = httpStatus.BAD_REQUEST;
       message = `Invalid ${error.path || 'value'}`;
       isOperational = true;
+      errorCode = 'INVALID_ID';
     } else {
       statusCode =
         error.statusCode || (error instanceof mongoose.Error ? httpStatus.BAD_REQUEST : httpStatus.INTERNAL_SERVER_ERROR);
@@ -32,7 +37,7 @@ const errorConverter = (err, req, res, next) => {
       isOperational = Boolean(error.statusCode);
     }
 
-    error = new ApiError(statusCode, message, isOperational, err.stack);
+    error = new ApiError(statusCode, message, isOperational, err.stack, errorCode);
   }
   next(error);
 };
@@ -70,6 +75,7 @@ const errorHandler = (err, req, res, next) => {
 
   const response = {
     code: statusCode,
+    errorCode: statusCode === err.statusCode && err.errorCode ? err.errorCode : codeForStatus(statusCode),
     message,
     ...(config.env === 'development' && { stack: err.stack }),
   };

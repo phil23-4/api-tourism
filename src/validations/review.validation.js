@@ -8,12 +8,13 @@ const createReview = {
       tourId: Joi.string().custom(objectId),
       attractionId: Joi.string().custom(objectId),
     })
-    .xor('tourId', 'attractionId')
+    .nand('tourId', 'attractionId')
     .messages({
-      'object.xor': 'Review must belong to either a tour or attraction, not both',
-      'object.missing': 'Must provide either tourId or attractionId',
+      'object.nand': 'Review must belong to either a tour or attraction, not both',
     }),
   body: Joi.object().keys({
+    tour: Joi.string().custom(objectId),
+    attraction: Joi.string().custom(objectId),
     review: Joi.string().required().min(10).max(500).messages({
       'string.base': 'Review must be a text',
       'string.empty': 'Review cannot be empty',

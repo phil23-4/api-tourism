@@ -57,6 +57,11 @@ const envVarsSchema = Joi.object()
       .description('OTLP/HTTP trace endpoint; defaults to the OTel exporter default'),
     OTEL_SERVICE_NAME: Joi.string().default('zim-tourism-api').description('OpenTelemetry service.name resource'),
     OTEL_SAMPLE_RATE: Joi.number().min(0).max(1).default(0.1).description('Root trace sampling ratio between 0 and 1'),
+    OPENAPI_SERVER_URL: Joi.string()
+      .uri()
+      .empty('')
+      .optional()
+      .description('Server URL embedded in the generated OpenAPI document'),
     SENTRY_DSN: Joi.string().uri().empty('').optional().description('Optional Sentry DSN for error tracking'),
     SENTRY_ENVIRONMENT: Joi.string().empty('').optional().description('Sentry environment; defaults to NODE_ENV'),
     RELEASE: Joi.string().empty('').optional().description('Release identifier attached to Sentry events'),
@@ -165,6 +170,9 @@ module.exports = {
     endpoint: envVars.OTEL_EXPORTER_OTLP_ENDPOINT,
     serviceName: envVars.OTEL_SERVICE_NAME,
     sampleRate: envVars.OTEL_SAMPLE_RATE,
+  },
+  openapi: {
+    serverUrl: envVars.OPENAPI_SERVER_URL || `http://localhost:${envVars.PORT}/v1`,
   },
   sentry: {
     dsn: envVars.SENTRY_DSN,

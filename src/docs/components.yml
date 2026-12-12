@@ -332,10 +332,15 @@ components:
       properties:
         code:
           type: number
+          description: HTTP status code
+        errorCode:
+          type: string
+          description: Stable machine-readable error code
         message:
           type: string
       example:
         code: 400
+        errorCode: VALIDATION_ERROR
         message: email must be a valid email
 
   responses:
@@ -347,6 +352,7 @@ components:
             $ref: '#/components/schemas/Error'
           example:
             code: 400
+            errorCode: VALIDATION_ERROR
             message: name is required
     DuplicateEmail:
       description: Email already taken

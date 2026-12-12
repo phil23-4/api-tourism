@@ -29,7 +29,7 @@ generated from `src/routes/v1/*.js` and `src/docs/*.yml`.
 | Base URL (local) | `http://localhost:3000` |
 | API prefix | `/v1` |
 | Health probes | `/health`, `/ready` (unversioned) |
-| API docs | `/v1/docs` (development only) |
+| API docs | `/v1/docs` (development only); static spec at `/v1/openapi.json` |
 | Default port | `3000` (`PORT`) |
 | Request/response format | JSON (`application/json`), multipart for uploads |
 | Auth scheme | JWT access token, `Authorization: Bearer <token>` |
@@ -38,6 +38,12 @@ All versioned application routes live under `/v1`; `/health` and `/ready` are
 unversioned probes. Unknown routes return `404` with the standard error body.
 Breaking changes must be introduced under a new version prefix rather than
 mutating `/v1`.
+
+## OpenAPI artifact
+
+The generated OpenAPI document is committed at `docs/openapi.json` and served at
+`GET /v1/openapi.json`. The TypeScript interfaces generated from it live in
+`sdk/schema.d.ts` (`yarn openapi:generate && yarn sdk:generate`).
 
 ## Authentication
 
@@ -83,7 +89,7 @@ removed by a MongoDB TTL index.
 - The subject (`sub`) must resolve to an existing, active, non-deleted user.
 - Missing, expired, malformed, wrong-type (`refresh` instead of `access`), or
   stale-password tokens return
-  `401 {"code": 401, "message": "Please authenticate"}`.
+  `401 {"code": 401, "errorCode": "UNAUTHORIZED", "message": "Please authenticate"}`.
 
 ### Email verification
 
@@ -270,6 +276,15 @@ for the full lifecycle.
 Uniqueness keys (email, username, review target, destination name, …) remain
 reserved while a record is soft-deleted.
 
+### Idempotency
+
+`POST /v1/reviews` accepts an optional `Idempotency-Key` header (8–128
+characters). A repeated request with the same key and body replays the original
+response and includes `Idempotent-Replayed: true`. Reusing a key with a different
+body returns `409 IDEMPOTENCY_KEY_REUSED`; a concurrent request returns
+`409 IDEMPOTENCY_IN_PROGRESS`. Keys are scoped to the authenticated user, stored
+for 24 hours, and also apply to future booking/payment POSTs.
+
 ### Request IDs
 
 Every response carries `X-Request-Id`. Send a safe value (`[A-Za-z0-9._-]{1,128}`)
@@ -277,27 +292,28 @@ to correlate a request with server logs; otherwise a UUID is generated.
 
 ### Errors
 
-Errors use a single body shape:
+Errors use a single body shape with a stable machine-readable `errorCode`:
 
 ```json
-{ "code": 400, "message": "email must be a valid email" }
+{ "code": 400, "errorCode": "VALIDATION_ERROR", "message": "email must be a valid email" }
 ```
 
 In development the body also includes `stack`. `message` may contain several
-validation messages joined with `, `.
+validation messages joined with `, `. `errorCode` is stable across releases;
+clients should branch on it rather than on `message`.
 
-| Status | When it occurs |
-| --- | --- |
-| `400` | Joi validation failure, invalid ObjectId, missing token, empty image or unknown dimensions, password rule violation |
-| `401` | Missing/expired/stale access token, invalid refresh/reset/verify token, bad login |
-| `403` | Authenticated but missing right or ownership |
-| `404` | Document or route not found |
-| `409` | Duplicate review target, pending restore request, restore blocked by a deleted parent, purge not allowed |
-| `413` | Upload exceeds 5 MB or file count |
-| `415` | Unsupported or undecodable uploaded image |
-| `429` | Rate limit exceeded (production only) |
-| `503` | Readiness probe: MongoDB not connected or not answering `ping` |
-| `500` | Unexpected server error (message is generic in production) |
+| Status | `errorCode` | When it occurs |
+| --- | --- | --- |
+| `400` | `VALIDATION_ERROR`, `BAD_REQUEST`, `INVALID_ID`, `IDEMPOTENCY_KEY_INVALID` | Joi validation failure, invalid ObjectId, missing token, upload/image rules, password rules, bad idempotency key |
+| `401` | `UNAUTHORIZED` | Missing/expired/stale access token, invalid refresh/reset/verify token, bad login |
+| `403` | `FORBIDDEN` | Authenticated but missing right or ownership |
+| `404` | `NOT_FOUND`, `PROFILE_NOT_FOUND` | Document, route, or caller profile not found |
+| `409` | `CONFLICT`, `DUPLICATE_KEY`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS` | Duplicate review target, duplicate key, idempotency conflict, restore conflict |
+| `413` | `REQUEST_ERROR` | Upload exceeds 5 MB or file count |
+| `415` | `REQUEST_ERROR` | Unsupported or undecodable uploaded image |
+| `429` | `RATE_LIMITED` | Rate limit exceeded (production only) |
+| `503` | `SERVICE_UNAVAILABLE` | Readiness probe: MongoDB not connected or not answering `ping` |
+| `500` | `INTERNAL_ERROR` | Unexpected server error (message is generic in production) |
 
 Mongo duplicate-key errors become `409` only when raised as `E11000`; for example
 `POST /v1/users` with a taken email returns `400 Email already taken` from the
@@ -629,6 +645,8 @@ profile routes below. Prefer `/v1/profiles`.
 
 Profiles contain `personal_info`, `contact_details`, `emergency_contacts`, and a
 `photo`. The owning user is always derived from the token, never from the body.
+`GET`/`PATCH`/`DELETE` on `/v1/profiles` and `/v1/profiles/me` resolve the
+caller's profile; `/v1/profiles/:profileId` remains owner-checked.
 
 ### `POST /v1/profiles`
 
@@ -897,21 +915,22 @@ Rules:
   `authorSnapshot.username`, then `"Deleted user"`.
 - Admins cannot create reviews and cannot edit other users' reviews.
 
-### `POST /v1/tours/:tourId/reviews` or `POST /v1/attractions/:attractionId/reviews`
+### `POST /v1/tours/:tourId/reviews`, `POST /v1/attractions/:attractionId/reviews`, or `POST /v1/reviews`
 
-`createReview` (user, guide, leadGuide). The target comes from the URL.
+`createReview` (user, guide, leadGuide). The target can come from the URL or from
+`tour`/`attraction` in the body when using the flat route.
 
 | Body field | Type | Rules |
 | --- | --- | --- |
 | `review` | string | Required, 10–500 chars |
 | `rating` | number | Required, 1–5 |
+| `tour` | ObjectId | Flat route only; mutually exclusive with `attraction` |
+| `attraction` | ObjectId | Flat route only; mutually exclusive with `tour` |
 
 `201 { status, review }`; `400` for validation, `404` when the tour/attraction
 does not exist, and `409` for a duplicate. The target's existence is verified
-before the review is created.
-
-> Creating a review requires a nested path. `POST /v1/reviews` fails validation
-> because the target is not in the route parameters.
+before the review is created. Send an optional `Idempotency-Key` to make retries
+safe.
 
 ### `GET /v1/tours/:tourId/reviews` or `GET /v1/attractions/:attractionId/reviews`
 
@@ -1060,6 +1079,7 @@ The routers are mounted in `src/routes/v1/index.js`:
 | `/v1/reviews` | `review.route.js` |
 | `/v1/restore-requests` | `restoreRequest.route.js` |
 | `/v1/audit-events` | `auditEvent.route.js` |
+| `/v1/openapi.json` | `openapi.route.js` — static generated spec |
 | `/v1/docs` | `docs.route.js` — **development only** |
 
 Aliases:
@@ -1068,18 +1088,18 @@ Aliases:
 - `/v1/tours/tour/:slug` and `/v1/tours/slug/:slug`
 - `/v1/attractions/:attractionId/review`, `…/reviews`, and `…/reviews` under tours
 - `/v1/users/profile`, `/v1/users/:profileId/profile` → profile router
+- `/v1/profiles` and `/v1/profiles/me` resolve the authenticated user's profile
 
 ## Known quirks
 
 These are current behaviors worth knowing before integrating:
 
-1. **Review creation must use a nested path.** `POST /v1/reviews` has no target
-   parameter and fails validation; use `/v1/tours/:tourId/reviews` or
-   `/v1/attractions/:attractionId/reviews`.
-2. **The root profile routes are legacy.** `GET`/`PATCH`/`DELETE` on
-   `/v1/profiles` require a `profileId` that cannot be supplied at that path, so
-   only `POST /v1/profiles` and `/:profileId` routes are usable. The legacy
-   `/v1/users/profile` mount behaves the same way.
+1. **Review creation works flat or nested.** Use
+   `/v1/tours/:tourId/reviews`, `/v1/attractions/:attractionId/reviews`, or
+   `POST /v1/reviews` with `tour`/`attraction` in the body.
+2. **Profile routes resolve the caller.** `GET`/`PATCH`/`DELETE` on
+   `/v1/profiles` and `/v1/profiles/me` operate on the authenticated user's
+   profile; `/:profileId` remains owner-checked.
 3. **Admins cannot create reviews or edit others' reviews.** Only the author can
    update a review; admins can delete any review.
 4. **Self-service user routes.** For routes with a `:userId` parameter, the auth
@@ -1101,4 +1121,4 @@ These are current behaviors worth knowing before integrating:
    review; a review cannot target both a tour and an attraction.
 10. **One error path bypasses the standard body.** `POST /v1/tours` without an
     attraction returns `{ "status": "fail", "message": "…" }` instead of
-    `{ "code": 400, "message": "…" }`.
+    `{ "code": 400, "errorCode": "VALIDATION_ERROR", "message": "…" }`.

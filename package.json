@@ -28,7 +28,9 @@
     "prepare": "husky install",
     "migrate:indexes": "node scripts/migrate-indexes.js",
     "seed:zimbabwe": "node scripts/seed-zimbabwe.js",
-    "restore:drill": "bash scripts/restore-drill.sh"
+    "restore:drill": "bash scripts/restore-drill.sh",
+    "openapi:generate": "node scripts/generate-openapi.js",
+    "sdk:generate": "node scripts/generate-sdk.js"
   },
   "keywords": [
     "node",

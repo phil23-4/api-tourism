@@ -156,3 +156,63 @@ describe('Profile routes', () => {
     });
   });
 });
+
+describe('GET/PATCH /v1/profiles and /v1/profiles/me', () => {
+  let profile;
+
+  beforeEach(async () => {
+    await insertUsers([userOne]);
+    const res = await createProfile(userOneAccessToken, { personal_info: { firstName: 'Tendai' } }).expect(
+      httpStatus.CREATED
+    );
+    profile = res.body.newProfile;
+  });
+
+  test('should read the caller profile from the collection root', async () => {
+    const res = await request(app)
+      .get('/v1/profiles')
+      .set('Authorization', `Bearer ${userOneAccessToken}`)
+      .expect(httpStatus.OK);
+
+    expect(res.body.data.id).toBe(profile.id);
+  });
+
+  test('should read the caller profile from /me', async () => {
+    const res = await request(app)
+      .get('/v1/profiles/me')
+      .set('Authorization', `Bearer ${userOneAccessToken}`)
+      .expect(httpStatus.OK);
+
+    expect(res.body.data.id).toBe(profile.id);
+  });
+
+  test('should update the caller profile from the collection root', async () => {
+    const res = await request(app)
+      .patch('/v1/profiles')
+      .set('Authorization', `Bearer ${userOneAccessToken}`)
+      .send({ personal_info: { firstName: 'Root update' } })
+      .expect(httpStatus.OK);
+
+    expect(res.body.data.personal_info.firstName).toBe('Root update');
+  });
+
+  test('should update the caller profile from /me', async () => {
+    const res = await request(app)
+      .patch('/v1/profiles/me')
+      .set('Authorization', `Bearer ${userOneAccessToken}`)
+      .send({ personal_info: { firstName: 'Me update' } })
+      .expect(httpStatus.OK);
+
+    expect(res.body.data.personal_info.firstName).toBe('Me update');
+  });
+
+  test('should return a coded 404 when the caller has no profile', async () => {
+    await insertUsers([userTwo]);
+    const res = await request(app)
+      .get('/v1/profiles')
+      .set('Authorization', `Bearer ${userTwoAccessToken}`)
+      .expect(httpStatus.NOT_FOUND);
+
+    expect(res.body).toMatchObject({ code: httpStatus.NOT_FOUND, errorCode: 'PROFILE_NOT_FOUND' });
+  });
+});

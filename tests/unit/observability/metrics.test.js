@@ -52,7 +52,7 @@ describe('metrics', () => {
     await metricsEndpoint(req, res, () => {});
 
     expect(res.statusCode).toBe(401);
-    expect(JSON.parse(res._getData())).toEqual({ code: 401, message: 'Unauthorized' });
+    expect(JSON.parse(res._getData())).toEqual({ code: 401, errorCode: 'UNAUTHORIZED', message: 'Unauthorized' });
   });
 
   test('serves the Prometheus registry with a valid token', async () => {

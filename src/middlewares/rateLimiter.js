@@ -7,6 +7,7 @@ const isProduction = () => config.env === 'production';
 const handler = (message) => (req, res) => {
   res.status(httpStatus.TOO_MANY_REQUESTS).json({
     code: httpStatus.TOO_MANY_REQUESTS,
+    errorCode: 'RATE_LIMITED',
     message,
   });
 };

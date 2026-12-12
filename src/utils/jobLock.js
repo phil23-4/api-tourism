@@ -17,7 +17,7 @@ const acquireLock = async (key, ttlMs) => {
     const lock = await JobLock.findOneAndUpdate(
       { key, $or: [{ expiresAt: { $lte: now } }, { expiresAt: { $exists: false } }] },
       { $set: { key, owner, expiresAt } },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     );
     return lock ? { key, owner } : null;
   } catch (error) {
