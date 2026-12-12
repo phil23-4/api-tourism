@@ -28,6 +28,7 @@ describe('observability manifests', () => {
         'ZimTourismHighLatencyP95',
         'ZimTourismPurgeJobStale',
         'ZimTourismReconcileJobStale',
+        'ZimTourismPaymentReconcileJobStale',
       ])
     );
   });

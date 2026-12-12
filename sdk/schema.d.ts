@@ -2,6 +2,131 @@
 // Run `yarn openapi:generate && yarn sdk:generate` after changing routes or docs.
 /* eslint-disable */
 
+export interface PaymentInput {
+  booking: string;
+  provider: "stripe" | "paynow";
+  method?: "card" | "ecocash" | "innbucks" | "paynow" | "mobile_money" | "other";
+  /** Required for ecocash and innbucks mobile-money prompts */
+  phone?: string;
+  returnUrl?: string;
+}
+
+export interface Payment {
+  id?: string;
+  reference?: string;
+  booking?: (string | Booking);
+  user?: string;
+  provider?: "stripe" | "paynow";
+  method?: "card" | "ecocash" | "innbucks" | "paynow" | "mobile_money" | "other";
+  currency?: "USD" | "ZiG";
+  amountMinor?: number;
+  receivedAmountMinor?: number;
+  refundedAmountMinor?: number;
+  capturedAmountMinor?: number;
+  status?: "requires_payment" | "requires_action" | "processing" | "requires_capture" | "succeeded" | "failed" | "cancelled" | "partially_refunded" | "refunded";
+  active?: boolean;
+  captureMethod?: "automatic" | "manual";
+  providerPaymentId?: string | null;
+  providerChargeId?: string | null;
+  providerReference?: string | null;
+  providerStatus?: string | null;
+  pollUrl?: string | null;
+  redirectUrl?: string | null;
+  instructions?: string | null;
+  failureCode?: string | null;
+  failureMessage?: string | null;
+  lastSyncedAt?: string | null;
+  paidAt?: string | null;
+  failedAt?: string | null;
+  cancelledAt?: string | null;
+  refundedAt?: string | null;
+}
+
+export interface RefundInput {
+  /** Defaults to the remaining refundable amount */
+  amountMinor?: number;
+  reason?: string;
+  /** Allow an admin to refund beyond the cancellation policy */
+  overridePolicy?: boolean;
+}
+
+export interface Refund {
+  id?: string;
+  reference?: string;
+  payment?: string;
+  booking?: string;
+  user?: string;
+  provider?: "stripe" | "paynow" | "manual";
+  currency?: "USD" | "ZiG";
+  amountMinor?: number;
+  status?: "pending" | "succeeded" | "failed";
+  trigger?: "operator" | "cancellation" | "late_payment" | "chargeback";
+  reason?: string | null;
+  overridePolicy?: boolean;
+  manual?: boolean;
+  providerRefundId?: string | null;
+  providerStatus?: string | null;
+  failureCode?: string | null;
+  failureMessage?: string | null;
+  processedAt?: string | null;
+}
+
+export interface PayoutInput {
+  recipient: string;
+  amountMinor: number;
+  currency: "USD" | "ZiG";
+  provider: "stripe_connect" | "paynow" | "manual";
+  /** Stripe connected account id for stripe_connect payouts */
+  providerAccountId?: string;
+  booking?: string;
+  reference?: string;
+  notes?: string;
+}
+
+export interface Payout {
+  id?: string;
+  reference?: string;
+  recipient?: (string | User);
+  booking?: string | null;
+  amountMinor?: number;
+  currency?: "USD" | "ZiG";
+  provider?: "stripe_connect" | "paynow" | "manual";
+  providerAccountId?: string | null;
+  providerTransferId?: string | null;
+  status?: "pending" | "processing" | "paid" | "failed";
+  referenceNote?: string | null;
+  notes?: string | null;
+  failureReason?: string | null;
+  processedAt?: string | null;
+}
+
+export interface LedgerEntry {
+  id?: string;
+  dedupeKey?: string;
+  type?: "charge" | "refund" | "payout" | "adjustment";
+  direction?: "in" | "out";
+  account?: "platform_cash" | "operator_payable" | "customer_refund" | "operator_payout";
+  amountMinor?: number;
+  currency?: "USD" | "ZiG";
+  payment?: string | null;
+  booking?: string | null;
+  refund?: string | null;
+  payout?: string | null;
+  description?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface LedgerTotals {
+  currency?: string;
+  chargesMinor?: number;
+  refundsMinor?: number;
+  payoutsMinor?: number;
+  adjustmentsInMinor?: number;
+  adjustmentsOutMinor?: number;
+  netMinor?: number;
+}
+
 export interface User {
   id?: string;
   username?: string;

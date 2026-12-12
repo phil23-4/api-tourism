@@ -7,3 +7,5 @@ module.exports.reviewValidation = require('./review.validation');
 module.exports.tourValidation = require('./tour.validation');
 module.exports.geoValidation = require('./geo.validation');
 module.exports.bookingValidation = require('./booking.validation');
+module.exports.paymentValidation = require('./payment.validation');
+module.exports.payoutValidation = require('./payout.validation');

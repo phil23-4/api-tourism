@@ -5,6 +5,7 @@ const logger = require('../config/logger');
 const ApiError = require('../utils/ApiError');
 const { Booking, Tour, TourDeparture } = require('../models');
 const softDeleteService = require('./softDelete.service');
+const paymentService = require('./payment.service');
 
 const HOLD_MS = config.booking.holdMinutes * 60 * 1000;
 
@@ -173,10 +174,11 @@ const cancelBooking = async (actor, bookingId, reason, requestId) => {
   }
 
   await releaseCapacity(booking);
+  await paymentService.cancelActivePaymentsForBooking(booking, actor, requestId);
 
   const hoursUntilDeparture = (new Date(booking.departureDate).getTime() - Date.now()) / (60 * 60 * 1000);
   const eligible = hoursUntilDeparture >= booking.cancellationPolicy.freeCancellationHours;
-  if (booking.paymentStatus === 'paid') {
+  if (['paid', 'partially_refunded'].includes(booking.paymentStatus)) {
     booking.refundStatus = eligible ? 'pending' : 'none';
     booking.refundAmountMinor = eligible
       ? Math.round((booking.totalPriceMinor * booking.cancellationPolicy.refundPercentage) / 100)
@@ -189,6 +191,15 @@ const cancelBooking = async (actor, bookingId, reason, requestId) => {
   booking.holdExpiresAt = null;
   await booking.save();
   await auditBooking(booking, 'booking.cancelled', actor, requestId, { reason: booking.cancellationReason });
+
+  if (booking.refundAmountMinor > 0 && booking.refundStatus === 'pending') {
+    try {
+      await paymentService.refundForCancellation(booking, actor, requestId);
+    } catch (error) {
+      logger.warn(`Unable to start refund for booking ${booking._id}: ${error.message}`);
+    }
+  }
+
   return populateBooking(Booking.findById(booking._id));
 };
 
@@ -252,21 +263,44 @@ const markNoShow = async (actor, bookingId, requestId) => {
 };
 
 const expireHolds = async (limit = 100) => {
-  const expired = await Booking.find({ status: 'pending', holdExpiresAt: { $lte: new Date() } }).limit(limit);
+  const now = new Date();
+  const expired = await Booking.find({ status: 'pending', holdExpiresAt: { $lte: now } }).limit(limit);
+  let cancelled = 0;
+
   await expired.reduce(
     (promise, booking) =>
       promise.then(async () => {
-        await releaseCapacity(booking);
-        booking.status = 'cancelled';
-        booking.cancelledAt = new Date();
-        booking.cancellationReason = 'Hold expired before confirmation';
-        booking.holdExpiresAt = null;
-        await booking.save();
-        await auditBooking(booking, 'booking.expired', null, 'job:expire-booking-holds');
+        // Re-check atomically so a payment that completed concurrently can win.
+        // A paid booking must never be cancelled by the hold-expiry job.
+        const expiredBooking = await Booking.findOneAndUpdate(
+          {
+            _id: booking._id,
+            status: 'pending',
+            holdExpiresAt: { $lte: now },
+            paymentStatus: { $nin: ['paid', 'partially_refunded', 'refunded'] },
+          },
+          {
+            $set: {
+              status: 'cancelled',
+              cancelledAt: now,
+              cancellationReason: 'Hold expired before confirmation',
+              holdExpiresAt: null,
+            },
+          },
+          { returnDocument: 'after' }
+        );
+        if (!expiredBooking) return;
+
+        cancelled += 1;
+        await releaseCapacity(expiredBooking);
+        await paymentService
+          .cancelActivePaymentsForBooking(expiredBooking, null, 'job:expire-booking-holds')
+          .catch((error) => logger.warn(`Unable to cancel active payments for expired booking: ${error.message}`));
+        await auditBooking(expiredBooking, 'booking.expired', null, 'job:expire-booking-holds');
       }),
     Promise.resolve()
   );
-  return expired.length;
+  return cancelled;
 };
 
 const getAvailability = async (tourId, date) => {

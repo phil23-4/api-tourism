@@ -6,3 +6,6 @@ module.exports.attractionController = require('./attraction.controller');
 module.exports.reviewController = require('./review.controller');
 module.exports.tourController = require('./tour.controller');
 module.exports.bookingController = require('./booking.controller');
+module.exports.paymentController = require('./payment.controller');
+module.exports.payoutController = require('./payout.controller');
+module.exports.webhookController = require('./webhook.controller');

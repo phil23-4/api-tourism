@@ -64,3 +64,14 @@ groups:
         annotations:
           summary: 'Reconcile job has not succeeded in 75 minutes'
           description: 'Check the reconcile-soft-deletes cron job and its logs.'
+
+      - alert: ZimTourismPaymentReconcileJobStale
+        expr: |
+          (time() - zim_tourism_job_last_success_timestamp_seconds{job="reconcile-payments"} > 2700)
+          or absent(zim_tourism_job_last_success_timestamp_seconds{job="reconcile-payments"})
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Payment reconciliation has not succeeded in 45 minutes'
+          description: 'Check the reconcile-payments cron job and the payment provider status.'

@@ -11,3 +11,7 @@ module.exports.factoryService = require('./factory.service');
 module.exports.uploadService = require('./upload.service');
 module.exports.softDeleteService = require('./softDelete.service');
 module.exports.bookingService = require('./booking.service');
+module.exports.paymentService = require('./payment.service');
+module.exports.payoutService = require('./payout.service');
+module.exports.ledgerService = require('./ledger.service');
+module.exports.webhookService = require('./webhook.service');
