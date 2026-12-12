@@ -42,5 +42,8 @@ jobs:
       - name: Lint
         run: yarn lint
 
+      - name: Audit production dependencies
+        run: yarn audit:prod
+
       - name: Test
         run: yarn test

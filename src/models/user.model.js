@@ -87,43 +87,38 @@ userSchema.methods.isPasswordMatch = async function (password) {
   return bcrypt.compare(password, user.password);
 };
 
-userSchema.pre('save', async function (next) {
+userSchema.pre('save', async function () {
   const user = this;
   if (user.isModified('password')) {
     user.password = await bcrypt.hash(user.password, 8);
   }
-  next();
 });
 
 // Set passwordChangedAt field to the current time when the user change the password
-userSchema.pre('save', function (next) {
-  if (!this.isModified('password') || this.isNew) return next();
+userSchema.pre('save', function () {
+  if (!this.isModified('password') || this.isNew) return;
 
   this.passwordChangedAt = Date.now() - 1000;
-  next();
 });
 
 // QUERY MIDDLEWARE:
-userSchema.pre('countDocuments', function (next) {
+userSchema.pre('countDocuments', function () {
   if (!this.getOptions().includeDeleted) this.where({ active: { $ne: false } });
-  next();
 });
 
-userSchema.pre(/^find/, function (next) {
+userSchema.pre(/^find/, function () {
   //  this points to the current query
   if (!this.getOptions().includeDeleted) this.find({ active: { $ne: false } });
 
   this.start = Date.now();
-  next();
 });
 
-userSchema.pre(/^find/, function (next) {
+userSchema.pre(/^find/, function () {
   this.populate({
     path: 'profile',
     select: 'personal_info.firstName personal_info.lastName photo.url',
     match: { deletedAt: null },
   });
-  next();
 });
 // // Check if user changed password after the token was issued
 userSchema.methods.changedPasswordAfter = function (JWTTimestamp) {
