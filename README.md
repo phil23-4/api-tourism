@@ -133,12 +133,16 @@ data anywhere real. See [docs/OPERATIONS.md#seed-data](docs/OPERATIONS.md#seed-d
 | `NODE_ENV=production node scripts/reconcile-soft-deletes.js` | Retry failed/stale deletion batches (cron) |
 | `NODE_ENV=production node scripts/backfill-created-by.js <adminUserId>` | Assign legacy content ownership |
 | `NODE_ENV=production node scripts/backfill-author-snapshots.js` | Backfill review author snapshots |
-| `yarn docker:dev` / `yarn docker:prod` / `yarn docker:test` | Docker Compose variants |
+| `yarn docker:dev` / `yarn docker:prod` / `yarn docker:test` | Docker Compose v2 variants (dev mounts source; test exits with Jest status) |
+
+Docker commands require Docker Compose v2 (`docker compose`). The base Compose
+file runs the immutable image; the development overlay is the only one that
+mounts the host source tree.
 
 Standalone scripts load `.env` through `src/config/config.js`, so they need an
 explicit `NODE_ENV` (shown above). `yarn dev` sets `development`, Jest sets `test`,
-and PM2 sets `production`. Do not pin `NODE_ENV` in `.env`: Docker Compose passes
-that file into the container and would override the packaged defaults.
+and PM2 sets `production`. The Compose overlays also set `NODE_ENV`; avoid pinning
+it in `.env`.
 
 ## Configuration
 
@@ -216,7 +220,7 @@ The full rights matrix and the self-service rules for `/users/:userId` are in
 ├── tests/                  # Jest unit and integration suites, fixtures
 ├── docs/                   # API, architecture, configuration, operations guides
 ├── patches/                # patch-package patches
-└── .github/workflows/ci.yml
+└── .github/workflows/      # CI + container security/SBOM workflows
 ```
 
 ## Soft deletion in one paragraph
@@ -255,12 +259,14 @@ Supported targets:
 
 - **PM2:** `yarn start` uses `ecosystem.config.json` (readiness handshake, 15 s
   kill timeout, 512 MB memory restart, merged logs).
-- **Docker:** `Dockerfile` runs Node 26 Alpine as a non-root user and healthchecks
-  `/health`; `docker-compose*.yml` provide dev/prod/test variants. Compose injects
-  `.env` into the container, so for `yarn docker:test` set `NODE_ENV=test` and a
-  container-reachable `MONGODB_TEST_URL` (for example
-  `mongodb://mongodb:27017/zim_tourism_test`).
-- **GitHub Actions:** lint + tests on Node 26 with MongoDB 7.
+- **Docker:** Docker Compose v2 runs an immutable, non-root Node 26 image with a
+  single-node MongoDB 7 replica set and a `/health` healthcheck. Production does
+  not mount the host source tree; `docker-compose.dev.yml` adds the source mount
+  and MongoDB port for local development. `yarn docker:test` mounts only `tests/`
+  and exits with Jest's status code.
+- **GitHub Actions:** lint, production dependency audit, tests on Node 26 with
+  MongoDB 7, plus the `Container Security` workflow (Compose validation, image
+  build, Trivy scan, and CycloneDX SBOM).
 
 Before deploying: set production environment variables, back up MongoDB, run
 `NODE_ENV=production yarn migrate:indexes` if upgrading from the legacy schema,

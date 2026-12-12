@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   node-app:
     build: .
@@ -7,12 +5,16 @@ services:
     env_file:
       - .env
     environment:
-      - MONGODB_URL=mongodb://mongodb:27017/node-boilerplate
+      MONGODB_URL: 'mongodb://mongodb:27017/zim_tourism?replicaSet=rs0'
+      MONGODB_TEST_URL: 'mongodb://mongodb:27017/zim_tourism_test?replicaSet=rs0'
     ports:
       - '3000:3000'
     depends_on:
       mongodb:
         condition: service_healthy
+    init: true
+    security_opt:
+      - no-new-privileges:true
     stop_grace_period: 15s
     restart: unless-stopped
     healthcheck:
@@ -21,24 +23,34 @@ services:
       timeout: 5s
       retries: 3
       start_period: 60s
-    volumes:
-      - .:/usr/src/zim-tourism-app
     networks:
       - node-network
 
   mongodb:
     image: mongo:7
-    ports:
-      - '27017:27017'
+    command: ['--replSet', 'rs0', '--bind_ip_all']
     volumes:
       - dbdata:/data/db
     networks:
       - node-network
     healthcheck:
-      test: ['CMD-SHELL', "mongosh --quiet --eval 'db.runCommand({ ping: 1 })' || exit 1"]
+      # Single-node replica set for local/CI. The healthcheck is idempotent:
+      # initiate once, then report healthy only after the node is primary.
+      test:
+        - CMD-SHELL
+        - >-
+          mongosh --quiet --eval "
+          try { rs.status().ok } catch (e) {
+          rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongodb:27017' }] });
+          }
+          db.hello().isWritablePrimary
+          " | grep -q true
       interval: 10s
-      timeout: 5s
-      retries: 5
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+    stop_grace_period: 10s
 
 volumes:
   dbdata:

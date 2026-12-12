@@ -3,11 +3,14 @@ FROM node:26-alpine
 # Node 26 images no longer guarantee a bundled Yarn; pin the project's package manager.
 RUN npm install -g yarn@1.22.22
 
-RUN mkdir -p /usr/src/zim-tourism-app && chown -R node:node /usr/src/zim-tourism-app
+# Create the app directory as the non-root runtime user.
+RUN mkdir -p /usr/src/zim-tourism-app && chown node:node /usr/src/zim-tourism-app
 
 WORKDIR /usr/src/zim-tourism-app
 
-COPY package.json yarn.lock ./
+COPY --chown=node:node package.json yarn.lock ./
+# patch-package runs in postinstall, so the patches must exist before install.
+COPY --chown=node:node patches ./patches
 
 USER node
 

@@ -1,6 +1,14 @@
-version: '3'
-
 services:
   node-app:
     container_name: zim-tourism-app-test
     command: yarn test
+    environment:
+      NODE_ENV: test
+      MONGODB_URL: 'mongodb://mongodb:27017/zim_tourism?replicaSet=rs0'
+      MONGODB_TEST_URL: 'mongodb://mongodb:27017/zim_tourism_test?replicaSet=rs0'
+    restart: 'no'
+    healthcheck:
+      disable: true
+    volumes:
+      # tests/ is excluded from the production image; mount it read-only for the test run.
+      - ./tests:/usr/src/zim-tourism-app/tests:ro

@@ -209,9 +209,9 @@ Production notes:
   production allows only `CLIENT_URL`.
 - Set `TRUST_PROXY` when running behind a reverse proxy or load balancer.
 - Do not commit `.env`; it is git-ignored.
-- Docker Compose reads `.env` and overrides `MONGODB_URL` to the bundled Mongo
-  service. It also passes other `.env` values into the container, so avoid setting
-  `NODE_ENV` there for test/prod Compose commands.
+- Docker Compose reads `.env`, overrides `MONGODB_URL` to the bundled MongoDB 7
+  replica set, and the dev/prod/test overlays set `NODE_ENV`. It also passes other
+  `.env` values into the container.
 
 ## Validation rules
 
