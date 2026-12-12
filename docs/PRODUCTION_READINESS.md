@@ -32,8 +32,10 @@ Last reviewed: 2026-12-11.
 - **2026-12-12 — P0-06 (PR #13, `feat/p0-06-reproducible-infra`):** immutable
   Compose runtime (no host source mount), MongoDB 7 single-node replica set,
   `zim_tourism` database name, removal of `vercel.json`/`.travis.yml`/dangling
-  `bin`, non-root image hardening, Compose v2 test exit handling, and a Trivy +
-  CycloneDX SBOM container-security workflow.
+  `bin`, multi-stage non-root production image with no devDependencies, Compose
+  v2 test exit handling, and a Trivy + CycloneDX SBOM workflow. The image gate
+  passes with **0 critical** findings; the high report currently shows 14 high
+  findings, including the tracked `multer` 1.x follow-up.
 - **Next up:** P0-07 observability and performance.
 
 ## Baseline
@@ -74,6 +76,9 @@ migration.
       date-library migration remains optional follow-up work.
 - [ ] Replace deprecated `xss-clean` with a maintained sanitizer or rely on
       output encoding plus a strict CSP (deferred; not audit-flagged).
+- [ ] Follow-up from the image scan: upgrade `multer` 1.4.5-lts.2 to 2.x. Trivy
+      reports multiple high-severity DoS advisories fixed in 2.x; the current
+      audit gate does not surface them.
 - [x] Make `yarn audit:prod` a blocking CI gate for production critical/high
       advisories.
 - [x] Add Dependabot for weekly dependency PRs.
