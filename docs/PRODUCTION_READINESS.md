@@ -48,8 +48,13 @@ Last reviewed: 2026-12-11.
   `POST /v1/reviews`, self-resolving profile routes, a static OpenAPI document at
   `/v1/openapi.json`, generated TypeScript schema types, and CI drift checks.
   The v2 envelope and cursor pagination remain open.
-- **Next up:** P0-08 follow-ups (v2 envelope, cursor pagination, full SDK client),
-  then P1 bookings/payments.
+- **2026-12-12 — P1a (PR #16, `feat/p1-bookings`):** booking model, per-date
+  departure capacity with atomic reservation and holds, status transitions,
+  owner/admin booking APIs, cancellation/refund-policy snapshots, USD/ZiG
+  minor-unit pricing, hold-expiry job, and booking OpenAPI/docs. Result: 41
+  suites / 307 tests pass.
+- **Next up:** P1-02 payments (Stripe/Paynow, webhooks, refunds, payouts) and
+  P1-03 notifications (email/SMS/WhatsApp outbox).
 
 ## Baseline
 
@@ -251,14 +256,14 @@ All of these must be true before calling the API production-ready:
 
 ### P1-01 — Booking domain
 
-- [ ] `Booking` model: user, tour, departure date, party size, price snapshot,
+- [x] `Booking` model: user, tour, departure date, party size, price snapshot,
       currency, status, cancellation policy, timestamps.
-- [ ] Availability inventory per departure date with capacity, holds, and
+- [x] Availability inventory per departure date with capacity, holds, and
       expiry; enforce `maxGroupSize`.
-- [ ] Status machine: `pending → confirmed → completed`, plus `cancelled` and
+- [x] Status machine: `pending → confirmed → completed`, plus `cancelled` and
       `no-show`, with allowed transitions and audit events.
-- [ ] Owner/admin booking APIs: create, list, get, cancel, complete.
-- [ ] Concurrency-safe capacity decrement (atomic update or transaction).
+- [x] Owner/admin booking APIs: create, list, get, cancel, complete, no-show.
+- [x] Concurrency-safe capacity decrement (atomic update or transaction).
 
 ### P1-02 — Payments
 
@@ -280,9 +285,10 @@ All of these must be true before calling the API production-ready:
 
 ### P1-04 — Money and locale correctness
 
-- [ ] Store amounts in minor units with an ISO currency code.
-- [ ] Support USD and ZiG with an explicit FX policy.
-- [ ] Add currency-aware filtering/sorting and display in API responses.
+- [x] Store booking amounts in minor units with an ISO currency code.
+- [x] Support USD and ZiG with an explicit no-implicit-FX policy (each tour is
+      priced in one currency; conversion is a client/operator concern).
+- [x] Add currency-aware tour filtering/sorting and booking display fields.
 
 ## P2 — Discovery, trust, and engagement
 

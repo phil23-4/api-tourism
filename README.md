@@ -32,6 +32,8 @@ and an append-only audit trail.
 - "Within radius" and "distance from point" queries for all three resources.
 - Attraction categories, top-rated aliases, aggregate statistics, and monthly tour
   plans.
+- Bookings with atomic departure capacity, pending holds, a status machine, and
+  currency-correct minor-unit price snapshots (`USD`/`ZiG`).
 - Denormalized rating caches kept in sync whenever reviews change.
 
 **Identity and access**
@@ -139,6 +141,7 @@ data anywhere real. See [docs/OPERATIONS.md#seed-data](docs/OPERATIONS.md#seed-d
 | `NODE_ENV=production yarn migrate:indexes` | One-off legacy index migration and repair |
 | `NODE_ENV=production node scripts/purge-deleted.js` | Purge records past the retention window (cron) |
 | `NODE_ENV=production node scripts/reconcile-soft-deletes.js` | Retry failed/stale deletion batches (cron) |
+| `NODE_ENV=production node scripts/expire-booking-holds.js` | Release expired pending booking holds |
 | `NODE_ENV=production node scripts/backfill-created-by.js <adminUserId>` | Assign legacy content ownership |
 | `NODE_ENV=production node scripts/backfill-author-snapshots.js` | Backfill review author snapshots |
 | `yarn docker:dev` / `yarn docker:prod` / `yarn docker:test` | Docker Compose v2 variants (dev mounts source; test exits with Jest status) |

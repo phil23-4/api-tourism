@@ -20,6 +20,9 @@ const envVarsSchema = Joi.object()
     MONGODB_SERVER_SELECTION_TIMEOUT_MS: Joi.number().integer().min(1).default(5000),
     SHUTDOWN_TIMEOUT_MS: Joi.number().integer().min(1).default(10000),
     DELETED_RETENTION_DAYS: Joi.number().integer().min(1).default(90),
+    BOOKING_HOLD_MINUTES: Joi.number().integer().min(1).default(15),
+    BOOKING_FREE_CANCELLATION_HOURS: Joi.number().integer().min(0).default(48),
+    BOOKING_REFUND_PERCENTAGE: Joi.number().min(0).max(100).default(100),
     CLIENT_URL: Joi.string().uri().default('http://localhost:3000'),
     CORS_ORIGINS: Joi.string()
       .empty('')
@@ -152,6 +155,11 @@ module.exports = {
     serverSelectionTimeoutMs: envVars.MONGODB_SERVER_SELECTION_TIMEOUT_MS,
   },
   shutdownTimeoutMs: envVars.SHUTDOWN_TIMEOUT_MS,
+  booking: {
+    holdMinutes: envVars.BOOKING_HOLD_MINUTES,
+    freeCancellationHours: envVars.BOOKING_FREE_CANCELLATION_HOURS,
+    refundPercentage: envVars.BOOKING_REFUND_PERCENTAGE,
+  },
   softDelete: {
     retentionDays: envVars.DELETED_RETENTION_DAYS,
     auditRetentionDays: envVars.AUDIT_RETENTION_DAYS,

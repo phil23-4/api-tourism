@@ -10,3 +10,4 @@ module.exports.tourService = require('./tour.service');
 module.exports.factoryService = require('./factory.service');
 module.exports.uploadService = require('./upload.service');
 module.exports.softDeleteService = require('./softDelete.service');
+module.exports.bookingService = require('./booking.service');

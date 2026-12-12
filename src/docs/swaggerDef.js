@@ -40,6 +40,7 @@ const swaggerDef = {
     { name: 'Attractions', description: 'Attractions, categories, statistics, and geo search' },
     { name: 'Tours', description: 'Guided tours, statistics, monthly plans, and geo search' },
     { name: 'Reviews', description: 'Ratings for tours and attractions' },
+    { name: 'Bookings', description: 'Departure capacity, holds, and booking lifecycle' },
     { name: 'Restore', description: 'Owner-initiated, admin-approved restoration of deleted records' },
     { name: 'Audit', description: 'Append-only administrative audit trail' },
   ],

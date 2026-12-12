@@ -149,6 +149,7 @@ MongoDB lock, so overlapping runs of those are safe.
 | Index migration | `NODE_ENV=production node scripts/migrate-indexes.js` | Once per schema release (see checklist) |
 | Backfill `createdBy` | `NODE_ENV=production node scripts/backfill-created-by.js <adminUserId>` | One-off after legacy import |
 | Backfill author snapshots | `NODE_ENV=production node scripts/backfill-author-snapshots.js` | One-off after upgrading from a version without snapshots |
+| Expire booking holds | `NODE_ENV=production node scripts/expire-booking-holds.js` | Every minute (or every 5 minutes) |
 
 Example crontab:
 
@@ -157,6 +158,8 @@ Example crontab:
 */15 * * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/reconcile-soft-deletes.js >> /var/log/api-tourism-reconcile.log 2>&1
 # daily at 02:15
 15 2 * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/purge-deleted.js >> /var/log/api-tourism-purge.log 2>&1
+# every minute
+* * * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/expire-booking-holds.js >> /var/log/api-tourism-booking-holds.log 2>&1
 ```
 
 Behavior to expect:

@@ -22,6 +22,7 @@ const createTour = {
     difficulty: Joi.string().required().valid('easy', 'medium', 'difficult'),
     price: Joi.number().min(0).required(),
     priceDiscount: Joi.number().min(0),
+    currency: Joi.string().valid('USD', 'ZiG'),
     summary: Joi.string(),
     description: Joi.string().required(),
     startDates: Joi.array().items(Joi.date()).min(1).required(),
@@ -42,6 +43,7 @@ const getTours = {
     maxGroupSize: Joi.number(),
     price: Joi.number(),
     priceDiscount: Joi.number(),
+    currency: Joi.string().valid('USD', 'ZiG'),
     ratingsAverage: Joi.alternatives().try(
       Joi.number().min(1).max(5),
       Joi.object({
@@ -52,7 +54,7 @@ const getTours = {
     slug: Joi.string(),
     attraction: Joi.string().custom(objectId),
     sortBy: Joi.string().pattern(
-      /^(ratingsAverage|attraction|difficulty|duration|maxGroupSize|price|priceDiscount|name|category)(:(asc|desc))?$/
+      /^(ratingsAverage|attraction|difficulty|duration|maxGroupSize|price|priceDiscount|currency|name|category)(:(asc|desc))?$/
     ),
     limit: Joi.number().integer().min(1).max(100),
     page: Joi.number().integer().min(1),
@@ -86,6 +88,7 @@ const updateTour = {
     difficulty: Joi.string().valid('easy', 'medium', 'difficult'),
     price: Joi.number().min(0),
     priceDiscount: Joi.number().min(0),
+    currency: Joi.string().valid('USD', 'ZiG'),
     category: Joi.string(),
     summary: Joi.string(),
     description: Joi.string(),

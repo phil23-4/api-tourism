@@ -16,6 +16,7 @@ generated from `src/routes/v1/*.js` and `src/docs/*.yml`.
 - [Destination endpoints](#destination-endpoints)
 - [Attraction endpoints](#attraction-endpoints)
 - [Tour endpoints](#tour-endpoints)
+- [Booking endpoints](#booking-endpoints)
 - [Review endpoints](#review-endpoints)
 - [Restore request endpoints](#restore-request-endpoints)
 - [Audit event endpoints](#audit-event-endpoints)
@@ -116,7 +117,7 @@ listed rights; the role/right mapping lives in `src/config/roles.js`.
 | `manageDestinations` | — | — | — | ✓ | Destination writes |
 | `manageAttractions` | — | — | — | ✓ | Attraction writes |
 | `manageTours` | — | ✓ | ✓ | ✓ | Tour writes |
-| `manageBookings` | — | — | — | ✓ | Reserved; no routes yet |
+| `manageBookings` | — | — | — | ✓ | Booking confirm/complete/no-show and admin booking access |
 | `manageGuides` | — | — | ✓ | — | Reserved; no routes yet |
 
 Notes:
@@ -821,7 +822,8 @@ for the nested collection.
 
 A tour has `name` (unique, 10–40 chars), `slug`, `category`, `duration`,
 `maxGroupSize`, `difficulty` (`easy` | `medium` | `difficult`), `price`,
-`priceDiscount` (must be below `price`), `summary`, `description`, `startDates`,
+`priceDiscount` (must be below `price`), `currency` (`USD` | `ZiG`, default USD),
+`summary`, `description`, `startDates`,
 `locations`, `guides` (users, populated; deleted guides are omitted), `attraction`,
 `mainImage`, and `images`. `ratingsAverage` and `ratingsQuantity` are denormalized
 from reviews; a new tour starts at `0`/`0`. `secretTour` is hidden from all normal
@@ -830,7 +832,7 @@ queries.
 ### `GET /v1/tours`
 
 Public. Query: `name`, `category`, `difficulty`, `attraction` (ObjectId),
-`duration`, `maxGroupSize`, `price`, `priceDiscount`, `ratingsAverage` (number or
+`duration`, `maxGroupSize`, `price`, `priceDiscount`, `currency`, `ratingsAverage` (number or
 `{gte,lte}`), `sortBy`, `limit` (≤ 100), `page`. Returns
 `{ status, tour: { results, … } }`. Secret tours are excluded.
 
@@ -844,7 +846,8 @@ Public. Query: `name`, `category`, `difficulty`, `attraction` (ObjectId),
 | `duration` | integer | Required, ≥ 1 |
 | `maxGroupSize` | integer | Required, ≥ 1 |
 | `difficulty` | string | Required: `easy`, `medium`, `difficult` |
-| `price` | number | Required, ≥ 0 |
+| `price` | number | Required, ≥ 0 (major units) |
+| `currency` | string | Optional, `USD` or `ZiG`; defaults to `USD` |
 | `description` | string | Required |
 | `startDates` | JSON array of dates | Required, ≥ 1 |
 | `locations` | JSON array | Required, ≥ 1; each `{ type, coordinates, address, description, day }` |
@@ -897,6 +900,69 @@ starts, sorted by start count and limited to 12 months.
   `{ status, results, tours: [...] }`
 - `GET /v1/tours/distances/:latLng/unit/:unit` →
   `{ results, distance: [{ _id, name, distance }] }` (secret tours excluded)
+
+## Booking endpoints
+
+A booking snapshots the tour's price in **minor units** and its ISO currency at
+creation time. Tour prices remain in major units for compatibility; a booking
+stores `unitPriceMinor` and `totalPriceMinor` (`price * 100`).
+
+Status machine:
+
+```text
+pending -> confirmed -> completed
+   |          |
+   +-> cancelled (user/admin, releases capacity)
+              +-> no-show (admin)
+```
+
+Pending bookings hold capacity until `holdExpiresAt` (default 15 minutes); the
+`bookings:expire-holds` job releases expired holds. Capacity is decremented
+atomically on `tour_departures`, so concurrent requests cannot oversell a
+departure.
+
+### `POST /v1/bookings`
+
+Authenticated. Body: `tour` (ObjectId), `departureDate` (`YYYY-MM-DD`, must be one
+of the tour's `startDates`), `partySize` (1–`maxGroupSize`), optional `notes`.
+Send an `Idempotency-Key` to make retries safe. Returns `201 { status, booking }`
+with `status: "pending"`, `paymentStatus: "unpaid"`, the price snapshot, and the
+cancellation policy snapshot.
+
+Errors: `400 INVALID_DEPARTURE`/`INVALID_PARTY_SIZE`, `404 TOUR_NOT_FOUND`,
+`409 BOOKING_CAPACITY_EXCEEDED`/`BOOKING_SOLD_OUT`/`PRICE_NOT_CONFIGURED`.
+
+### `GET /v1/bookings`
+
+Owners see their own bookings; admins see all. Filters: `status`,
+`paymentStatus`, `tour`, `from`, `to`, `sortBy`, `page`, `limit` (≤ 100).
+
+### `GET /v1/bookings/:bookingId`
+
+Owner or admin only.
+
+### `POST /v1/bookings/:bookingId/cancel`
+
+Owner or admin. Allowed from `pending` or `confirmed`; releases capacity. If the
+booking was paid, `refundStatus` and `refundAmountMinor` are calculated from the
+snapshotted policy; an admin must process the refund.
+
+### `POST /v1/bookings/:bookingId/confirm`
+
+Admin (`manageBookings`). `pending -> confirmed`; clears the hold.
+
+### `POST /v1/bookings/:bookingId/complete`
+
+Admin. `confirmed -> completed`.
+
+### `POST /v1/bookings/:bookingId/no-show`
+
+Admin. `confirmed -> no-show`.
+
+### `GET /v1/bookings/availability/:tourId`
+
+Public. Returns capacity, remaining places, and booked count for each start date;
+pass `?date=YYYY-MM-DD` to select one departure.
 
 ## Review endpoints
 
@@ -1076,6 +1142,7 @@ The routers are mounted in `src/routes/v1/index.js`:
 | `/v1/destinations` | `destination.route.js` |
 | `/v1/attractions` | `attraction.route.js` (also mounts tour and review routes) |
 | `/v1/tours` | `tour.route.js` (also mounts review routes) |
+| `/v1/bookings` | `booking.route.js` |
 | `/v1/reviews` | `review.route.js` |
 | `/v1/restore-requests` | `restoreRequest.route.js` |
 | `/v1/audit-events` | `auditEvent.route.js` |
