@@ -5,6 +5,7 @@ const logger = require('../src/config/logger');
 const { Attraction, Destination, Profile, Review, Tour, User } = require('../src/models');
 const softDeleteService = require('../src/services/softDelete.service');
 const { acquireLock, releaseLock } = require('../src/utils/jobLock');
+const { recordJobSuccess, recordJobFailure } = require('../src/utils/jobHeartbeat');
 
 const MODELS = {
   user: User,
@@ -66,6 +67,10 @@ const run = async () => {
     );
 
     console.log(`Purge complete: purged=${purged}, skipped=${skipped}`);
+    await recordJobSuccess('purge-deleted');
+  } catch (error) {
+    await recordJobFailure('purge-deleted', error).catch(() => {});
+    throw error;
   } finally {
     await releaseLock(lock);
     await mongoose.disconnect();

@@ -36,7 +36,14 @@ Last reviewed: 2026-12-11.
   v2 test exit handling, and a Trivy + CycloneDX SBOM workflow. The image gate
   passes with **0 critical** findings; the high report currently shows 14 high
   findings, including the tracked `multer` 1.x follow-up.
-- **Next up:** P0-07 observability and performance.
+- **2026-12-12 — P0-07 (PR #14, `feat/p0-07-observability`):**
+  token-protected Prometheus metrics, OpenTelemetry tracing, optional Sentry,
+  SLO/alert rules + Grafana dashboard, a k6 read/write load test, job heartbeat
+  metrics, and a mongodump/mongorestore restore drill. Result: 38 suites / 284
+  tests pass; the local restore drill passed against the seeded local database
+  (11 collections, 171 documents); the staging load-test baseline and staging
+  restore drill remain to be executed.
+- **Next up:** P0-08 API contract stability, then P1 bookings/payments.
 
 ## Baseline
 
@@ -182,19 +189,24 @@ builds the image, scans it, and publishes the SBOM.
 
 ### P0-07 — Observability and performance
 
-- [ ] Add structured request metrics (latency, status, route) and a
-      Prometheus-compatible `/metrics` endpoint protected from public access.
-- [ ] Add tracing (OpenTelemetry) across HTTP, Mongo, and Cloudinary calls.
-- [ ] Add error tracking (Sentry or equivalent) with release and request ID.
-- [ ] Define SLOs and alerts for `/ready`, 5xx rate, p95 latency, and job
-      staleness.
-- [ ] Add a load test (k6/artillery) for the read paths and one write path;
-      record a baseline before launch.
-- [ ] Test backup restore, not just backup creation.
+- [x] Add structured request metrics (latency, status, route) and a
+      Prometheus-compatible `/metrics` endpoint protected by a bearer token.
+- [x] Add tracing (OpenTelemetry) across HTTP and MongoDB; Cloudinary is covered
+      by the HTTP instrumentation.
+- [x] Add optional Sentry error tracking with release and request ID.
+- [x] Define SLOs and Prometheus alerts for `/ready`, 5xx rate, p95 latency, and
+      stale purge/reconcile heartbeats, plus a Grafana dashboard.
+- [x] Add a k6 load test for read paths and a self-service write path, with a
+      manual GitHub Actions workflow.
+- [ ] Record the staging load-test baseline (p95, failure rate, request rate).
+- [x] Add a `mongodump`/`mongorestore` restore drill script with collection-count
+      verification.
+- [ ] Execute the restore drill against a staging backup and record the result.
 
 **Acceptance:** a staging failure produces an alert and a trace; the load test
 meets the agreed p95 target at 2× expected launch traffic; a restore drill is
-recorded.
+recorded. The instrumentation and harnesses are implemented; P0-07 remains open
+until the staging baseline and restore-drill result are attached.
 
 ### P0-08 — API contract stability
 

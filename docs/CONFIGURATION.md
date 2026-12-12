@@ -11,6 +11,7 @@ process exit immediately with `Config validation error: …`.
 - [Core variables](#core-variables)
 - [Database variables](#database-variables)
 - [JWT and token variables](#jwt-and-token-variables)
+- [Observability variables](#observability-variables)
 - [Email variables](#email-variables)
 - [Cloudinary variables](#cloudinary-variables)
 - [Stripe variables](#stripe-variables)
@@ -129,6 +130,30 @@ The same reset-password expiration is used for account-restore tokens. Tokens ar
 secret must be at least 32 characters and must not be one of the documented
 sample values; startup fails otherwise.
 
+## Observability variables
+
+| Variable | Required | Default | Description |
+| --- | --- | --- | --- |
+| `METRICS_ENABLED` | No | `false` | Expose Prometheus metrics at `/metrics` |
+| `METRICS_TOKEN` | When metrics are enabled in production | — | Bearer token for `/metrics`; minimum 16 characters |
+| `OTEL_ENABLED` | No | `false` | Enable OpenTelemetry tracing |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | No | OTel exporter default | OTLP/HTTP trace endpoint |
+| `OTEL_SERVICE_NAME` | No | `zim-tourism-api` | `service.name` resource attribute |
+| `OTEL_SAMPLE_RATE` | No | `0.1` | Root trace sampling ratio (0–1) |
+| `SENTRY_DSN` | No | — | Enables Sentry error reporting when set |
+| `SENTRY_ENVIRONMENT` | No | `NODE_ENV` | Sentry environment tag |
+| `RELEASE` | No | `zim-tourism-app@1.0.0` | Release attached to Sentry events and traces |
+
+`/metrics` is disabled by default and returns `404` when disabled. In production,
+enabling it without `METRICS_TOKEN` fails startup. Scrapers must send
+`Authorization: Bearer $METRICS_TOKEN` (or `X-Metrics-Token`). See
+[monitoring/README.md](../monitoring/README.md) for Prometheus, alert, and
+dashboard setup.
+
+Tracing starts before Express and Mongoose load, so HTTP and MongoDB calls are
+instrumented. Health, readiness, and metrics requests are excluded from incoming
+HTTP traces. Sentry is optional and only captures 5xx errors when a DSN is set.
+
 ## Email variables
 
 | Variable | Required | Default | Description |
@@ -208,6 +233,10 @@ Production notes:
 - Set `CORS_ORIGINS` if more than one browser origin calls the API. Without it,
   production allows only `CLIENT_URL`.
 - Set `TRUST_PROXY` when running behind a reverse proxy or load balancer.
+- Set `METRICS_ENABLED=true` and a random `METRICS_TOKEN` (≥ 16 chars) only
+  when Prometheus is configured to scrape `/metrics`.
+- Set `OTEL_ENABLED=true` and `OTEL_EXPORTER_OTLP_ENDPOINT` when an OTLP collector
+  is available. Set `SENTRY_DSN` to enable error tracking.
 - Do not commit `.env`; it is git-ignored.
 - Docker Compose reads `.env`, overrides `MONGODB_URL` to the bundled MongoDB 7
   replica set, and the dev/prod/test overlays set `NODE_ENV`. It also passes other
@@ -219,6 +248,9 @@ Production notes:
   `CORS_ORIGINS`.
 - `MONGODB_*` values, `CLIENT_URL`, and `NODE_ENV` are validated as URIs/enums.
 - `CORS_ORIGINS` entries must be `http(s)` origins (`*` is allowed explicitly).
+- `METRICS_TOKEN` must be at least 16 characters when set, and is required when
+  `METRICS_ENABLED=true` in production.
+- `OTEL_SAMPLE_RATE` must be between 0 and 1.
 - Numeric defaults apply when a variable is absent; invalid values fail startup.
 - Config errors print the offending key, for example:
 

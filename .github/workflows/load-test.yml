@@ -1,0 +1,25 @@
+name: Load Test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  k6:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install k6
+        uses: grafana/setup-k6-action@v1.3.0
+
+      - name: Run load test
+        run: k6 run loadtest/api.js
+        env:
+          BASE_URL: ${{ secrets.LOAD_TEST_BASE_URL }}
+          EMAIL: ${{ secrets.LOAD_TEST_EMAIL }}
+          PASSWORD: ${{ secrets.LOAD_TEST_PASSWORD }}

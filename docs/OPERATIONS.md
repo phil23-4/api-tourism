@@ -180,8 +180,9 @@ Behavior to expect:
 1. **Back up MongoDB** (`mongodump`) before deploying schema/index changes.
 2. **Set production env**: `NODE_ENV=production`, `JWT_SECRET` (≥ 32 random
    characters), Mongo URI, `CLIENT_URL`, `CORS_ORIGINS` (if more than one
-   browser origin), `TRUST_PROXY` (when behind a proxy), SMTP, Cloudinary. Never
-   reuse `.env.example` secrets.
+   browser origin), `TRUST_PROXY` (when behind a proxy), SMTP, Cloudinary. Set
+   `METRICS_*`, `OTEL_*`, and `SENTRY_DSN` if the observability stack is enabled.
+   Never reuse `.env.example` secrets.
 3. **Install**: `yarn install --frozen-lockfile` (Docker does this with
    `HUSKY=0` outside a git checkout).
 4. **Audit**: run `yarn audit:prod`; any unallowlisted critical/high advisory
@@ -229,16 +230,36 @@ Behavior to expect:
 | --- | --- | --- |
 | Liveness | `GET /health` → 200 | Process is up; use for container restarts |
 | Readiness | `GET /ready` → 200/503 | Mongo connected and answering `ping`; use for traffic admission |
-| Response latency | Access logs / proxy metrics | Watch list endpoints and `$geoNear` queries |
-| Error rate | Winston `error`/`warn` logs, proxy 5xx rate | `500` indicates a bug; `503` readiness points at Mongo |
+| Metrics | `GET /metrics` with bearer token | Prometheus request rate, latency, 5xx ratio, DB readiness, job freshness |
+| Traces | OTLP endpoint | HTTP and MongoDB spans when `OTEL_ENABLED=true` |
+| Errors | Sentry | 5xx errors carry request ID, method, route, and release |
+| Response latency | Prometheus histogram / access logs | Watch list endpoints and `$geoNear` queries |
+| Error rate | Prometheus 5xx ratio, Winston logs | `500` indicates a bug; `503` readiness points at Mongo |
 | `429` rate | Access logs | Production limiters: auth is per IP, uploads are per account, and both return the standard JSON error envelope |
 | PM2 restarts | `pm2 status`, `pm2 logs` | Investigate memory limits or repeated crashes |
 | Stale batches | `deletion_batches` with `status != completed` | Reconcile job should clear; alert if persistent |
 | Audit growth | `audit_events` count | TTL handles retention; verify index exists |
 
-Suggested alerting: `/ready` failing for > 2 minutes, 5xx rate above baseline for
-15 minutes, PM2 restart count increasing, and any `unhandledRejection`/
-`uncaughtException` log (these exit the process by design).
+Prometheus rules live in [monitoring/alerts.yml](../monitoring/alerts.yml); the
+SLOs and dashboard are documented in [monitoring/README.md](../monitoring/README.md).
+Suggested alerting: `/ready` failing for > 2 minutes, 5xx ratio above 2% for
+10 minutes, p95 above 500 ms for 10 minutes, stale purge/reconcile heartbeats,
+and any `unhandledRejection`/`uncaughtException` log (these exit the process by
+design).
+
+### Load test
+
+Run the k6 read/write scenario against staging with a dedicated load-test
+account:
+
+```bash
+BASE_URL=https://staging-api.example.com EMAIL=loadtest@example.com PASSWORD='...' \
+  k6 run loadtest/api.js
+```
+
+Record the k6 summary as the baseline. The **Load Test** GitHub Actions workflow
+is manual and uses `LOAD_TEST_BASE_URL`, `LOAD_TEST_EMAIL`, and
+`LOAD_TEST_PASSWORD` secrets. See [loadtest/README.md](../loadtest/README.md).
 
 ## Logging
 
@@ -270,6 +291,22 @@ Suggested alerting: `/ready` failing for > 2 minutes, 5xx rate above baseline fo
   managed replica set for production recovery objectives.
 - Test restores in staging. Never run purge for the first time directly in
   production.
+
+### Restore drill
+
+`scripts/restore-drill.sh` dumps the source database, restores it into a
+throwaway database whose name ends with `_restore_drill`, compares collection
+counts, and drops the throwaway database. It requires `mongodump`,
+`mongorestore`, and `mongosh`.
+
+```bash
+SOURCE_MONGODB_URL='mongodb://.../zim_tourism' \
+RESTORE_DRILL_URL='mongodb://.../zim_tourism_restore_drill' \
+  yarn restore:drill
+```
+
+Run it against a staging dump on a schedule (or after schema changes), not
+against production directly.
 
 ## Security operations
 

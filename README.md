@@ -20,6 +20,7 @@ and an append-only audit trail.
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Request flow, data model, soft-delete engine, uploads, jobs, extension guide |
 | [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | Every environment variable, defaults, and validation rules |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | Setup, seeding, cron jobs, deployment, runbook, backups |
+| [monitoring/README.md](monitoring/README.md) | Metrics, SLOs, Prometheus alerts, and Grafana dashboard |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Local workflow, conventions, tests, review checklist |
 | [Swagger UI](#api-documentation) | Interactive spec at `/v1/docs` (development only) |
 
@@ -52,6 +53,8 @@ and an append-only audit trail.
 - Centralized error handling with `{ code, message }` responses.
 - Request IDs, structured logging, security headers, sanitization, CORS,
   compression, and production-only rate limiting.
+- Prometheus metrics at a token-protected `/metrics`, OpenTelemetry tracing, and
+  optional Sentry error tracking with request IDs.
 - `/health` and `/ready` probes, MongoDB retry/backoff, graceful shutdown, and
   cross-process job locks.
 - Docker, PM2, and GitHub Actions CI; Jest unit + integration suites.
@@ -69,6 +72,7 @@ and an append-only audit trail.
 | Email | Nodemailer |
 | Docs | swagger-jsdoc + swagger-ui-express |
 | Logging | Winston + Morgan |
+| Observability | prom-client, OpenTelemetry, Sentry |
 | Tests | Jest 30 + Supertest |
 | Tooling | ESLint (Airbnb) + Prettier, Husky, lint-staged, patch-package |
 
@@ -134,6 +138,8 @@ data anywhere real. See [docs/OPERATIONS.md#seed-data](docs/OPERATIONS.md#seed-d
 | `NODE_ENV=production node scripts/backfill-created-by.js <adminUserId>` | Assign legacy content ownership |
 | `NODE_ENV=production node scripts/backfill-author-snapshots.js` | Backfill review author snapshots |
 | `yarn docker:dev` / `yarn docker:prod` / `yarn docker:test` | Docker Compose v2 variants (dev mounts source; test exits with Jest status) |
+| `yarn restore:drill` | Dump/restore into a throwaway database and compare collection counts |
+| `k6 run loadtest/api.js` | Read/write load test against staging |
 
 Docker commands require Docker Compose v2 (`docker compose`). The base Compose
 file runs the immutable image; the development overlay is the only one that
@@ -214,11 +220,14 @@ The full rights matrix and the self-service rules for `/users/:userId` are in
 │   │   └── plugins/        # toJSON, paginate, softDelete
 │   ├── routes/v1/          # Routers, Swagger annotations, mounting
 │   ├── services/           # Business logic, integrations, soft-delete engine
+│   ├── observability/      # Prometheus metrics, Sentry, OpenTelemetry
 │   ├── utils/              # ApiError, catchAsync, retry, health, multer, jobLock
 │   └── public/assets/      # Historical sample images (not served)
 ├── scripts/                # Seed, purge, reconcile, migrations, backfills
 ├── tests/                  # Jest unit and integration suites, fixtures
 ├── docs/                   # API, architecture, configuration, operations guides
+├── monitoring/             # Prometheus rules, SLOs, Grafana dashboard
+├── loadtest/               # k6 read/write load test
 ├── patches/                # patch-package patches
 └── .github/workflows/      # CI + container security/SBOM workflows
 ```

@@ -1,3 +1,12 @@
+const { initSentry, shutdownSentry } = require('./observability/sentry');
+const { startTracing, shutdownTracing } = require('./observability/tracing');
+
+// Error tracking and tracing must initialize before Express and Mongoose load.
+initSentry();
+startTracing();
+
+// Observability must initialize before Express and Mongoose are imported.
+// eslint-disable-next-line import/order
 const mongoose = require('mongoose');
 const app = require('./app');
 const config = require('./config/config');
@@ -50,6 +59,8 @@ const shutdown = async (reason, exitCode = 0) => {
       await closePromise;
     }
     await mongoose.disconnect();
+    await shutdownTracing();
+    await shutdownSentry();
     clearTimeout(forceExit);
     logger.info('Shutdown complete');
     process.exit(exitCode);
