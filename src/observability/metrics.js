@@ -101,7 +101,7 @@ const metricsEndpoint = async (req, res, next) => {
   if (!config.metrics.enabled) return next();
 
   if (config.metrics.token && !isMetricsAuthorized(tokenFromRequest(req), config.metrics.token)) {
-    return res.status(401).json({ code: 401, message: 'Unauthorized' });
+    return res.status(401).json({ code: 401, errorCode: 'UNAUTHORIZED', message: 'Unauthorized' });
   }
 
   await refreshJobMetrics();

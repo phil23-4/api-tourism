@@ -43,7 +43,13 @@ Last reviewed: 2026-12-11.
   tests pass; the local restore drill passed against the seeded local database
   (11 collections, 171 documents); the staging load-test baseline and staging
   restore drill remain to be executed.
-- **Next up:** P0-08 API contract stability, then P1 bookings/payments.
+- **2026-12-12 — P0-08 (PR #15, `feat/p0-08-contract-hardening`):** stable
+  `errorCode` values, `Idempotency-Key` replay for review creation, flat
+  `POST /v1/reviews`, self-resolving profile routes, a static OpenAPI document at
+  `/v1/openapi.json`, generated TypeScript schema types, and CI drift checks.
+  The v2 envelope and cursor pagination remain open.
+- **Next up:** P0-08 follow-ups (v2 envelope, cursor pagination, full SDK client),
+  then P1 bookings/payments.
 
 ## Baseline
 
@@ -211,17 +217,19 @@ until the staging baseline and restore-drill result are attached.
 ### P0-08 — API contract stability
 
 - [ ] Normalise response envelopes in a `v2` (keep `v1` compatible).
-- [ ] Introduce stable string error codes alongside numeric HTTP status.
-- [ ] Publish a static OpenAPI document in production (behind auth or as a
-      build artifact) and generate a TypeScript SDK/client.
-- [ ] Add `Idempotency-Key` support for future booking/payment POSTs.
-- [ ] Fix the unusable root profile routes and the flat `POST /v1/reviews`
-      path, or remove them in `v2`.
+- [x] Introduce stable string error codes alongside numeric HTTP status.
+- [~] Publish a static OpenAPI document at `/v1/openapi.json` and generate
+      TypeScript schema types in `sdk/`; a full generated client wrapper is still
+      open.
+- [x] Add `Idempotency-Key` support (wired to review creation and reusable for
+      future booking/payment POSTs).
+- [x] Fix the unusable root profile routes and the flat `POST /v1/reviews` path.
 - [ ] Add cursor pagination for large collections.
 
 **Acceptance:** clients can rely on documented envelopes and error codes; the
 OpenAPI document matches the integration tests; duplicate POSTs with the same
-idempotency key have one effect.
+idempotency key have one effect. The additive v1 hardening is implemented; the
+v2 envelope and cursor pagination remain open.
 
 ## Launch gate
 

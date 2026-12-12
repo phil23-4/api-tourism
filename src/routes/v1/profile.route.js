@@ -8,12 +8,24 @@ const parseJsonFields = require('../../middlewares/parseJsonFields');
 const uploadFiles = require('../../middlewares/upload');
 const { uploadLimiter } = require('../../middlewares/rateLimiter');
 const { TRANSFORMATIONS } = require('../../services/upload.service');
+const ApiError = require('../../utils/ApiError');
+
+// Resolve the authenticated user's profile so the collection root routes and
+// /me work without requiring the caller to know the profile id.
+const resolveMyProfile = (req, res, next) => {
+  // The legacy /v1/users/:profileId/profile mount already supplies the id.
+  if (req.params.profileId) return next();
+  const profile = req.user && req.user.profile;
+  if (!profile) return next(new ApiError(404, 'Profile not found', true, '', 'PROFILE_NOT_FOUND'));
+  req.params.profileId = (profile._id || profile).toString();
+  return next();
+};
 
 const router = express.Router({ mergeParams: true });
 
 router
   .route('/')
-  .get(auth('manageUser'), validate(profileValidation.getProfile), profileController.getProfile)
+  .get(auth('manageUser'), resolveMyProfile, validate(profileValidation.getProfile), profileController.getProfile)
   .post(
     auth('manageUser'),
     uploadLimiter,
@@ -25,6 +37,7 @@ router
   )
   .patch(
     auth('manageUser'),
+    resolveMyProfile,
     uploadLimiter,
     singleFile('tourism/users', 'photo'),
     parseJsonFields(['personal_info', 'contact_details', 'emergency_contacts']),
@@ -32,7 +45,22 @@ router
     uploadFiles({ transformation: TRANSFORMATIONS.userPhoto }),
     profileController.updateProfile
   )
-  .delete(auth('manageUser'), validate(profileValidation.deleteProfile), profileController.deleteProfile);
+  .delete(auth('manageUser'), resolveMyProfile, validate(profileValidation.deleteProfile), profileController.deleteProfile);
+
+router
+  .route('/me')
+  .get(auth('manageUser'), resolveMyProfile, validate(profileValidation.getProfile), profileController.getProfile)
+  .patch(
+    auth('manageUser'),
+    resolveMyProfile,
+    uploadLimiter,
+    singleFile('tourism/users', 'photo'),
+    parseJsonFields(['personal_info', 'contact_details', 'emergency_contacts']),
+    validate(profileValidation.updateProfile),
+    uploadFiles({ transformation: TRANSFORMATIONS.userPhoto }),
+    profileController.updateProfile
+  )
+  .delete(auth('manageUser'), resolveMyProfile, validate(profileValidation.deleteProfile), profileController.deleteProfile);
 
 // Canonical /v1/profiles/:profileId routes. The root routes above remain for
 // the legacy /v1/users/:profileId/profile mount.

@@ -244,3 +244,65 @@ describe('Review routes', () => {
     });
   });
 });
+
+describe('flat review creation and idempotency', () => {
+  test('should create a review through the flat POST /v1/reviews route', async () => {
+    await insertUsers([userOne]);
+    const tour = await createTour();
+
+    const res = await request(app)
+      .post('/v1/reviews')
+      .set('Authorization', `Bearer ${userOneAccessToken}`)
+      .send({ tour: tour._id.toHexString(), review: 'A flat-route review is valid', rating: 5 })
+      .expect(httpStatus.CREATED);
+
+    expect(res.body.review.tour).toBe(tour._id.toHexString());
+    expect(await Review.countDocuments({ tour: tour._id })).toBe(1);
+  });
+
+  test('should replay the same Idempotency-Key without creating a second review', async () => {
+    await insertUsers([userOne]);
+    const tour = await createTour();
+    const body = { tour: tour._id.toHexString(), review: 'An idempotent review body', rating: 5 };
+
+    const first = await request(app)
+      .post('/v1/reviews')
+      .set('Authorization', `Bearer ${userOneAccessToken}`)
+      .set('Idempotency-Key', 'review-key-0001')
+      .send(body)
+      .expect(httpStatus.CREATED);
+
+    const second = await request(app)
+      .post('/v1/reviews')
+      .set('Authorization', `Bearer ${userOneAccessToken}`)
+      .set('Idempotency-Key', 'review-key-0001')
+      .send(body)
+      .expect(httpStatus.CREATED);
+
+    expect(second.headers['idempotent-replayed']).toBe('true');
+    expect(second.body.review.id).toBe(first.body.review.id);
+    expect(await Review.countDocuments({ tour: tour._id })).toBe(1);
+  });
+
+  test('should reject reuse of an Idempotency-Key with a different body', async () => {
+    await insertUsers([userOne]);
+    const tour = await createTour();
+
+    await request(app)
+      .post('/v1/reviews')
+      .set('Authorization', `Bearer ${userOneAccessToken}`)
+      .set('Idempotency-Key', 'review-key-0002')
+      .send({ tour: tour._id.toHexString(), review: 'The first idempotent body', rating: 5 })
+      .expect(httpStatus.CREATED);
+
+    const res = await request(app)
+      .post('/v1/reviews')
+      .set('Authorization', `Bearer ${userOneAccessToken}`)
+      .set('Idempotency-Key', 'review-key-0002')
+      .send({ tour: tour._id.toHexString(), review: 'A different idempotent body', rating: 4 })
+      .expect(httpStatus.CONFLICT);
+
+    expect(res.body.errorCode).toBe('IDEMPOTENCY_KEY_REUSED');
+    expect(await Review.countDocuments({ tour: tour._id })).toBe(1);
+  });
+});

@@ -128,7 +128,11 @@ const updateDocById = async (Model, docId, updateBody) => {
  * @throws {ApiError} If the document is not found or if the email is already taken.
  */
 const updateDoc = async (Model, docId, updateBody) => {
-  const doc = await Model.findByIdAndUpdate(docId, { $set: updateBody }, { new: true, runValidators: true }).select('-__v');
+  const doc = await Model.findByIdAndUpdate(
+    docId,
+    { $set: updateBody },
+    { returnDocument: 'after', runValidators: true }
+  ).select('-__v');
 
   if (!doc) throw new ApiError(httpStatus.NOT_FOUND, `${Model.modelName} not found`);
   if (updateBody.email && (await Model.isEmailTaken(updateBody.email, docId))) {

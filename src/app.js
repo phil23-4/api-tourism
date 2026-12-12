@@ -59,7 +59,7 @@ app.disable('x-powered-by');
 const allowedOrigins = config.cors.origins;
 const allowAllOrigins = allowedOrigins.includes('*');
 const corsOptions = {
-  exposedHeaders: ['X-Request-Id', 'X-Deletion-Batch-Id'],
+  exposedHeaders: ['X-Request-Id', 'X-Deletion-Batch-Id', 'Idempotent-Replayed'],
   origin: allowAllOrigins
     ? '*'
     : (origin, callback) => {

@@ -86,6 +86,7 @@ describe('Error middlewares', () => {
       expect(next).toHaveBeenCalledWith(
         expect.objectContaining({
           statusCode: httpStatus.CONFLICT,
+          errorCode: 'DUPLICATE_KEY',
           message: 'Duplicate field value',
           isOperational: true,
         })

@@ -21,6 +21,7 @@ and an append-only audit trail.
 | [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | Every environment variable, defaults, and validation rules |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | Setup, seeding, cron jobs, deployment, runbook, backups |
 | [monitoring/README.md](monitoring/README.md) | Metrics, SLOs, Prometheus alerts, and Grafana dashboard |
+| [docs/openapi.json](docs/openapi.json) / [sdk/README.md](sdk/README.md) | Generated OpenAPI document and TypeScript types |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Local workflow, conventions, tests, review checklist |
 | [Swagger UI](#api-documentation) | Interactive spec at `/v1/docs` (development only) |
 
@@ -50,7 +51,10 @@ and an append-only audit trail.
 
 **Operations and quality**
 - Joi validation on `params`, `query`, and `body`; unknown fields are stripped.
-- Centralized error handling with `{ code, message }` responses.
+- Centralized error handling with `{ code, errorCode, message }` responses and
+  stable machine-readable error codes.
+- Idempotent review creation with `Idempotency-Key`, plus a flat review route and
+  self-resolving profile routes.
 - Request IDs, structured logging, security headers, sanitization, CORS,
   compression, and production-only rate limiting.
 - Prometheus metrics at a token-protected `/metrics`, OpenTelemetry tracing, and
@@ -139,6 +143,7 @@ data anywhere real. See [docs/OPERATIONS.md#seed-data](docs/OPERATIONS.md#seed-d
 | `NODE_ENV=production node scripts/backfill-author-snapshots.js` | Backfill review author snapshots |
 | `yarn docker:dev` / `yarn docker:prod` / `yarn docker:test` | Docker Compose v2 variants (dev mounts source; test exits with Jest status) |
 | `yarn restore:drill` | Dump/restore into a throwaway database and compare collection counts |
+| `yarn openapi:generate` / `yarn sdk:generate` | Regenerate `docs/openapi.json` / `sdk/schema.d.ts` |
 | `k6 run loadtest/api.js` | Read/write load test against staging |
 
 Docker commands require Docker Compose v2 (`docker compose`). The base Compose
@@ -225,9 +230,10 @@ The full rights matrix and the self-service rules for `/users/:userId` are in
 │   └── public/assets/      # Historical sample images (not served)
 ├── scripts/                # Seed, purge, reconcile, migrations, backfills
 ├── tests/                  # Jest unit and integration suites, fixtures
-├── docs/                   # API, architecture, configuration, operations guides
+├── docs/                   # API, architecture, configuration, operations guides; OpenAPI JSON
 ├── monitoring/             # Prometheus rules, SLOs, Grafana dashboard
 ├── loadtest/               # k6 read/write load test
+├── sdk/                    # Generated TypeScript API types
 ├── patches/                # patch-package patches
 └── .github/workflows/      # CI + container security/SBOM workflows
 ```

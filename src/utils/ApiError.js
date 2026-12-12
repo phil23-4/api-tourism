@@ -1,7 +1,10 @@
+const { codeForStatus } = require('./errorCodes');
+
 class ApiError extends Error {
-  constructor(statusCode, message, isOperational = true, stack = '') {
+  constructor(statusCode, message, isOperational = true, stack = '', errorCode = '') {
     super(message);
     this.statusCode = statusCode;
+    this.errorCode = errorCode || codeForStatus(statusCode);
     this.isOperational = isOperational;
     if (stack) {
       this.stack = stack;
