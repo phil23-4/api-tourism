@@ -62,7 +62,7 @@ and an append-only audit trail.
 | --- | --- |
 | Runtime | Node.js 26, CommonJS |
 | Framework | Express 4 |
-| Database | MongoDB with Mongoose 8 |
+| Database | MongoDB with Mongoose 9 |
 | Auth | Passport JWT (`passport-jwt`), bcryptjs |
 | Validation | Joi 17 |
 | Media | Multer (memory) + Sharp + Cloudinary |
@@ -74,7 +74,7 @@ and an append-only audit trail.
 
 ## Quick start
 
-**Prerequisites:** Node.js 26, Yarn 1.22, and MongoDB 4.2+ (local, Docker, or
+**Prerequisites:** Node.js 26, Yarn 1.22, and MongoDB 7+ (local, Docker, or
 Atlas). Cloudinary and SMTP are only needed for uploads and emails.
 
 ```bash
@@ -124,7 +124,7 @@ data anywhere real. See [docs/OPERATIONS.md#seed-data](docs/OPERATIONS.md#seed-d
 | `yarn test:watch` | Jest watch mode |
 | `yarn coverage` | Coverage report (text, lcov, clover, html) |
 | `yarn coverage:coveralls` | Coverage upload to Coveralls |
-| `yarn audit:prod` | Audit production dependencies for critical/high advisories |
+| `yarn audit:prod` | Audit production dependencies; fails on unallowlisted critical/high advisories |
 | `yarn lint` / `yarn lint:fix` | ESLint check / auto-fix |
 | `yarn prettier` / `yarn prettier:fix` | Prettier check / write |
 | `NODE_ENV=development yarn seed:zimbabwe` | Idempotent demo data seed |

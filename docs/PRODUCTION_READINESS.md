@@ -23,8 +23,14 @@ Last reviewed: 2026-12-11.
   runtime upgrades and removal of unused `jshint`. Production audit reduced from
   5 critical / 70 high to 3 critical / 43 high (unique); 31 suites / 255 tests
   still pass.
-- **Next up:** P0-01b major upgrades + blocking audit gate, then P0-06 deployment
-  reproducibility and P0-07 observability.
+- **2026-12-12 — P0-01b (PR #3, `feat/p0-01b-major-upgrades`):** major upgrades
+  (`jsonwebtoken` 9, `nodemailer` 10, `sharp` 0.35, `pm2` 7), Mongoose 9 /
+  MongoDB driver 7 with middleware migration, `cross-env` moved to
+  devDependencies, Compose MongoDB bumped to 7, and a blocking `audit:prod` CI
+  gate added. Audit is now **0 critical / 0 high unallowlisted**; 3 PM2
+  transitive highs are allowlisted until 2027-03-31.
+- **Next up:** P0-06 deployment reproducibility (bind mount, database name,
+  replica set) and P0-07 observability.
 
 ## Baseline
 
@@ -37,7 +43,7 @@ Measured on `master` at `d64403e` before the first P0 PR:
 | Coverage | 92.0% lines, 71.1% branches, 89.7% functions |
 | `yarn audit --groups dependencies` | 217 advisories (158 unique: 5 critical, 70 high) |
 | Local Node | 24.13.1 vs `engines.node >=26`; commands need `--ignore-engines` locally |
-| Deployment targets | CI/Docker use Node 26 and MongoDB 7; Compose still pins MongoDB 4.2.1 |
+| Deployment targets | CI/Docker use Node 26; Compose now uses MongoDB 7, but still binds the host source tree (P0-06) |
 
 The baseline is healthy for a content API. The gaps below are about production
 safety and the missing booking/payment domain, not code structure.
@@ -54,22 +60,25 @@ migration.
       13.15, moment 2.31, multer 1.4.5-lts.2, express-rate-limit 5.5,
       swagger-jsdoc 6.3, swagger-ui-express 4.6; removed unused `jshint`; added
       `yarn audit:prod` and Dependabot.
-- [ ] **P0-01b — major upgrades + blocking gate (PR #3):** `jsonwebtoken` 9,
-      `nodemailer` 10, `sharp` 0.35, `pm2` 7, Mongoose 9/MongoDB driver 7 (or a
-      documented SRV allowlist), and move `cross-env` to devDependencies.
-      Replace `xss-clean`; make `yarn audit:prod` blocking in CI.
+- [x] **P0-01b — major upgrades + blocking gate (PR #3):** `jsonwebtoken` 9,
+      `nodemailer` 10, `sharp` 0.35, `pm2` 7, Mongoose 9 / MongoDB driver 7;
+      migrated model middleware to Mongoose 9's promise/sync style; moved
+      `cross-env` to devDependencies; bumped Compose MongoDB to 7; added
+      `scripts/audit-production.js` with a dated allowlist and made
+      `yarn audit:prod` a blocking CI step.
 - [x] Upgrade `moment` to ≥ 2.29.4 as an interim step (2.31 installed); a native
       date-library migration remains optional follow-up work.
 - [ ] Replace deprecated `xss-clean` with a maintained sanitizer or rely on
-      output encoding plus a strict CSP.
-- [ ] Make `yarn audit:prod` a blocking CI gate for production critical/high
+      output encoding plus a strict CSP (deferred; not audit-flagged).
+- [x] Make `yarn audit:prod` a blocking CI gate for production critical/high
       advisories.
 - [x] Add Dependabot for weekly dependency PRs.
 
 **Acceptance:** P0-01a passes lint and the full test suite without new audit
 criticals. P0-01b makes `yarn audit:prod` blocking and reports zero
 unallowlisted critical/high findings; every allowlist entry has an owner,
-reason, and expiry date.
+reason, and expiry date. The three PM2 transitive advisories are allowlisted
+until 2027-03-31 and are not on the HTTP request path.
 
 ### P0-02 — Production configuration and secrets
 
@@ -145,7 +154,8 @@ the target at `0/0`, not `4.5/0`.
 
 - [ ] Remove the source bind mount from the production Compose path so the
       immutable image is what runs.
-- [ ] Pin MongoDB 7+ (replica set) in Compose, matching CI.
+- [~] Pin MongoDB 7+ (replica set) in Compose: the image is now `mongo:7` and
+      matches CI; a replica set and transaction-ready configuration remain open.
 - [ ] Replace the leftover `node-boilerplate` database name.
 - [ ] Remove `vercel.json`, `.travis.yml`, and the dangling `package.json`
       `bin` entry, or document them as unsupported.

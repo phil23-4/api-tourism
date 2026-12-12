@@ -60,9 +60,8 @@ destinationSchema.virtual('includesAttraction', {
 });
 
 // DOCUMENT MIDDLEWARE: runs before .save() and .create() !.update()
-destinationSchema.pre('save', function (next) {
+destinationSchema.pre('save', function () {
   this.slug = slugify(this.name, { lower: true });
-  next();
 });
 
 /**

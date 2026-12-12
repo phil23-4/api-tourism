@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const os = require('os');
 const config = require('../../src/config/config');
 const models = require('../../src/models');
 
@@ -25,7 +26,10 @@ const getTestDatabaseUrl = () => {
 
 const setupTestDB = () => {
   beforeAll(async () => {
-    await mongoose.connect(getTestDatabaseUrl());
+    // Driver 7 resolves its OS adapter with a dynamic import, which Jest's
+    // CommonJS runtime cannot execute. Supplying the adapter keeps HANDSHAKE
+    // client metadata valid in tests without mocking the driver.
+    await mongoose.connect(getTestDatabaseUrl(), { runtimeAdapters: { os } });
     // Wait for unique/geospatial/TTL indexes before tests query them.
     await Promise.all(Object.values(models).map((model) => model.init()));
   });

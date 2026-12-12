@@ -120,13 +120,12 @@ attractionSchema.virtual('tours', {
 });
 
 // DOCUMENT MIDDLEWARE: runs before .save() and .create() !.update()
-attractionSchema.pre('save', function (next) {
+attractionSchema.pre('save', function () {
   this.slug = slugify(this.attractionName, { lower: true });
-  next();
 });
 
 // QUERY MIDDLEWARE:
-attractionSchema.pre(/^find/, function (next) {
+attractionSchema.pre(/^find/, function () {
   if (!this.getOptions().includeDeleted) {
     this.populate({
       path: 'destination',
@@ -134,7 +133,6 @@ attractionSchema.pre(/^find/, function (next) {
       match: { deletedAt: null },
     });
   }
-  next();
 });
 /**
  * @typedef Attraction

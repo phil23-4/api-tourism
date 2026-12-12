@@ -1,0 +1,23 @@
+[
+  {
+    "module": "async",
+    "title": "Prototype Pollution in async",
+    "owner": "platform",
+    "reason": "Transitive through pm2 > @pm2/js-api. PM2 is the local process supervisor; this code is not on the HTTP request path. Re-evaluate when PM2 updates @pm2/js-api.",
+    "expires": "2027-03-31"
+  },
+  {
+    "module": "picomatch",
+    "title": "Picomatch has a ReDoS vulnerability via extglob quantifiers",
+    "owner": "platform",
+    "reason": "Transitive through pm2 > anymatch. PM2 is the local process supervisor; this code is not on the HTTP request path. Re-evaluate with the next PM2 release.",
+    "expires": "2027-03-31"
+  },
+  {
+    "module": "lodash",
+    "title": "lodash vulnerable to Code Injection via `_.template` imports key names",
+    "owner": "platform",
+    "reason": "Transitive through pm2 > @pm2/js-api > async. PM2 is the local process supervisor; this code is not on the HTTP request path. Re-evaluate when PM2 updates its dashboard client.",
+    "expires": "2027-03-31"
+  }
+]

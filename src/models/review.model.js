@@ -97,9 +97,8 @@ reviewSchema.statics.calcAverageRatings = async function (tourId, attractionId) 
   }
 };
 // QUERY MIDDLEWARE:
-reviewSchema.pre(/^find/, function (next) {
+reviewSchema.pre(/^find/, function () {
   this.populate({ path: 'user', select: 'username' });
-  next();
 });
 
 /**

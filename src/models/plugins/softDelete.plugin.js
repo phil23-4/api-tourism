@@ -15,10 +15,9 @@ const softDelete = (schema) => {
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', default: null, private: true },
   });
 
-  const excludeDeleted = function (next) {
-    if (this.getOptions && this.getOptions().includeDeleted) return next();
+  const excludeDeleted = function () {
+    if (this.getOptions && this.getOptions().includeDeleted) return;
     this.where({ deletedAt: null });
-    return next();
   };
 
   schema.pre(/^find/, excludeDeleted);
