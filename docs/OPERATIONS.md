@@ -12,6 +12,7 @@ lifecycle behavior behind the jobs is described in
 - [Running the service](#running-the-service)
 - [Seed data](#seed-data)
 - [Scheduled maintenance jobs](#scheduled-maintenance-jobs)
+- [Payments and webhooks](#payments-and-webhooks)
 - [Deployment checklist](#deployment-checklist)
 - [Monitoring and health](#monitoring-and-health)
 - [Logging](#logging)
@@ -150,6 +151,7 @@ MongoDB lock, so overlapping runs of those are safe.
 | Backfill `createdBy` | `NODE_ENV=production node scripts/backfill-created-by.js <adminUserId>` | One-off after legacy import |
 | Backfill author snapshots | `NODE_ENV=production node scripts/backfill-author-snapshots.js` | One-off after upgrading from a version without snapshots |
 | Expire booking holds | `NODE_ENV=production node scripts/expire-booking-holds.js` | Every minute (or every 5 minutes) |
+| Reconcile payments | `NODE_ENV=production node scripts/reconcile-payments.js` | Every 5–15 minutes |
 
 Example crontab:
 
@@ -160,6 +162,8 @@ Example crontab:
 15 2 * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/purge-deleted.js >> /var/log/api-tourism-purge.log 2>&1
 # every minute
 * * * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/expire-booking-holds.js >> /var/log/api-tourism-booking-holds.log 2>&1
+# every 5 minutes (after payments are enabled)
+*/5 * * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/reconcile-payments.js >> /var/log/api-tourism-payments.log 2>&1
 ```
 
 Behavior to expect:
@@ -171,6 +175,10 @@ Behavior to expect:
   deletions.
 - **Reconcile** retries `failed` batches and `in_progress` batches older than
   five minutes, and re-deletes orphaned children whose parent is gone.
+- **Payment reconciliation** polls stale in-flight payments (Stripe
+  PaymentIntents and Paynow poll URLs), completes or fails pending Stripe
+  refunds, and writes a `reconcile-payments` heartbeat. It is safe to run more
+  often than the 15-minute staleness window; the lock prevents overlap.
 - Each job logs `Another purge run is active; skipping` or
   `Another reconciliation run is active; skipping` when its lock is held — that is
   normal, not an error.
@@ -178,14 +186,56 @@ Behavior to expect:
   proceeds.
 - Audit events expire automatically via TTL after `AUDIT_RETENTION_DAYS`.
 
+## Payments and webhooks
+
+Enable payments only after the provider credentials and public callback URLs are
+set in the environment.
+
+**Stripe**
+
+1. Set `STRIPE_SECRET_KEY` and create a webhook endpoint pointing at
+   `https://<api-host>/v1/webhooks/stripe`.
+2. Subscribe to `payment_intent.succeeded`, `payment_intent.payment_failed`,
+   `payment_intent.amount_capturable_updated`, `payment_intent.canceled`,
+   `charge.refunded`, `charge.refund.updated`, `refund.updated`, and
+   `transfer.paid`/`transfer.failed` (for Stripe Connect payouts).
+3. Copy the endpoint signing secret into `STRIPE_WEBHOOK_SECRET` and restart.
+4. For Stripe Connect payouts, create connected accounts in Stripe, then pass the
+   `acct_…` id as `providerAccountId` when creating a payout.
+
+**Paynow**
+
+1. Set `PAYNOW_INTEGRATION_ID` and `PAYNOW_INTEGRATION_KEY`.
+2. Set `PAYNOW_RESULT_URL` to the public
+   `https://<api-host>/v1/webhooks/paynow` and `PAYNOW_RETURN_URL` to the
+   storefront booking page.
+3. Paynow signs status updates with a SHA-512 hash over the URL-decoded values in
+   message order. The receiver rejects mismatches; do not terminate TLS with a
+   body-rewriting proxy in front of the API.
+4. Paynow has no refund API. Refunds created for Paynow payments return
+   `status: pending`, `manual: true`; settle the customer out of band and call
+   `POST /v1/refunds/<refundId>/complete` so the ledger and booking totals update.
+
+**Operational checks**
+
+- `GET /v1/payments/ledger` (admin) shows charges, refunds, payouts, and net
+  balances per currency. Use it to reconcile against the provider dashboard.
+- If a webhook is missed, `POST /v1/payments/<paymentId>/sync` polls the provider
+  immediately; the scheduled reconciliation job does the same for stale payments.
+- Register the `reconcile-payments` cron entry above and alert on a stale
+  `zim_tourism_job_last_success_timestamp_seconds{job="reconcile-payments"}`.
+- Webhook event ids are retained for `PAYMENT_WEBHOOK_RETENTION_DAYS`; deleting
+  them early weakens replay protection.
+
 ## Deployment checklist
 
 1. **Back up MongoDB** (`mongodump`) before deploying schema/index changes.
 2. **Set production env**: `NODE_ENV=production`, `JWT_SECRET` (≥ 32 random
    characters), Mongo URI, `CLIENT_URL`, `CORS_ORIGINS` (if more than one
-   browser origin), `TRUST_PROXY` (when behind a proxy), SMTP, Cloudinary. Set
-   `METRICS_*`, `OTEL_*`, and `SENTRY_DSN` if the observability stack is enabled.
-   Never reuse `.env.example` secrets.
+   browser origin), `TRUST_PROXY` (when behind a proxy), SMTP, Cloudinary, and
+   the Stripe/Paynow credentials and public webhook URLs. Set `METRICS_*`,
+   `OTEL_*`, and `SENTRY_DSN` if the observability stack is enabled. Never reuse
+   `.env.example` secrets or `PAYMENTS_MOCK=true`.
 3. **Install**: `yarn install --frozen-lockfile` (Docker does this with
    `HUSKY=0` outside a git checkout).
 4. **Audit**: run `yarn audit:prod`; any unallowlisted critical/high advisory
@@ -208,7 +258,8 @@ Behavior to expect:
    ```
    Then exercise login, one read endpoint, and one protected write with a
    throwaway account.
-8. **Schedule jobs** (purge, reconcile).
+8. **Schedule jobs** (purge, reconcile soft deletes, expire booking holds, and
+   reconcile payments).
 9. **Smoke-test docs** only in development; `/v1/docs` is deliberately absent in
    production.
 10. **Rollback**: redeploy the previous image and restore the database backup if a
@@ -348,6 +399,11 @@ against production directly.
 | Duplicate key after deleting a record | Uniqueness is reserved while soft-deleted | Restore the record or purge it after retention |
 | `migrate-indexes` refuses to run | Duplicate user/target reviews exist | Find and merge/delete duplicates, then re-run |
 | Batch stuck in `in_progress`/`failed` | Interrupted cascade | Run `NODE_ENV=production node scripts/reconcile-soft-deletes.js` |
+| Payment stuck in `requires_action`/`processing` | Webhook missed or customer abandoned checkout | Call `POST /v1/payments/:id/sync`; stale payments are handled by `scripts/reconcile-payments.js` |
+| Payment remains `requires_capture` | Stripe capture is manual and no one captured | Admin calls `POST /v1/payments/:id/capture` or cancel and retry |
+| Webhook returns `400 PAYMENT_WEBHOOK_INVALID_SIGNATURE` | Wrong secret, proxy rewrote the body, or wrong raw-body mount | Verify provider secret and that the raw route is before JSON parsing |
+| Paynow refund stays `pending` | Paynow has no automated refund API | Settle manually, then `POST /v1/refunds/:id/complete` |
+| Payout returns `409 PAYOUT_INSUFFICIENT_BALANCE` | Ledger balance is committed to charges/refunds/pending payouts | Review `GET /v1/payments/ledger`; settle or reduce the payout |
 | Job says "Another … run is active; skipping" | Lock held by another run | Wait for it to finish or for the 15-minute TTL |
 | Uploads return 400/413/415 | File too large, too many files, or unsupported content | Check 5 MB/9-file limits and allowed formats |
 | `Cloudinary upload failed` | Credentials, quota, or network | Verify `CLOUD_*`; failed uploads are cleaned up |

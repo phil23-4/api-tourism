@@ -19,6 +19,8 @@ see [API.md](./API.md); for configuration see [CONFIGURATION.md](./CONFIGURATION
 - [Query layer](#query-layer)
 - [Error handling](#error-handling)
 - [Observability](#observability)
+- [Booking lifecycle](#booking-lifecycle)
+- [Payment lifecycle](#payment-lifecycle)
 - [Background jobs and locks](#background-jobs-and-locks)
 - [Deployment topology](#deployment-topology)
 - [Extending the API](#extending-the-api)
@@ -32,6 +34,8 @@ The service is a RESTful API for Zimbabwe tourism content. It manages:
 - **Content** — destinations, attractions, and tours with geospatial data and
   Cloudinary-hosted media.
 - **Feedback** — one review per user per tour/attraction, with cached ratings.
+- **Bookings and payments** — departure capacity, payment intents, webhook-driven
+  settlement, refunds, payouts, and an immutable operator ledger.
 - **Lifecycle** — soft deletion with owner-initiated, admin-approved restore;
   retention-based purge; append-only audit events.
 
@@ -47,13 +51,18 @@ flowchart LR
     app --> mongo[(MongoDB)]
     app --> cloudinary[(Cloudinary)]
     app --> smtp[(SMTP)]
+    app --> stripe[(Stripe)]
+    app --> paynow[(Paynow)]
+    stripe -->|webhook| app
+    paynow -->|webhook| app
     cron[Cron / scheduler] -->|node scripts/*.js| mongo
     cron --> cloudinary
 ```
 
 - One Node.js process (or PM2-managed process) serves HTTP.
 - MongoDB is the only persistent store; Cloudinary stores images; SMTP sends
-  account emails.
+  account emails; Stripe and Paynow process money and call back over signed
+  webhooks.
 - Maintenance scripts are separate processes run by cron/CI, coordinated with
   MongoDB-backed locks.
 
@@ -67,6 +76,7 @@ flowchart TD
     model --> db[(MongoDB)]
     service --> upload[upload.service] --> cloudinary[(Cloudinary)]
     service --> mail[email.service] --> smtp[(SMTP)]
+    service --> payments[payments/*] --> gateway[(Stripe / Paynow)]
 ```
 
 Architectural conventions (legacy exceptions are called out):
@@ -163,6 +173,13 @@ erDiagram
     DELETION_BATCH ||--o{ AUDIT_EVENT : groups
     USER ||--o{ RESTORE_REQUEST : files
     USER ||--o{ JOB_LOCK : owns
+    USER ||--o{ BOOKING : makes
+    TOUR ||--o{ BOOKING : receives
+    BOOKING ||--o{ PAYMENT : paid_by
+    PAYMENT ||--o{ REFUND : refunded_by
+    PAYMENT ||--o{ LEDGER_ENTRY : records
+    USER ||--o{ PAYOUT : receives
+    PAYMENT ||--o{ WEBHOOK_EVENT : triggers
 ```
 
 | Collection | Purpose | Notable fields and indexes |
@@ -182,6 +199,11 @@ erDiagram
 | `idempotency_keys` | Replayable mutation responses | compound unique `{user,key}`, `requestHash`, TTL `expiresAt` |
 | `bookings` | Tour reservations | user/tour ids, departure date, party size, minor-unit price snapshot, currency, status, hold expiry |
 | `tour_departures` | Per-date capacity ledger | unique `{tour,date}`, `capacity`, `remaining` |
+| `payments` | Booking payment attempts | provider/method/status, minor-unit amount, provider ids, poll/redirect URLs, one active payment per booking (partial unique index) |
+| `refunds` | Refund requests | payment/booking, amount, status, trigger, provider refund id |
+| `payouts` | Guide/operator payouts | recipient, amount, provider, transfer id, status |
+| `ledger_entries` | Immutable money movements | unique `dedupeKey`, `type`, `direction`, amount/currency, payment/refund/payout refs |
+| `webhook_events` | Provider callback log | unique `{provider,eventId}`, status, attempts, TTL `expireAt` |
 
 Model conventions:
 
@@ -429,10 +451,10 @@ Design points:
 - Error responses carry a stable `errorCode` such as `VALIDATION_ERROR`,
   `NOT_FOUND`, `DUPLICATE_KEY`, or `IDEMPOTENCY_KEY_REUSED` in addition to the
   numeric `code`.
-- `Idempotency-Key` is accepted on authenticated review creation. The
-  `idempotency_keys` collection stores a request hash and completed response for
-  24 hours; mismatched reuse returns `409` and a concurrent request returns
-  `IDEMPOTENCY_IN_PROGRESS`.
+- `Idempotency-Key` is accepted on authenticated review, booking, payment,
+  refund, and payout creation. The `idempotency_keys` collection stores a request
+  hash and completed response for 24 hours; mismatched reuse returns `409` and a
+  concurrent request returns `IDEMPOTENCY_IN_PROGRESS`.
 
 ## Booking lifecycle
 
@@ -447,9 +469,38 @@ Design points:
 4. The booking starts `pending` with `holdExpiresAt`. The
    `bookings:expire-holds` job cancels expired holds and releases capacity.
 5. `confirm`, `complete`, `cancel`, and `no-show` enforce the status machine and
-   write audit events. Cancellation releases capacity and computes the refund
-   amount from the snapshotted policy; payment/refund execution is P1-02 work.
+   write audit events. Cancellation releases capacity, cancels in-flight payments,
+   and computes the refund amount from the snapshotted policy. A successful
+   payment confirms a pending booking and clears its hold.
 6. `GET /v1/bookings/availability/:tourId` exposes the departure ledger publicly.
+
+## Payment lifecycle
+
+1. `POST /v1/payments` validates that the caller owns a payable booking and that
+   one payment is not already active. One active payment per booking is enforced
+   by a partial unique index on `payments`.
+2. The provider adapter creates a Stripe PaymentIntent (automatic or manual
+   capture) or a Paynow transaction. Stripe returns a client secret; Paynow
+   returns a browser URL and a poll URL. The booking hold is extended while the
+   payment is in flight.
+3. Stripe calls `/v1/webhooks/stripe`; Paynow posts to `/v1/webhooks/paynow`.
+   Both routes mount **before** the JSON parser so the provider signature/hash is
+   verified over the exact raw bytes.
+4. `WebhookEvent` stores `(provider, eventId)` with a unique index. A duplicate
+   delivery is acknowledged without re-applying the effect; failed events are
+   marked failed so a retry can re-process them.
+5. `markPaymentSucceeded` atomically moves a payment from a non-terminal state to
+   `succeeded`, writes a `charge` ledger entry, and confirms the booking (or
+   queues a refund if the booking was already cancelled). Refund and cancel
+   transitions likewise use atomic state guards and deduplicated ledger keys.
+6. `POST /v1/payments/:id/sync` and `scripts/reconcile-payments.js` retrieve the
+   provider state for stale in-flight payments and pending Stripe refunds. The
+   job holds a `JobLock` and writes a `JobHeartbeat`, so re-runs are safe.
+7. Refunds are capped by the payment amount and, for cancellations, by the
+   snapshotted policy. Stripe refunds execute through the provider; Paynow/local
+   rails record a pending manual refund that an operator completes.
+8. Payouts pay guides/operators from the ledger balance. Stripe Connect transfers
+   execute immediately; manual/Paynow payouts stay pending until settled.
 
 ## Background jobs and locks
 
@@ -463,6 +514,7 @@ and reconcile scripts acquire a `JobLock`; all jobs are safe to run repeatedly.
 | `scripts/migrate-indexes.js` | One-off: drop legacy indexes, repair partial geo data, build current indexes | none (run during deployment) |
 | `scripts/backfill-created-by.js` | Assign legacy content to an admin | none (idempotent) |
 | `scripts/backfill-author-snapshots.js` | Add `authorSnapshot.username` to legacy reviews | none (idempotent) |
+| `scripts/reconcile-payments.js` | Re-check stale payments and pending Stripe refunds | `reconcile-payments`, 15 min |
 | `scripts/seed-zimbabwe.js` | Idempotent demo data seed | none; refuses test DB unless `--allow-test`, production unless `--allow-production` |
 
 Lock semantics: `acquireLock` is a best-effort atomic upsert on `key` with an
@@ -564,8 +616,11 @@ Checklist for any mutating endpoint:
 - **Legacy profile routing.** Profile handlers are mounted both at `/v1/profiles`
   and under `/v1/users`; the root collection routes are effectively unusable
   because they require an ID parameter.
-- **Stripe is not wired.** Env vars and the dependency exist, but no payment
-  routes or webhook verification are implemented.
+- **Payments are not multi-document transactional.** A payment, its booking
+  update, and its ledger entry are separate writes guarded by atomic status
+  transitions and deduplicated ledger keys. The reconciliation job repairs
+  provider drift; a process crash between writes can still leave a payment
+  succeeded while its booking/ledger catches up on the next run.
 - **`src/public` is dead weight.** Sample images are committed but never served.
 - **Swagger coverage is primary-route only.** The generated OpenAPI document
   (and therefore `/v1/docs`) covers auth, users, profiles, content, restore, and

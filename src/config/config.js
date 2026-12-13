@@ -23,7 +23,62 @@ const envVarsSchema = Joi.object()
     BOOKING_HOLD_MINUTES: Joi.number().integer().min(1).default(15),
     BOOKING_FREE_CANCELLATION_HOURS: Joi.number().integer().min(0).default(48),
     BOOKING_REFUND_PERCENTAGE: Joi.number().min(0).max(100).default(100),
+    PAYMENT_HOLD_MINUTES: Joi.number()
+      .integer()
+      .min(1)
+      .default(30)
+      .description('How long a booking hold is extended while a payment is in progress'),
+    PAYMENTS_MOCK: Joi.boolean()
+      .default(false)
+      .description('Use the deterministic mock payment provider; never allowed in production'),
+    PAYMENT_RECONCILE_STALE_MINUTES: Joi.number()
+      .integer()
+      .min(1)
+      .default(15)
+      .description('How old an unfinished payment must be before the reconciliation job re-checks it'),
+    PAYMENT_RECONCILE_BATCH_SIZE: Joi.number().integer().min(1).max(1000).default(100),
+    PAYMENT_WEBHOOK_RETENTION_DAYS: Joi.number()
+      .integer()
+      .min(1)
+      .default(90)
+      .description('How long processed webhook event ids are retained for replay protection'),
+    PAYMENTS_ALLOW_MANUAL_REFUNDS: Joi.boolean()
+      .default(true)
+      .description('Allow refunds on rails without an automated refund API to be marked complete by an operator'),
+    STRIPE_CAPTURE_METHOD: Joi.string()
+      .valid('automatic', 'manual')
+      .default('automatic')
+      .description('Stripe PaymentIntent capture method'),
+    STRIPE_SUPPORTED_CURRENCIES: Joi.string()
+      .empty('')
+      .default('USD')
+      .description('Comma-separated ISO currencies accepted by the Stripe integration'),
+    PAYNOW_INTEGRATION_ID: Joi.string().empty('').optional().description('Paynow integration id'),
+    PAYNOW_INTEGRATION_KEY: Joi.string().empty('').optional().description('Paynow integration key'),
+    PAYNOW_RESULT_URL: Joi.string()
+      .uri()
+      .empty('')
+      .optional()
+      .description('Public URL Paynow posts transaction updates to; defaults to PUBLIC_API_URL plus /webhooks/paynow'),
+    PAYNOW_RETURN_URL: Joi.string()
+      .uri()
+      .empty('')
+      .optional()
+      .description('Public URL the customer returns to after paying; defaults to CLIENT_URL'),
+    PAYNOW_BASE_URL: Joi.string()
+      .uri()
+      .default('https://www.paynow.co.zw/interface')
+      .description('Paynow interface base URL'),
+    PAYNOW_SUPPORTED_CURRENCIES: Joi.string()
+      .empty('')
+      .default('USD,ZiG')
+      .description('Comma-separated ISO currencies accepted by the Paynow integration'),
     CLIENT_URL: Joi.string().uri().default('http://localhost:3000'),
+    PUBLIC_API_URL: Joi.string()
+      .uri()
+      .empty('')
+      .optional()
+      .description('Public base URL of the API, used for provider webhook defaults'),
     CORS_ORIGINS: Joi.string()
       .empty('')
       .custom((value, helpers) => {
@@ -133,7 +188,28 @@ if (envVars.METRICS_ENABLED && envVars.NODE_ENV === 'production' && !envVars.MET
   throw new Error('Config validation error: "METRICS_TOKEN" is required when METRICS_ENABLED=true in production');
 }
 
+if (envVars.PAYMENTS_MOCK && envVars.NODE_ENV === 'production') {
+  throw new Error('Config validation error: "PAYMENTS_MOCK" cannot be enabled in production');
+}
+
 const clientUrl = envVars.CLIENT_URL.replace(/\/+$/, '');
+const publicApiUrl = (envVars.PUBLIC_API_URL || `http://localhost:${envVars.PORT}/v1`).replace(/\/+$/, '');
+
+const parseCurrencies = (value) =>
+  value
+    .split(',')
+    .map((currency) => currency.trim())
+    .filter(Boolean);
+
+// Tests never call a live payment gateway. The mock provider is selected for
+// NODE_ENV=test unless a test explicitly overrides PAYMENTS_MOCK=false.
+const paymentsMock = envVars.PAYMENTS_MOCK || envVars.NODE_ENV === 'test';
+// Signing keys are required to verify webhooks. Tests use a deterministic
+// fallback so the suite can exercise verification without external secrets.
+const stripeWebhookSecret =
+  envVars.STRIPE_WEBHOOK_SECRET || (envVars.NODE_ENV === 'test' ? 'test-stripe-webhook-secret' : undefined);
+const paynowIntegrationKey =
+  envVars.PAYNOW_INTEGRATION_KEY || (envVars.NODE_ENV === 'test' ? 'test-paynow-integration-key' : undefined);
 
 let corsOrigins = ['*'];
 if (envVars.CORS_ORIGINS) {
@@ -160,11 +236,34 @@ module.exports = {
     freeCancellationHours: envVars.BOOKING_FREE_CANCELLATION_HOURS,
     refundPercentage: envVars.BOOKING_REFUND_PERCENTAGE,
   },
+  payments: {
+    mock: paymentsMock,
+    holdMinutes: envVars.PAYMENT_HOLD_MINUTES,
+    reconcileStaleMinutes: envVars.PAYMENT_RECONCILE_STALE_MINUTES,
+    reconcileBatchSize: envVars.PAYMENT_RECONCILE_BATCH_SIZE,
+    webhookRetentionDays: envVars.PAYMENT_WEBHOOK_RETENTION_DAYS,
+    allowManualRefunds: envVars.PAYMENTS_ALLOW_MANUAL_REFUNDS,
+    stripe: {
+      secretKey: envVars.STRIPE_SECRET_KEY,
+      webhookSecret: stripeWebhookSecret,
+      captureMethod: envVars.STRIPE_CAPTURE_METHOD,
+      supportedCurrencies: parseCurrencies(envVars.STRIPE_SUPPORTED_CURRENCIES),
+    },
+    paynow: {
+      integrationId: envVars.PAYNOW_INTEGRATION_ID,
+      integrationKey: paynowIntegrationKey,
+      resultUrl: envVars.PAYNOW_RESULT_URL || `${publicApiUrl}/webhooks/paynow`,
+      returnUrl: envVars.PAYNOW_RETURN_URL || clientUrl,
+      baseUrl: envVars.PAYNOW_BASE_URL.replace(/\/+$/, ''),
+      supportedCurrencies: parseCurrencies(envVars.PAYNOW_SUPPORTED_CURRENCIES),
+    },
+  },
   softDelete: {
     retentionDays: envVars.DELETED_RETENTION_DAYS,
     auditRetentionDays: envVars.AUDIT_RETENTION_DAYS,
   },
   clientUrl,
+  publicApiUrl,
   cors: {
     origins: corsOrigins,
   },
@@ -215,6 +314,8 @@ module.exports = {
   },
   stripe: {
     secret_key: envVars.STRIPE_SECRET_KEY,
-    webhook_secret: envVars.STRIPE_WEBHOOK_SECRET,
+    webhook_secret: stripeWebhookSecret,
+    capture_method: envVars.STRIPE_CAPTURE_METHOD,
+    supported_currencies: parseCurrencies(envVars.STRIPE_SUPPORTED_CURRENCIES),
   },
 };

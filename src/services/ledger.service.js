@@ -1,0 +1,139 @@
+const { LedgerEntry } = require('../models');
+
+const createEntry = async (entry) => {
+  try {
+    return await LedgerEntry.findOneAndUpdate(
+      { dedupeKey: entry.dedupeKey },
+      { $setOnInsert: entry },
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
+    );
+  } catch (error) {
+    if (error.code !== 11000) throw error;
+    return LedgerEntry.findOne({ dedupeKey: entry.dedupeKey });
+  }
+};
+
+const recordCharge = (payment, actor) =>
+  createEntry({
+    dedupeKey: `charge:${payment._id}`,
+    type: 'charge',
+    direction: 'in',
+    account: 'platform_cash',
+    amountMinor: payment.receivedAmountMinor || payment.amountMinor,
+    currency: payment.currency,
+    payment: payment._id,
+    booking: payment.booking,
+    description: `Payment ${payment.reference} received via ${payment.provider}`,
+    createdBy: actor && actor.id,
+    metadata: { provider: payment.provider, providerPaymentId: payment.providerPaymentId },
+  });
+
+const recordRefund = (refund, actor) =>
+  createEntry({
+    dedupeKey: `refund:${refund._id}`,
+    type: 'refund',
+    direction: 'out',
+    account: 'customer_refund',
+    amountMinor: refund.amountMinor,
+    currency: refund.currency,
+    payment: refund.payment,
+    booking: refund.booking,
+    refund: refund._id,
+    description: `Refund ${refund.reference} (${refund.trigger})`,
+    createdBy: actor && actor.id,
+    metadata: { provider: refund.provider, providerRefundId: refund.providerRefundId },
+  });
+
+const recordPayout = (payout, actor) =>
+  createEntry({
+    dedupeKey: `payout:${payout._id}`,
+    type: 'payout',
+    direction: 'out',
+    account: 'operator_payout',
+    amountMinor: payout.amountMinor,
+    currency: payout.currency,
+    payout: payout._id,
+    booking: payout.booking,
+    description: `Payout ${payout.reference} to operator`,
+    createdBy: actor && actor.id,
+    metadata: { provider: payout.provider, providerTransferId: payout.providerTransferId },
+  });
+
+const recordAdjustment = (entry) =>
+  createEntry({
+    dedupeKey: `adjustment:${entry.reference}`,
+    type: 'adjustment',
+    direction: entry.direction,
+    account: entry.account || 'platform_cash',
+    amountMinor: entry.amountMinor,
+    currency: entry.currency,
+    payment: entry.payment || null,
+    booking: entry.booking || null,
+    refund: entry.refund || null,
+    payout: entry.payout || null,
+    description: entry.description,
+    createdBy: entry.createdBy,
+    metadata: entry.metadata,
+  });
+
+const summarize = async (filter = {}) => {
+  const rows = await LedgerEntry.aggregate([
+    { $match: filter },
+    {
+      $group: {
+        _id: { currency: '$currency', type: '$type', direction: '$direction' },
+        totalMinor: { $sum: '$amountMinor' },
+      },
+    },
+    { $sort: { '_id.currency': 1 } },
+  ]);
+
+  const byCurrency = new Map();
+  rows.forEach((row) => {
+    const { currency, type, direction } = row._id;
+    if (!byCurrency.has(currency)) {
+      byCurrency.set(currency, {
+        currency,
+        chargesMinor: 0,
+        refundsMinor: 0,
+        payoutsMinor: 0,
+        adjustmentsInMinor: 0,
+        adjustmentsOutMinor: 0,
+        netMinor: 0,
+      });
+    }
+    const totals = byCurrency.get(currency);
+    if (type === 'charge') totals.chargesMinor += row.totalMinor;
+    if (type === 'refund') totals.refundsMinor += row.totalMinor;
+    if (type === 'payout') totals.payoutsMinor += row.totalMinor;
+    if (type === 'adjustment' && direction === 'in') totals.adjustmentsInMinor += row.totalMinor;
+    if (type === 'adjustment' && direction === 'out') totals.adjustmentsOutMinor += row.totalMinor;
+    totals.netMinor =
+      totals.chargesMinor +
+      totals.adjustmentsInMinor -
+      totals.refundsMinor -
+      totals.payoutsMinor -
+      totals.adjustmentsOutMinor;
+  });
+
+  return [...byCurrency.values()].sort((a, b) => a.currency.localeCompare(b.currency));
+};
+
+const getBalance = async (currency) => {
+  const totals = await summarize({ currency });
+  return totals.length ? totals[0].netMinor : 0;
+};
+
+const list = async (filter, options) =>
+  LedgerEntry.paginate(filter, { ...options, sortBy: options.sortBy || 'createdAt:desc' });
+
+module.exports = {
+  createEntry,
+  recordCharge,
+  recordRefund,
+  recordPayout,
+  recordAdjustment,
+  summarize,
+  getBalance,
+  list,
+};

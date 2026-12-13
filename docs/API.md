@@ -17,6 +17,10 @@ generated from `src/routes/v1/*.js` and `src/docs/*.yml`.
 - [Attraction endpoints](#attraction-endpoints)
 - [Tour endpoints](#tour-endpoints)
 - [Booking endpoints](#booking-endpoints)
+- [Payment endpoints](#payment-endpoints)
+- [Refund endpoints](#refund-endpoints)
+- [Payout endpoints](#payout-endpoints)
+- [Webhook endpoints](#webhook-endpoints)
 - [Review endpoints](#review-endpoints)
 - [Restore request endpoints](#restore-request-endpoints)
 - [Audit event endpoints](#audit-event-endpoints)
@@ -118,6 +122,7 @@ listed rights; the role/right mapping lives in `src/config/roles.js`.
 | `manageAttractions` | — | — | — | ✓ | Attraction writes |
 | `manageTours` | — | ✓ | ✓ | ✓ | Tour writes |
 | `manageBookings` | — | — | — | ✓ | Booking confirm/complete/no-show and admin booking access |
+| `managePayments` | — | — | — | ✓ | Payment capture/refund, ledger, and payout administration |
 | `manageGuides` | — | — | ✓ | — | Reserved; no routes yet |
 
 Notes:
@@ -388,6 +393,31 @@ refer to the matrix above.
 | DELETE | `/v1/tours/:tourId` | Auth | `manageTours` |
 | GET | `/v1/tours/tour/:slug` | Public | — |
 | GET | `/v1/tours/slug/:slug` | Public | — |
+| POST | `/v1/bookings` | Auth | — |
+| GET | `/v1/bookings` | Auth | — (admins see all) |
+| GET | `/v1/bookings/availability/:tourId` | Public | — |
+| GET | `/v1/bookings/:bookingId` | Auth | Owner or `manageBookings` |
+| POST | `/v1/bookings/:bookingId/cancel` | Auth | Owner or admin |
+| POST | `/v1/bookings/:bookingId/confirm` | Auth | `manageBookings` |
+| POST | `/v1/bookings/:bookingId/complete` | Auth | `manageBookings` |
+| POST | `/v1/bookings/:bookingId/no-show` | Auth | `manageBookings` |
+| POST | `/v1/payments` | Auth | Owner or admin |
+| GET | `/v1/payments` | Auth | — (admins see all) |
+| GET | `/v1/payments/ledger` | Auth | `managePayments` |
+| GET | `/v1/payments/:paymentId` | Auth | Owner or admin |
+| POST | `/v1/payments/:paymentId/sync` | Auth | Owner or admin |
+| POST | `/v1/payments/:paymentId/cancel` | Auth | Owner or admin |
+| POST | `/v1/payments/:paymentId/capture` | Auth | `managePayments` |
+| POST | `/v1/payments/:paymentId/refund` | Auth | `managePayments` |
+| GET | `/v1/payments/:paymentId/refunds` | Auth | Owner or admin |
+| POST | `/v1/refunds/:refundId/complete` | Auth | `managePayments` |
+| POST | `/v1/payouts` | Auth | `managePayments` |
+| GET | `/v1/payouts` | Auth | — (admins see all) |
+| GET | `/v1/payouts/:payoutId` | Auth | Recipient or admin |
+| POST | `/v1/payouts/:payoutId/mark-paid` | Auth | `managePayments` |
+| POST | `/v1/payouts/:payoutId/fail` | Auth | `managePayments` |
+| POST | `/v1/webhooks/stripe` | Public | Signature verified |
+| POST | `/v1/webhooks/paynow` | Public | Hash verified |
 | POST | `/v1/tours/:tourId/reviews` | Auth | `createReview` |
 | GET | `/v1/tours/:tourId/reviews` | Auth | `manageReviews` |
 | PATCH | `/v1/tours/:tourId/reviews/:reviewId` | Auth | `manageReviews` (author) |
@@ -943,9 +973,12 @@ Owner or admin only.
 
 ### `POST /v1/bookings/:bookingId/cancel`
 
-Owner or admin. Allowed from `pending` or `confirmed`; releases capacity. If the
-booking was paid, `refundStatus` and `refundAmountMinor` are calculated from the
-snapshotted policy; an admin must process the refund.
+Owner or admin. Allowed from `pending` or `confirmed`; releases capacity and
+cancels any in-flight payment. If the booking was paid, `refundStatus` and
+`refundAmountMinor` are calculated from the snapshotted policy. A Stripe refund is
+started automatically; a Paynow refund is recorded as pending for an operator to
+settle (see [Refund endpoints](#refund-endpoints)). A cancellation inside the
+free-cancellation window produces `refundStatus: "none"` and no refund.
 
 ### `POST /v1/bookings/:bookingId/confirm`
 
@@ -963,6 +996,181 @@ Admin. `confirmed -> no-show`.
 
 Public. Returns capacity, remaining places, and booked count for each start date;
 pass `?date=YYYY-MM-DD` to select one departure.
+
+## Payment endpoints
+
+Payments are minor-unit ledgers tied to one booking. A booking can have one
+in-flight payment at a time; failed or cancelled attempts release the booking for
+a retry. Successful payments confirm a pending booking automatically and clear the
+capacity hold. Prices and currencies come from the booking snapshot;
+there is no implicit FX. Partial/deposit payments are not supported: a payment
+attempt always covers the full booking total.
+
+Status machine:
+
+```text
+requires_payment -> requires_action -> processing -> succeeded
+                              |              |
+                              +-> requires_capture -> succeeded (manual capture)
+                              +-> failed / cancelled
+succeeded -> partially_refunded -> refunded
+```
+
+### `POST /v1/payments`
+
+Authenticated. Body:
+
+| Field | Type | Rules |
+| --- | --- | --- |
+| `booking` | ObjectId | Required; owned by the caller (admins may pay any booking) |
+| `provider` | string | `stripe` or `paynow` |
+| `method` | string | `card`/`other` for Stripe; `ecocash`/`innbucks`/`paynow`/`mobile_money` for Paynow |
+| `phone` | string | Required for `ecocash` and `innbucks` (`+263…` or local digits) |
+| `returnUrl` | URL | Optional client return URL |
+
+Send an `Idempotency-Key` to make retries safe. Stripe returns a `clientSecret`
+for the PaymentIntent and starts in `requires_payment`; Paynow returns
+`redirectUrl`, `pollUrl`, and `instructions` and starts in `requires_action`.
+Returns `201 { status, payment, clientSecret? }`.
+
+Errors: `400 PAYMENT_CURRENCY_UNSUPPORTED`/`PAYMENT_METHOD_UNSUPPORTED`/
+`PAYMENT_PHONE_REQUIRED`, `403 FORBIDDEN`, `404 BOOKING_NOT_FOUND`,
+`409 BOOKING_NOT_PAYABLE`/`BOOKING_ALREADY_PAID`/`BOOKING_HOLD_EXPIRED`/
+`PAYMENT_ALREADY_ACTIVE`, `503 PAYMENT_PROVIDER_NOT_CONFIGURED`.
+
+### `GET /v1/payments`
+
+Owners see their own payments; admins see all. Filters: `status`, `provider`,
+`booking`, `user` (admin), `from`, `to`, `sortBy`, `page`, `limit` (≤ 100).
+
+### `GET /v1/payments/:paymentId`
+
+Owner or admin.
+
+### `POST /v1/payments/:paymentId/sync`
+
+Owner or admin. Retrieves the PaymentIntent from Stripe or polls the Paynow poll
+URL, then applies the provider state. Useful after a checkout redirect when the
+webhook is delayed. Idempotent.
+
+### `POST /v1/payments/:paymentId/cancel`
+
+Owner or admin. Cancels an in-flight payment, cancels the Stripe authorization
+when possible, and returns the booking to `unpaid` so a new attempt can start.
+Successful payments cannot be cancelled; refund them instead.
+
+### `POST /v1/payments/:paymentId/capture`
+
+Admin (`managePayments`). Captures a Stripe PaymentIntent created with
+`STRIPE_CAPTURE_METHOD=manual` (`requires_capture`). A Paynow payment is never
+capturable.
+
+### `GET /v1/payments/:paymentId/refunds`
+
+Owner or admin. Paginated refunds for the payment.
+
+### `GET /v1/payments/ledger`
+
+Admin (`managePayments`). Immutable ledger of charges (`in`), refunds and payouts
+(`out`), and adjustments, newest first. Filters: `type`, `currency`, `direction`,
+`from`, `to`, `page`, `limit`. Returns `{ status, ledger: { results, page, …,
+totals } }` where `totals` has `chargesMinor`, `refundsMinor`, `payoutsMinor`,
+adjustment totals, and `netMinor` per currency. Ledger rows keep `createdAt` so
+operators can reconcile against provider settlement reports.
+
+## Refund endpoints
+
+Refund amounts are positive minor units and may not exceed the amount received
+minus prior refunds. For a cancelled booking the snapshotted cancellation policy
+caps the refund; an admin can pass `overridePolicy: true` for a goodwill refund.
+
+### `POST /v1/payments/:paymentId/refund`
+
+Also available as `POST /v1/payments/:paymentId/refunds`. Admin
+(`managePayments`). Body: optional `amountMinor` (defaults to the remaining
+refundable amount), `reason` (≤ 500 chars), `overridePolicy` (boolean). Send an
+`Idempotency-Key` to make retries safe. Returns
+`201 { status, refund }`.
+
+Stripe refunds execute immediately (`status: "succeeded"`). Paynow and local
+rails have no automated refund API, so the refund is recorded as
+`status: "pending"`, `manual: true`; an operator settles the money and calls the
+completion route. Errors: `403`, `409 PAYMENT_NOT_REFUNDABLE`/
+`REFUND_EXCEEDS_PAYMENT`/`REFUND_NOT_ALLOWED_BY_POLICY`/`REFUND_EXCEEDS_POLICY`/
+`REFUND_REQUIRES_MANUAL_PROCESSING`.
+
+### `POST /v1/refunds/:refundId/complete`
+
+Admin (`managePayments`). Marks a pending manual refund complete, updates the
+payment/booking refund totals, and writes the refund ledger entry. Idempotent for
+an already-succeeded refund.
+
+## Payout endpoints
+
+Payouts pay guides/operators from the platform ledger. The available balance per
+currency is charges plus adjustments minus refunds and paid payouts, with pending
+payouts reserved. `stripe_connect` transfers execute through Stripe Connect;
+`manual` and `paynow` payouts stay pending until an operator settles them.
+
+### `POST /v1/payouts`
+
+Admin (`managePayments`). Body:
+
+| Field | Type | Rules |
+| --- | --- | --- |
+| `recipient` | ObjectId | Required active user (guide/operator) |
+| `amountMinor` | integer | Required, ≥ 1 |
+| `currency` | string | `USD` or `ZiG` |
+| `provider` | string | `stripe_connect`, `paynow`, or `manual` |
+| `providerAccountId` | string | Required for `stripe_connect` |
+| `booking` | ObjectId | Optional booking this payout relates to |
+| `reference` / `notes` | string | Optional operator notes |
+
+Send an `Idempotency-Key` to make retries safe. Returns
+`201 { status, payout }`. Errors: `409 PAYOUT_INSUFFICIENT_BALANCE`,
+`400 PAYOUT_ACCOUNT_REQUIRED`, `503 PAYMENT_PROVIDER_NOT_CONFIGURED`.
+
+### `GET /v1/payouts` and `GET /v1/payouts/:payoutId`
+
+Recipients see their own payouts; admins see all. Filters: `status`, `provider`,
+`currency`, `recipient`, `from`, `to`.
+
+### `POST /v1/payouts/:payoutId/mark-paid`
+
+Admin. Settles a pending/processing manual or Paynow payout, records the `payout`
+ledger entry, and accepts an optional `reference` note.
+
+### `POST /v1/payouts/:payoutId/fail`
+
+Admin. Marks a pending/processing payout failed with an optional `reason`.
+
+## Webhook endpoints
+
+Both webhook routes are mounted **before** the JSON parser and receive the raw
+request bytes. They are public but authenticated by provider signatures; there is
+no JWT requirement. Events are stored in `webhook_events` with a unique
+`(provider, eventId)` key, so duplicate deliveries are acknowledged without
+re-applying the effect.
+
+### `POST /v1/webhooks/stripe`
+
+Requires `Stripe-Signature`. Verifies the raw body with
+`STRIPE_WEBHOOK_SECRET`, then handles `payment_intent.succeeded`,
+`payment_intent.payment_failed`, `payment_intent.amount_capturable_updated`,
+`payment_intent.canceled`, `charge.refunded`, `charge.refund.updated`,
+`refund.updated`, and `transfer.*` events. Unknown event types are recorded as
+`ignored` and acknowledged. Invalid signatures return `400
+PAYMENT_WEBHOOK_INVALID_SIGNATURE`; handler failures return `5xx` so Stripe
+retries.
+
+### `POST /v1/webhooks/paynow`
+
+Parses the `application/x-www-form-urlencoded` body, recomputes the Paynow
+SHA-512 hash over the URL-decoded values in message order plus the integration
+key, and rejects mismatches with `400 PAYMENT_WEBHOOK_INVALID_SIGNATURE`. The
+reference, Paynow reference, and amount are checked against the stored payment;
+an amount mismatch returns `409 PAYMENT_AMOUNT_MISMATCH`. Returns `200 OK` for
+accepted and duplicate updates.
 
 ## Review endpoints
 
@@ -1125,9 +1333,10 @@ Admin (`manageUsers`). Query: `action`, `resourceType`, `resourceId`, `batchId`,
 }
 ```
 
-Audit actions: `content.deleted`, `content.restored`, `content.purged`,
+Audit actions include `content.deleted`, `content.restored`, `content.purged`,
 `restore.requested`, `restore.approved`, `restore.rejected`, `restore.cancelled`,
-`user.deleted`, `user.anonymized`. Records expire after `AUDIT_RETENTION_DAYS`
+`user.deleted`, `user.anonymized`, `booking.*`, `payment.*`, `refund.*`, and
+`payout.*`. Records expire after `AUDIT_RETENTION_DAYS`
 (default 365) via a TTL index.
 
 ## Route mounting and aliases
@@ -1143,6 +1352,10 @@ The routers are mounted in `src/routes/v1/index.js`:
 | `/v1/attractions` | `attraction.route.js` (also mounts tour and review routes) |
 | `/v1/tours` | `tour.route.js` (also mounts review routes) |
 | `/v1/bookings` | `booking.route.js` |
+| `/v1/payments` | `payment.route.js` |
+| `/v1/refunds` | `refund.route.js` |
+| `/v1/payouts` | `payout.route.js` |
+| `/v1/webhooks` | `webhooks.route.js` — raw body, mounted before JSON parsing |
 | `/v1/reviews` | `review.route.js` |
 | `/v1/restore-requests` | `restoreRequest.route.js` |
 | `/v1/audit-events` | `auditEvent.route.js` |
@@ -1180,9 +1393,10 @@ These are current behaviors worth knowing before integrating:
 7. **Swagger UI is development-only** and covers the primary routes; aliases,
    health probes, and some edge cases are only described here. This file is the
    complete reference.
-8. **Stripe is configured but not integrated.** `STRIPE_SECRET_KEY` and
-   `STRIPE_WEBHOOK_SECRET` are accepted by config validation but no routes use
-   them yet.
+8. **Payment webhooks use raw request bodies.** `/v1/webhooks/stripe` and
+   `/v1/webhooks/paynow` are mounted before the JSON/urlencoded parsers and are
+   not subject to `xss-clean` or Mongo sanitization. They are public but verified
+   by signature/hash.
 9. **Review targets are verified.** Creating a review with an ObjectId for a
    missing tour or attraction returns `404` instead of creating an orphan
    review; a review cannot target both a tour and an attraction.

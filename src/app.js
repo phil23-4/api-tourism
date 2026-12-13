@@ -11,6 +11,7 @@ const morgan = require('./config/morgan');
 const { jwtStrategy } = require('./config/passport');
 const { authLimiter, restoreLimiter } = require('./middlewares/rateLimiter');
 const routes = require('./routes/v1');
+const webhookRoutes = require('./routes/webhooks.route');
 const { errorConverter, errorHandler } = require('./middlewares/error');
 const requestId = require('./middlewares/requestId');
 const healthController = require('./controllers/health.controller');
@@ -38,6 +39,10 @@ if (config.env !== 'test') {
 
 // set security HTTP headers
 app.use(helmet());
+
+// Payment webhooks need the exact raw request bytes for signature verification.
+// Mount them before the JSON/urlencoded parsers; they carry no auth and no CORS.
+app.use('/v1/webhooks', express.raw({ type: () => true, limit: '1mb' }), webhookRoutes);
 
 // parse json request body
 app.use(express.json());

@@ -3,7 +3,7 @@
   "info": {
     "title": "Zim Tourism API",
     "version": "1.0.0",
-    "description": "REST API for Zimbabwe tourism: destinations, attractions, guided tours, reviews, and user profiles.\n\nAuthenticate with `POST /auth/login` (or `/auth/register`), then send\n`Authorization: Bearer <accessToken>` on protected routes. Access tokens are\nshort-lived; rotate them with `POST /auth/refresh-tokens`.\n\nThis interactive spec covers authentication, users, profiles, content, restore\nrequests, and audit events. The repository file `docs/API.md` is the complete\nreference and documents response shapes and edge cases in detail.",
+    "description": "REST API for Zimbabwe tourism: destinations, attractions, guided tours, reviews, and user profiles.\n\nAuthenticate with `POST /auth/login` (or `/auth/register`), then send\n`Authorization: Bearer <accessToken>` on protected routes. Access tokens are\nshort-lived; rotate them with `POST /auth/refresh-tokens`.\n\nThis interactive spec covers authentication, users, profiles, content, bookings,\npayments, refunds, payouts, restore requests, and audit events. The repository file\n`docs/API.md` is the complete reference and documents response shapes and edge cases in detail.",
     "license": {
       "name": "MIT",
       "url": "https://github.com/phil23-4/api-tourism/blob/master/LICENSE"
@@ -51,6 +51,18 @@
     {
       "name": "Bookings",
       "description": "Departure capacity, holds, and booking lifecycle"
+    },
+    {
+      "name": "Payments",
+      "description": "Stripe and Paynow charges, webhooks, refunds, and the payment ledger"
+    },
+    {
+      "name": "Payouts",
+      "description": "Guide and operator payouts through Stripe Connect or local rails"
+    },
+    {
+      "name": "Webhooks",
+      "description": "Raw-body, signature-verified provider callbacks"
     },
     {
       "name": "Restore",
@@ -497,6 +509,946 @@
         "responses": {
           "200": {
             "description": "Audit events"
+          }
+        }
+      }
+    },
+    "/payments": {
+      "post": {
+        "summary": "Start a payment for a booking",
+        "description": "Creates a Stripe PaymentIntent or a Paynow transaction for the booking's\nsnapshotted total. The booking must be pending or confirmed, owned by the\ncaller (or the caller must be an admin), and must not already have an\nactive payment. Send an `Idempotency-Key` to make retries safe.\n",
+        "tags": [
+          "Payments"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            },
+            "required": false
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Payment created; the client secret (Stripe) or redirect URL (Paynow) is returned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "example": "success"
+                    },
+                    "payment": {
+                      "$ref": "#/components/schemas/Payment"
+                    },
+                    "clientSecret": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unsupported provider, method, phone, or currency"
+          },
+          "403": {
+            "description": "The caller does not own the booking"
+          },
+          "409": {
+            "description": "Booking not payable, hold expired, or an active payment exists"
+          },
+          "503": {
+            "description": "The selected payment provider is not configured"
+          }
+        }
+      },
+      "get": {
+        "summary": "List payments (own payments for users, all payments for admins)",
+        "tags": [
+          "Payments"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "requires_payment",
+                "requires_action",
+                "processing",
+                "requires_capture",
+                "succeeded",
+                "failed",
+                "cancelled",
+                "partially_refunded",
+                "refunded"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "provider",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "stripe",
+                "paynow"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "booking",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated payments"
+          }
+        }
+      }
+    },
+    "/payments/ledger": {
+      "get": {
+        "summary": "Read the operator-visible payment ledger",
+        "description": "Admin-only immutable list of charges, refunds, payouts, and adjustments with per-currency totals.",
+        "tags": [
+          "Payments"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "type",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "charge",
+                "refund",
+                "payout",
+                "adjustment"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "currency",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "USD",
+                "ZiG"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "direction",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "in",
+                "out"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ledger page with per-currency totals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "ledger": {
+                      "allOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "results": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/components/schemas/LedgerEntry"
+                              }
+                            },
+                            "page": {
+                              "type": "integer"
+                            },
+                            "limit": {
+                              "type": "integer"
+                            },
+                            "totalPages": {
+                              "type": "integer"
+                            },
+                            "totalResults": {
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "totals": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/components/schemas/LedgerTotals"
+                              }
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payments/{paymentId}": {
+      "get": {
+        "summary": "Get a payment owned by the caller or any payment for an admin",
+        "tags": [
+          "Payments"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "paymentId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Payment"
+          },
+          "403": {
+            "description": "The caller does not own the payment"
+          },
+          "404": {
+            "description": "Payment not found"
+          }
+        }
+      }
+    },
+    "/payments/{paymentId}/sync": {
+      "post": {
+        "summary": "Poll the provider and reconcile the local payment state",
+        "description": "Retrieves the PaymentIntent from Stripe or polls the Paynow poll URL and\napplies the provider state. Owners and admins may call this after a\ncheckout redirect; the reconciliation job uses the same path.\n",
+        "tags": [
+          "Payments"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "paymentId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Reconciled payment"
+          },
+          "409": {
+            "description": "The payment cannot be synced in its current state"
+          }
+        }
+      }
+    },
+    "/payments/{paymentId}/cancel": {
+      "post": {
+        "summary": "Cancel an in-flight payment",
+        "description": "Cancels the provider authorization when supported and releases the booking for a new attempt.",
+        "tags": [
+          "Payments"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "paymentId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cancelled payment"
+          },
+          "409": {
+            "description": "The payment is already successful or not cancellable"
+          }
+        }
+      }
+    },
+    "/payments/{paymentId}/capture": {
+      "post": {
+        "summary": "Capture a manual-capture Stripe payment (admin only)",
+        "tags": [
+          "Payments"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "paymentId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Captured payment"
+          },
+          "403": {
+            "description": "Admin right required"
+          },
+          "409": {
+            "description": "The payment is not awaiting capture"
+          }
+        }
+      }
+    },
+    "/payments/{paymentId}/refund": {
+      "post": {
+        "summary": "Refund a captured payment (admin only)",
+        "description": "Refunds a Stripe payment automatically. Paynow has no refund API, so the\nrefund is recorded as pending and an operator settles it with\n`POST /refunds/{refundId}/complete`. Cancellation policy snapshots cap\nrefunds unless `overridePolicy` is true.\n",
+        "tags": [
+          "Payments"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "paymentId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefundInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Refund created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "refund": {
+                      "$ref": "#/components/schemas/Refund"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Admin right required"
+          },
+          "409": {
+            "description": "Refund exceeds the payment or the cancellation policy"
+          }
+        }
+      }
+    },
+    "/payments/{paymentId}/refunds": {
+      "get": {
+        "summary": "List refunds for a payment",
+        "tags": [
+          "Payments"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "paymentId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "succeeded",
+                "failed"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated refunds"
+          }
+        }
+      },
+      "post": {
+        "summary": "Refund a captured payment (alias of /payments/{paymentId}/refund)",
+        "tags": [
+          "Payments"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "paymentId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Refund created"
+          }
+        }
+      }
+    },
+    "/refunds/{refundId}/complete": {
+      "post": {
+        "summary": "Mark a pending manual refund complete (admin only)",
+        "description": "Used for Paynow and local rails where no automated refund API exists.",
+        "tags": [
+          "Payments"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "refundId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Completed refund"
+          },
+          "403": {
+            "description": "Admin right required"
+          },
+          "409": {
+            "description": "The refund is not pending"
+          }
+        }
+      }
+    },
+    "/payouts": {
+      "post": {
+        "summary": "Create a payout to a guide or operator (admin only)",
+        "description": "Records an operator payout. Stripe Connect transfers are executed\nimmediately when configured; manual and Paynow payouts stay pending until\nan operator marks them paid. The payout may not exceed the available\nledger balance.\n",
+        "tags": [
+          "Payouts"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            },
+            "required": false
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayoutInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Payout created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "payout": {
+                      "$ref": "#/components/schemas/Payout"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing connected account for Stripe Connect"
+          },
+          "409": {
+            "description": "Payout exceeds the available ledger balance"
+          }
+        }
+      },
+      "get": {
+        "summary": "List payouts (own payouts for users, all payouts for admins)",
+        "tags": [
+          "Payouts"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "processing",
+                "paid",
+                "failed"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "provider",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "stripe_connect",
+                "paynow",
+                "manual"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "currency",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "USD",
+                "ZiG"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated payouts"
+          }
+        }
+      }
+    },
+    "/payouts/{payoutId}": {
+      "get": {
+        "summary": "Get a payout owned by the caller or any payout for an admin",
+        "tags": [
+          "Payouts"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "payoutId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Payout"
+          },
+          "403": {
+            "description": "The caller is not the recipient"
+          },
+          "404": {
+            "description": "Payout not found"
+          }
+        }
+      }
+    },
+    "/payouts/{payoutId}/mark-paid": {
+      "post": {
+        "summary": "Mark a pending manual payout as paid (admin only)",
+        "tags": [
+          "Payouts"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "payoutId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reference": {
+                    "type": "string",
+                    "maxLength": 200
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Paid payout"
+          },
+          "409": {
+            "description": "The payout cannot be paid from its current status"
+          }
+        }
+      }
+    },
+    "/payouts/{payoutId}/fail": {
+      "post": {
+        "summary": "Mark a payout failed (admin only)",
+        "tags": [
+          "Payouts"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "payoutId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Failed payout"
+          }
+        }
+      }
+    },
+    "/webhooks/stripe": {
+      "post": {
+        "summary": "Stripe webhook receiver",
+        "description": "Verifies the raw request body with the Stripe signature, stores the event\nid for replay protection, and applies the payment, refund, or transfer\neffect exactly once. Stripe must be configured to send events here.\n",
+        "tags": [
+          "Webhooks"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Stripe-Signature",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Event accepted (including duplicates)"
+          },
+          "400": {
+            "description": "Invalid signature or payload"
+          }
+        }
+      }
+    },
+    "/webhooks/paynow": {
+      "post": {
+        "summary": "Paynow status-update webhook receiver",
+        "description": "Verifies the Paynow SHA-512 hash over the URL-decoded form values, then\napplies the transaction status. Duplicate deliveries are acknowledged\nwithout re-applying the effect.\n",
+        "tags": [
+          "Webhooks"
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Update accepted"
+          },
+          "400": {
+            "description": "Invalid hash"
+          },
+          "409": {
+            "description": "Amount mismatch"
           }
         }
       }
@@ -4076,6 +5028,519 @@
   },
   "components": {
     "schemas": {
+      "PaymentInput": {
+        "type": "object",
+        "required": [
+          "booking",
+          "provider"
+        ],
+        "properties": {
+          "booking": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "stripe",
+              "paynow"
+            ]
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "card",
+              "ecocash",
+              "innbucks",
+              "paynow",
+              "mobile_money",
+              "other"
+            ]
+          },
+          "phone": {
+            "type": "string",
+            "description": "Required for ecocash and innbucks mobile-money prompts"
+          },
+          "returnUrl": {
+            "type": "string",
+            "format": "uri"
+          }
+        }
+      },
+      "Payment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "booking": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/Booking"
+              }
+            ]
+          },
+          "user": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "stripe",
+              "paynow"
+            ]
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "card",
+              "ecocash",
+              "innbucks",
+              "paynow",
+              "mobile_money",
+              "other"
+            ]
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "USD",
+              "ZiG"
+            ]
+          },
+          "amountMinor": {
+            "type": "integer"
+          },
+          "receivedAmountMinor": {
+            "type": "integer"
+          },
+          "refundedAmountMinor": {
+            "type": "integer"
+          },
+          "capturedAmountMinor": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "requires_payment",
+              "requires_action",
+              "processing",
+              "requires_capture",
+              "succeeded",
+              "failed",
+              "cancelled",
+              "partially_refunded",
+              "refunded"
+            ]
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "captureMethod": {
+            "type": "string",
+            "enum": [
+              "automatic",
+              "manual"
+            ]
+          },
+          "providerPaymentId": {
+            "type": "string",
+            "nullable": true
+          },
+          "providerChargeId": {
+            "type": "string",
+            "nullable": true
+          },
+          "providerReference": {
+            "type": "string",
+            "nullable": true
+          },
+          "providerStatus": {
+            "type": "string",
+            "nullable": true
+          },
+          "pollUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "redirectUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "instructions": {
+            "type": "string",
+            "nullable": true
+          },
+          "failureCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "failureMessage": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastSyncedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "paidAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "failedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "cancelledAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "refundedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "RefundInput": {
+        "type": "object",
+        "properties": {
+          "amountMinor": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Defaults to the remaining refundable amount"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "overridePolicy": {
+            "type": "boolean",
+            "description": "Allow an admin to refund beyond the cancellation policy"
+          }
+        }
+      },
+      "Refund": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "payment": {
+            "type": "string"
+          },
+          "booking": {
+            "type": "string"
+          },
+          "user": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "stripe",
+              "paynow",
+              "manual"
+            ]
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "USD",
+              "ZiG"
+            ]
+          },
+          "amountMinor": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "succeeded",
+              "failed"
+            ]
+          },
+          "trigger": {
+            "type": "string",
+            "enum": [
+              "operator",
+              "cancellation",
+              "late_payment",
+              "chargeback"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "overridePolicy": {
+            "type": "boolean"
+          },
+          "manual": {
+            "type": "boolean"
+          },
+          "providerRefundId": {
+            "type": "string",
+            "nullable": true
+          },
+          "providerStatus": {
+            "type": "string",
+            "nullable": true
+          },
+          "failureCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "failureMessage": {
+            "type": "string",
+            "nullable": true
+          },
+          "processedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "PayoutInput": {
+        "type": "object",
+        "required": [
+          "recipient",
+          "amountMinor",
+          "currency",
+          "provider"
+        ],
+        "properties": {
+          "recipient": {
+            "type": "string"
+          },
+          "amountMinor": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "USD",
+              "ZiG"
+            ]
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "stripe_connect",
+              "paynow",
+              "manual"
+            ]
+          },
+          "providerAccountId": {
+            "type": "string",
+            "description": "Stripe connected account id for stripe_connect payouts"
+          },
+          "booking": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      },
+      "Payout": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "recipient": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/User"
+              }
+            ]
+          },
+          "booking": {
+            "type": "string",
+            "nullable": true
+          },
+          "amountMinor": {
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "USD",
+              "ZiG"
+            ]
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "stripe_connect",
+              "paynow",
+              "manual"
+            ]
+          },
+          "providerAccountId": {
+            "type": "string",
+            "nullable": true
+          },
+          "providerTransferId": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "processing",
+              "paid",
+              "failed"
+            ]
+          },
+          "referenceNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true
+          },
+          "failureReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "processedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "LedgerEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "dedupeKey": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "charge",
+              "refund",
+              "payout",
+              "adjustment"
+            ]
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "in",
+              "out"
+            ]
+          },
+          "account": {
+            "type": "string",
+            "enum": [
+              "platform_cash",
+              "operator_payable",
+              "customer_refund",
+              "operator_payout"
+            ]
+          },
+          "amountMinor": {
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "USD",
+              "ZiG"
+            ]
+          },
+          "payment": {
+            "type": "string",
+            "nullable": true
+          },
+          "booking": {
+            "type": "string",
+            "nullable": true
+          },
+          "refund": {
+            "type": "string",
+            "nullable": true
+          },
+          "payout": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "LedgerTotals": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "chargesMinor": {
+            "type": "integer"
+          },
+          "refundsMinor": {
+            "type": "integer"
+          },
+          "payoutsMinor": {
+            "type": "integer"
+          },
+          "adjustmentsInMinor": {
+            "type": "integer"
+          },
+          "adjustmentsOutMinor": {
+            "type": "integer"
+          },
+          "netMinor": {
+            "type": "integer"
+          }
+        }
+      },
       "User": {
         "type": "object",
         "properties": {

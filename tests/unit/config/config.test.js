@@ -19,7 +19,7 @@ const runConfig = (overrides = {}) => {
   const script = `
     try {
       const config = require('./src/config/config');
-      console.log(JSON.stringify({ cors: config.cors, clientUrl: config.clientUrl, trustProxy: config.trustProxy, env: config.env, metrics: config.metrics, otel: config.otel, sentry: config.sentry }));
+      console.log(JSON.stringify({ cors: config.cors, clientUrl: config.clientUrl, publicApiUrl: config.publicApiUrl, trustProxy: config.trustProxy, env: config.env, metrics: config.metrics, otel: config.otel, sentry: config.sentry, payments: config.payments }));
     } catch (error) {
       console.error(error.message);
       process.exit(1);
@@ -109,6 +109,32 @@ describe('production config validation', () => {
     expect(config.metrics.enabled).toBe(false);
     expect(config.otel).toMatchObject({ enabled: false, sampleRate: 0.1, serviceName: 'zim-tourism-api' });
     expect(config.sentry.environment).toBe('production');
+  });
+
+  test('rejects the mock payment provider in production', () => {
+    const result = runConfig({ PAYMENTS_MOCK: 'true' });
+
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('PAYMENTS_MOCK');
+  });
+
+  test('provides safe payment defaults in production', () => {
+    const result = runConfig({});
+
+    expect(result.status).toBe(0);
+    const config = readConfig(result);
+    expect(config.payments).toMatchObject({
+      mock: false,
+      holdMinutes: 30,
+      reconcileStaleMinutes: 15,
+      reconcileBatchSize: 100,
+      webhookRetentionDays: 90,
+      allowManualRefunds: true,
+    });
+    expect(config.payments.stripe.captureMethod).toBe('automatic');
+    expect(config.payments.stripe.supportedCurrencies).toEqual(['USD']);
+    expect(config.payments.paynow.supportedCurrencies).toEqual(['USD', 'ZiG']);
+    expect(config.payments.paynow.resultUrl).toBe('http://localhost:3000/v1/webhooks/paynow');
   });
 
   test('allows a short JWT secret outside production', () => {

@@ -31,7 +31,8 @@
     "restore:drill": "bash scripts/restore-drill.sh",
     "openapi:generate": "node scripts/generate-openapi.js",
     "sdk:generate": "node scripts/generate-sdk.js",
-    "bookings:expire-holds": "node scripts/expire-booking-holds.js"
+    "bookings:expire-holds": "node scripts/expire-booking-holds.js",
+    "payments:reconcile": "node scripts/reconcile-payments.js"
   },
   "keywords": [
     "node",

@@ -1,0 +1,344 @@
+/* eslint-disable no-param-reassign */
+const crypto = require('crypto');
+const mongoose = require('mongoose');
+const httpStatus = require('http-status');
+const config = require('../config/config');
+const logger = require('../config/logger');
+const ApiError = require('../utils/ApiError');
+const { Payment, Refund, WebhookEvent } = require('../models');
+const paymentService = require('./payment.service');
+const payoutService = require('./payout.service');
+const { stripeProvider, paynowProvider } = require('./payments');
+
+const STALE_PROCESSING_MS = 5 * 60 * 1000;
+
+const payloadHash = (rawBody) => crypto.createHash('sha256').update(rawBody).digest('hex');
+
+const eventExpiry = () => new Date(Date.now() + config.payments.webhookRetentionDays * 24 * 60 * 60 * 1000);
+
+const beginEvent = async ({ provider, eventId, type, rawBody }) => {
+  const hash = payloadHash(rawBody);
+  try {
+    const event = await WebhookEvent.create({
+      provider,
+      eventId,
+      type,
+      status: 'processing',
+      attempts: 1,
+      payloadHash: hash,
+      expireAt: eventExpiry(),
+    });
+    return { event, replay: false };
+  } catch (error) {
+    if (error.code !== 11000) throw error;
+    const existing = await WebhookEvent.findOne({ provider, eventId });
+    if (!existing) throw error;
+
+    if (existing.payloadHash && existing.payloadHash !== hash) {
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        'Webhook event id was reused with a different payload',
+        true,
+        '',
+        'PAYMENT_WEBHOOK_EVENT_CONFLICT'
+      );
+    }
+
+    if (existing.status === 'processed' || existing.status === 'ignored') {
+      return { event: existing, replay: true };
+    }
+
+    const age = Date.now() - new Date(existing.updatedAt).getTime();
+    if (existing.status === 'processing' && age <= STALE_PROCESSING_MS) {
+      return { event: existing, replay: true };
+    }
+
+    existing.status = 'processing';
+    existing.attempts += 1;
+    existing.error = null;
+    existing.payloadHash = hash;
+    await existing.save();
+    return { event: existing, replay: false };
+  }
+};
+
+const finishEvent = async (event, status, { paymentId = null, error = null } = {}) => {
+  event.status = status;
+  event.payment = paymentId;
+  event.error = error ? String(error).slice(0, 500) : null;
+  event.processedAt = new Date();
+  await event.save();
+  return event;
+};
+
+const findStripePayment = async (object) => {
+  const clauses = [];
+  if (object && object.metadata && object.metadata.paymentId) {
+    if (mongoose.Types.ObjectId.isValid(object.metadata.paymentId)) {
+      clauses.push({ _id: object.metadata.paymentId });
+    }
+  }
+  if (object && object.id) clauses.push({ provider: 'stripe', providerPaymentId: object.id });
+  if (object && object.id) clauses.push({ provider: 'stripe', providerChargeId: object.id });
+  if (object && object.payment_intent) {
+    clauses.push({ provider: 'stripe', providerPaymentId: object.payment_intent });
+  }
+  if (!clauses.length) return null;
+  return Payment.findOne({ $or: clauses });
+};
+
+const processStripeEvent = async (event, requestId) => {
+  const object = (event.data && event.data.object) || {};
+  const payment = await findStripePayment(object);
+  const actor = null;
+
+  switch (event.type) {
+    case 'payment_intent.succeeded': {
+      if (!payment) return { ignored: true };
+      const updated = await paymentService._services.markPaymentSucceeded(
+        payment,
+        {
+          amountMinor: object.amount,
+          amountReceivedMinor: object.amount_received,
+          currency: object.currency,
+          providerChargeId: typeof object.latest_charge === 'string' ? object.latest_charge : null,
+          providerPaymentId: object.id,
+          providerStatus: object.status || 'succeeded',
+        },
+        actor,
+        requestId
+      );
+      return { paymentId: updated && updated._id };
+    }
+    case 'payment_intent.payment_failed': {
+      if (!payment) return { ignored: true };
+      const updated = await paymentService._services.markPaymentFailed(
+        payment,
+        {
+          providerStatus: object.status || 'failed',
+          failureCode: object.last_payment_error && object.last_payment_error.code,
+          failureMessage: object.last_payment_error && object.last_payment_error.message,
+        },
+        actor,
+        requestId
+      );
+      return { paymentId: updated && updated._id };
+    }
+    case 'payment_intent.amount_capturable_updated': {
+      if (!payment) return { ignored: true };
+      if (['requires_payment', 'requires_action', 'processing', 'requires_capture'].includes(payment.status)) {
+        payment.status = 'requires_capture';
+        payment.providerStatus = object.status || 'requires_capture';
+        payment.lastSyncedAt = new Date();
+        await payment.save();
+      }
+      return { paymentId: payment._id };
+    }
+    case 'payment_intent.canceled': {
+      if (!payment) return { ignored: true };
+      const updated = await paymentService._services.markPaymentCancelled(
+        payment,
+        { providerStatus: object.status || 'canceled' },
+        actor,
+        requestId
+      );
+      return { paymentId: updated && updated._id };
+    }
+    case 'charge.refunded': {
+      if (!payment) return { ignored: true };
+      const providerRefundId =
+        object.refunds && object.refunds.data && object.refunds.data.length ? object.refunds.data[0].id : null;
+      const refund = await paymentService.recordExternalRefund(
+        payment,
+        {
+          amountMinor: object.amount_refunded,
+          providerRefundId,
+          providerStatus: 'succeeded',
+          reason: 'Refund reported by Stripe',
+        },
+        requestId
+      );
+      return { paymentId: payment._id, refundId: refund && refund._id };
+    }
+    case 'charge.refund.updated':
+    case 'refund.updated': {
+      if (!object.id) return { ignored: true };
+      const localRefund = await Refund.findOne({ provider: 'stripe', providerRefundId: object.id });
+      if (!localRefund) {
+        if (object.status === 'succeeded' && payment) {
+          const refund = await paymentService.recordExternalRefund(
+            payment,
+            {
+              amountMinor: object.amount,
+              providerRefundId: object.id,
+              providerStatus: object.status,
+              reason: 'Refund reported by Stripe',
+            },
+            requestId
+          );
+          return { paymentId: payment._id, refundId: refund && refund._id };
+        }
+        return { ignored: true };
+      }
+      if (object.status === 'succeeded') {
+        await paymentService.completeRefund(
+          localRefund,
+          { providerRefundId: object.id, providerStatus: object.status },
+          null,
+          requestId
+        );
+      } else if (object.status === 'failed' || object.status === 'canceled') {
+        await paymentService.failRefund(
+          localRefund,
+          { providerStatus: object.status, failureMessage: 'Stripe reported a failed refund' },
+          null,
+          requestId
+        );
+      }
+      return { paymentId: localRefund.payment, refundId: localRefund._id };
+    }
+    case 'transfer.paid':
+    case 'transfer.failed':
+    case 'transfer.reversed': {
+      const status = event.type === 'transfer.paid' ? 'paid' : 'failed';
+      const payout = await payoutService.applyTransferEvent(object.id, status, requestId, {
+        failureReason: event.type === 'transfer.reversed' ? 'Transfer reversed' : undefined,
+      });
+      return { payoutId: payout && payout._id, ignored: !payout };
+    }
+    default:
+      return { ignored: true };
+  }
+};
+
+const handleStripeWebhook = async ({ rawBody, signature, requestId }) => {
+  if (!signature) {
+    throw new ApiError(
+      httpStatus.BAD_REQUEST,
+      'Missing Stripe-Signature header',
+      true,
+      '',
+      'PAYMENT_WEBHOOK_INVALID_SIGNATURE'
+    );
+  }
+
+  const event = stripeProvider.constructEvent(rawBody, signature);
+  const eventId = event.id || payloadHash(rawBody);
+  const { event: stored, replay } = await beginEvent({
+    provider: 'stripe',
+    eventId,
+    type: event.type || 'unknown',
+    rawBody,
+  });
+  if (replay) return { replay: true, event: stored };
+
+  try {
+    const result = await processStripeEvent(event, requestId);
+    const status = result.ignored ? 'ignored' : 'processed';
+    await finishEvent(stored, status, { paymentId: result.paymentId || null });
+    return { replay: false, event: stored, result };
+  } catch (error) {
+    await finishEvent(stored, 'failed', { error: error.message });
+    logger.warn(`Stripe webhook ${event.id} failed: ${error.message}`);
+    throw error;
+  }
+};
+
+const processPaynowEvent = async (parsed, requestId) => {
+  const clauses = [{ providerReference: parsed.reference }];
+  if (parsed.providerPaymentId) clauses.push({ providerPaymentId: parsed.providerPaymentId });
+  const payment = await Payment.findOne({ provider: 'paynow', $or: clauses });
+  if (!payment) return { ignored: true, reason: 'unknown_reference' };
+
+  if (typeof parsed.amountMinor === 'number' && parsed.amountMinor !== payment.amountMinor) {
+    throw new ApiError(
+      httpStatus.CONFLICT,
+      'Paynow amount does not match the payment amount',
+      true,
+      '',
+      'PAYMENT_AMOUNT_MISMATCH'
+    );
+  }
+  if (parsed.reference && payment.providerReference && parsed.reference !== payment.providerReference) {
+    throw new ApiError(
+      httpStatus.CONFLICT,
+      'Paynow reference does not match the payment reference',
+      true,
+      '',
+      'PAYMENT_REFERENCE_MISMATCH'
+    );
+  }
+
+  const details = {
+    amountMinor: parsed.amountMinor,
+    amountReceivedMinor: parsed.amountMinor,
+    currency: payment.currency,
+    providerPaymentId: parsed.providerPaymentId || payment.providerPaymentId,
+    providerStatus: parsed.data && parsed.data.status,
+  };
+
+  if (parsed.status === 'succeeded') {
+    const updated = await paymentService._services.markPaymentSucceeded(payment, details, null, requestId);
+    return { paymentId: updated && updated._id };
+  }
+  if (parsed.status === 'cancelled') {
+    const updated = await paymentService._services.markPaymentCancelled(payment, details, null, requestId);
+    return { paymentId: updated && updated._id };
+  }
+  if (parsed.status === 'failed') {
+    const updated = await paymentService._services.markPaymentFailed(payment, details, null, requestId);
+    return { paymentId: updated && updated._id };
+  }
+  if (parsed.status === 'refunded') {
+    const refund = await paymentService.recordExternalRefund(
+      payment,
+      {
+        amountMinor: parsed.amountMinor,
+        providerRefundId: `paynow:${parsed.data.paynowreference || parsed.reference}`,
+        providerStatus: 'refunded',
+        reason: 'Refund reported by Paynow',
+      },
+      requestId
+    );
+    return { paymentId: payment._id, refundId: refund && refund._id };
+  }
+
+  if (!['succeeded', 'partially_refunded', 'refunded'].includes(payment.status)) {
+    payment.status = 'processing';
+    payment.providerStatus = parsed.data && parsed.data.status;
+    payment.providerPaymentId = parsed.providerPaymentId || payment.providerPaymentId;
+    payment.lastSyncedAt = new Date();
+    await payment.save();
+  }
+  return { paymentId: payment._id };
+};
+
+const handlePaynowWebhook = async ({ rawBody, requestId }) => {
+  const parsed = paynowProvider.parseWebhook(rawBody);
+  const { event: stored, replay } = await beginEvent({
+    provider: 'paynow',
+    eventId: parsed.eventId,
+    type: parsed.type,
+    rawBody,
+  });
+  if (replay) return { replay: true, event: stored };
+
+  try {
+    const result = await processPaynowEvent(parsed, requestId);
+    const status = result.ignored ? 'ignored' : 'processed';
+    await finishEvent(stored, status, { paymentId: result.paymentId || null });
+    return { replay: false, event: stored, result };
+  } catch (error) {
+    await finishEvent(stored, 'failed', { error: error.message });
+    logger.warn(`Paynow webhook ${parsed.eventId} failed: ${error.message}`);
+    throw error;
+  }
+};
+
+module.exports = {
+  handleStripeWebhook,
+  handlePaynowWebhook,
+  processStripeEvent,
+  processPaynowEvent,
+  _internal: { beginEvent, finishEvent, payloadHash },
+};

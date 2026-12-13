@@ -10,7 +10,7 @@ production-readiness review into small, reviewable work items.
   and link the PR in the same change that completes it.
 - Keep PRs focused: one P0 theme per PR where possible.
 
-Last reviewed: 2026-12-11.
+Last reviewed: 2026-12-12.
 
 ## Progress log
 
@@ -53,8 +53,16 @@ Last reviewed: 2026-12-11.
   owner/admin booking APIs, cancellation/refund-policy snapshots, USD/ZiG
   minor-unit pricing, hold-expiry job, and booking OpenAPI/docs. Result: 41
   suites / 307 tests pass.
-- **Next up:** P1-02 payments (Stripe/Paynow, webhooks, refunds, payouts) and
-  P1-03 notifications (email/SMS/WhatsApp outbox).
+- **2026-12-12 — P1-02 (local change, `feat/p1-02-payments`):** Stripe
+  PaymentIntents with automatic or manual capture, Paynow/EcoCash/InnBucks
+  initiation and polling, raw-body Stripe signature and Paynow SHA-512 webhook
+  verification, a unique `webhook_events` replay log, idempotent payment/refund/
+  payout creation, partial and full refunds with cancellation-policy caps,
+  Stripe Connect/manual/operator payouts, an immutable payment ledger with
+  per-currency totals, and a lock-protected `reconcile-payments` job. Result: 44
+  suites / 353 tests pass with 87.3% line coverage; provider adapters are mocked
+  in tests and selected via `PAYMENTS_MOCK`, which production rejects.
+- **Next up:** P1-03 notifications (email/SMS/WhatsApp outbox).
 
 ## Baseline
 
@@ -267,14 +275,16 @@ All of these must be true before calling the API production-ready:
 
 ### P1-02 — Payments
 
-- [ ] Stripe PaymentIntent/capture/refund for international cards.
-- [ ] Paynow/EcoCash/InnBucks integration for Zimbabwean rails.
-- [ ] Raw-body webhook verification, replay protection, and idempotent
+- [x] Stripe PaymentIntent/capture/refund for international cards.
+- [x] Paynow/EcoCash/InnBucks integration for Zimbabwean rails.
+- [x] Raw-body webhook verification, replay protection, and idempotent
       handlers.
-- [ ] `Idempotency-Key` on booking/payment creation.
-- [ ] Reconciliation job and an operator-visible payment ledger.
-- [ ] Payouts to guides/operators (Stripe Connect or local equivalent).
-- [ ] Refund and cancellation policy enforcement.
+- [x] `Idempotency-Key` on booking/payment creation.
+- [x] Reconciliation job and an operator-visible payment ledger.
+- [x] Payouts to guides/operators (Stripe Connect or local equivalent).
+- [x] Refund and cancellation policy enforcement.
+- [ ] Run a Stripe test-mode and Paynow sandbox end-to-end payment, webhook,
+      refund, and Connect/manual payout in staging before enabling live keys.
 
 ### P1-03 — Notifications
 

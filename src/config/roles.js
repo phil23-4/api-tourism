@@ -10,6 +10,7 @@ const allRoles = {
     'deleteReview',
     'manageTours',
     'manageBookings',
+    'managePayments',
   ],
   guide: ['viewAttractions', 'createReview', 'manageUser', 'manageTours'],
   leadGuide: ['viewAttractions', 'createReview', 'manageUser', 'manageTours', 'manageGuides'],

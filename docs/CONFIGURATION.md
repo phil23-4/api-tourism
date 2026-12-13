@@ -13,9 +13,9 @@ process exit immediately with `Config validation error: …`.
 - [JWT and token variables](#jwt-and-token-variables)
 - [Observability variables](#observability-variables)
 - [Booking variables](#booking-variables)
+- [Payment variables](#payment-variables)
 - [Email variables](#email-variables)
 - [Cloudinary variables](#cloudinary-variables)
-- [Stripe variables](#stripe-variables)
 - [Seed and script variables](#seed-and-script-variables)
 - [Example files](#example-files)
 - [Validation rules](#validation-rules)
@@ -70,6 +70,7 @@ omitted.
 | `NODE_ENV` | Yes | — | `production`, `development`, or `test` |
 | `PORT` | No | `3000` | HTTP port |
 | `CLIENT_URL` | No | `http://localhost:3000` | Frontend origin used in reset-password, verification, and account-restore links |
+| `PUBLIC_API_URL` | No | `http://localhost:<PORT>/v1` | Public base URL of the API; used for provider webhook defaults |
 | `CORS_ORIGINS` | No | `*` (dev/test); `CLIENT_URL` (production) | Comma-separated browser origins allowed by CORS |
 | `TRUST_PROXY` | No | `0` | Number of reverse proxies in front of Express; set `1` behind nginx/ALB/PaaS |
 | `OPENAPI_SERVER_URL` | No | `http://localhost:<PORT>/v1` | Server URL embedded in `docs/openapi.json` |
@@ -168,6 +169,38 @@ These defaults are snapshotted on each booking, so changing them does not alter
 existing bookings. Tour prices are major-unit numbers; bookings store minor units
 and an explicit `USD`/`ZiG` currency.
 
+## Payment variables
+
+| Variable | Required | Default | Description |
+| --- | --- | --- | --- |
+| `PAYMENT_HOLD_MINUTES` | No | `30` | How long a pending booking hold is extended while a payment is in flight |
+| `PAYMENTS_MOCK` | No | `false` | Use the deterministic in-memory provider. Tests select it automatically; startup fails if enabled in production |
+| `PAYMENT_RECONCILE_STALE_MINUTES` | No | `15` | Age at which the reconciliation job re-checks an unfinished payment |
+| `PAYMENT_RECONCILE_BATCH_SIZE` | No | `100` | Maximum payments/refunds per reconciliation run (1–1000) |
+| `PAYMENT_WEBHOOK_RETENTION_DAYS` | No | `90` | Retention for processed webhook event ids used for replay protection |
+| `PAYMENTS_ALLOW_MANUAL_REFUNDS` | No | `true` | Allow pending refunds on rails without an automated refund API (Paynow) |
+| `STRIPE_SECRET_KEY` | For Stripe | — | Stripe secret key; required for card payments and Stripe Connect payouts |
+| `STRIPE_WEBHOOK_SECRET` | For Stripe webhooks | — | Signing secret for `/v1/webhooks/stripe` |
+| `STRIPE_CAPTURE_METHOD` | No | `automatic` | `automatic` charges immediately; `manual` authorizes and requires `POST /v1/payments/:id/capture` |
+| `STRIPE_SUPPORTED_CURRENCIES` | No | `USD` | Comma-separated currencies offered by the Stripe adapter |
+| `PAYNOW_INTEGRATION_ID` | For Paynow | — | Paynow integration id |
+| `PAYNOW_INTEGRATION_KEY` | For Paynow | — | Paynow integration key used to sign and verify hashes |
+| `PAYNOW_RESULT_URL` | For Paynow | `PUBLIC_API_URL` + `/webhooks/paynow` | Public API URL Paynow posts status updates to; must be internet-reachable |
+| `PAYNOW_RETURN_URL` | No | `CLIENT_URL` | Where the customer returns after paying |
+| `PAYNOW_BASE_URL` | No | `https://www.paynow.co.zw/interface` | Paynow interface base URL |
+| `PAYNOW_SUPPORTED_CURRENCIES` | No | `USD,ZiG` | Comma-separated currencies offered by the Paynow adapter |
+
+Without Stripe/Paynow credentials, payment routes return
+`503 PAYMENT_PROVIDER_NOT_CONFIGURED`; the rest of the API still starts. In
+`test`, the mock provider is selected automatically and no gateway network calls
+are made. `PAYMENTS_MOCK=true` is rejected in production.
+
+Stripe webhooks must point at `POST /v1/webhooks/stripe` and Paynow result URL at
+`POST /v1/webhooks/paynow`. Both routes read the raw body before JSON parsing, so
+do not place a body-rewriting proxy in front of them. See
+[OPERATIONS.md](./OPERATIONS.md#payments-and-webhooks) for the provider setup
+checklist.
+
 ## Email variables
 
 | Variable | Required | Default | Description |
@@ -196,16 +229,6 @@ inbox such as [Ethereal](https://ethereal.email/create).
 Without valid Cloudinary credentials, upload routes fail with an error from the
 Cloudinary SDK. Non-upload routes continue to work.
 
-## Stripe variables
-
-| Variable | Required | Default | Description |
-| --- | --- | --- | --- |
-| `STRIPE_SECRET_KEY` | No | — | Reserved; no payment integration is implemented |
-| `STRIPE_WEBHOOK_SECRET` | No | — | Reserved; no webhook route is implemented |
-
-The `stripe` dependency and these variables are placeholders for future booking
-payments. Do not assume webhook verification exists.
-
 ## Seed and script variables
 
 | Variable | Used by | Description |
@@ -213,6 +236,7 @@ payments. Do not assume webhook verification exists.
 | `SEED_ADMIN_EMAIL` | `scripts/seed-zimbabwe.js` | Assign seeded content to an existing admin instead of the seeded admin |
 | `SEED_USER_PASSWORD` | `scripts/seed-zimbabwe.js` | Password for seeded demo users (development only) |
 | `CREATED_BY_USER_ID` | `scripts/backfill-created-by.js` | Alternative to the positional `<adminUserId>` argument |
+| `PAYMENT_*` / `PAYNOW_*` | `scripts/reconcile-payments.js` | Read through `config.payments`, like the API |
 
 These are read directly from `process.env` by the scripts, not by `config.js`.
 See [OPERATIONS.md](./OPERATIONS.md#seed-data) for usage.
@@ -249,6 +273,11 @@ Production notes:
 - Set `TRUST_PROXY` when running behind a reverse proxy or load balancer.
 - Set `OPENAPI_SERVER_URL` before regenerating `docs/openapi.json` for a
   deployed environment; it defaults to localhost.
+- Set `STRIPE_SECRET_KEY`/`STRIPE_WEBHOOK_SECRET` or the `PAYNOW_*` credentials
+  before accepting payments, and point the provider result URL at the public API
+  host. Keep `PAYMENTS_MOCK=false` in production.
+- Run `scripts/reconcile-payments.js` from cron after payments are enabled; see
+  [OPERATIONS.md](./OPERATIONS.md#maintenance-jobs).
 - Set `METRICS_ENABLED=true` and a random `METRICS_TOKEN` (≥ 16 chars) only
   when Prometheus is configured to scrape `/metrics`.
 - Set `OTEL_ENABLED=true` and `OTEL_EXPORTER_OTLP_ENDPOINT` when an OTLP collector
@@ -267,6 +296,9 @@ Production notes:
 - `METRICS_TOKEN` must be at least 16 characters when set, and is required when
   `METRICS_ENABLED=true` in production.
 - `OTEL_SAMPLE_RATE` must be between 0 and 1.
+- `PAYMENTS_MOCK=true` is rejected when `NODE_ENV=production`.
+- `STRIPE_CAPTURE_METHOD` must be `automatic` or `manual`; currency lists are
+  split on commas.
 - Numeric defaults apply when a variable is absent; invalid values fail startup.
 - Config errors print the offending key, for example:
 

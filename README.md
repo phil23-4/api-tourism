@@ -2,7 +2,8 @@
 
 A production-minded REST API for Zimbabwe tourism, built with Node.js, Express,
 and MongoDB. It manages destinations, attractions, and guided tours — including
-geospatial search, Cloudinary media, reviews, and user profiles — on top of a
+geospatial search, Cloudinary media, reviews, and user profiles — plus bookings,
+Stripe/Paynow payments, refunds, payouts, and a payment ledger — on top of a
 complete account lifecycle with JWT auth, soft deletion, admin-approved restore,
 and an append-only audit trail.
 
@@ -34,6 +35,12 @@ and an append-only audit trail.
   plans.
 - Bookings with atomic departure capacity, pending holds, a status machine, and
   currency-correct minor-unit price snapshots (`USD`/`ZiG`).
+- Stripe PaymentIntents (automatic or manual capture) and Paynow/EcoCash/InnBucks
+  payments, with raw-body webhook verification and replay protection.
+- Partial/full refunds with cancellation-policy caps, Stripe Connect and local
+  operator payouts, and an immutable per-currency payment ledger.
+- A lock-protected payment reconciliation job that repairs missed webhooks and
+  pending refunds.
 - Denormalized rating caches kept in sync whenever reviews change.
 
 **Identity and access**
@@ -55,8 +62,8 @@ and an append-only audit trail.
 - Joi validation on `params`, `query`, and `body`; unknown fields are stripped.
 - Centralized error handling with `{ code, errorCode, message }` responses and
   stable machine-readable error codes.
-- Idempotent review creation with `Idempotency-Key`, plus a flat review route and
-  self-resolving profile routes.
+- Idempotent review, booking, payment, refund, and payout creation with
+  `Idempotency-Key`, plus a flat review route and self-resolving profile routes.
 - Request IDs, structured logging, security headers, sanitization, CORS,
   compression, and production-only rate limiting.
 - Prometheus metrics at a token-protected `/metrics`, OpenTelemetry tracing, and
@@ -142,6 +149,7 @@ data anywhere real. See [docs/OPERATIONS.md#seed-data](docs/OPERATIONS.md#seed-d
 | `NODE_ENV=production node scripts/purge-deleted.js` | Purge records past the retention window (cron) |
 | `NODE_ENV=production node scripts/reconcile-soft-deletes.js` | Retry failed/stale deletion batches (cron) |
 | `NODE_ENV=production node scripts/expire-booking-holds.js` | Release expired pending booking holds |
+| `NODE_ENV=production node scripts/reconcile-payments.js` | Poll stale payments and pending refunds (cron) |
 | `NODE_ENV=production node scripts/backfill-created-by.js <adminUserId>` | Assign legacy content ownership |
 | `NODE_ENV=production node scripts/backfill-author-snapshots.js` | Backfill review author snapshots |
 | `yarn docker:dev` / `yarn docker:prod` / `yarn docker:test` | Docker Compose v2 variants (dev mounts source; test exits with Jest status) |
