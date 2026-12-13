@@ -127,6 +127,15 @@ export interface LedgerTotals {
   netMinor?: number;
 }
 
+export interface NotificationPreferences {
+  /** Booking created/confirmed/cancelled/refunded emails */
+  bookingUpdates?: boolean;
+  /** Departure reminder emails */
+  reminders?: boolean;
+  /** Post-trip review-request emails */
+  reviewRequests?: boolean;
+}
+
 export interface User {
   id?: string;
   username?: string;

@@ -1,9 +1,107 @@
 /* eslint-disable no-await-in-loop */
 const crypto = require('crypto');
+const httpStatus = require('http-status');
+const mongoose = require('mongoose');
 const config = require('../config/config');
 const logger = require('../config/logger');
+const ApiError = require('../utils/ApiError');
 const emailService = require('./email.service');
-const { Booking, Notification, Refund } = require('../models');
+const { Booking, Notification, Refund, User } = require('../models');
+
+const PREFERENCE_BY_TYPE = {
+  'booking.reminder': 'reminders',
+  'booking.review_request': 'reviewRequests',
+};
+const DEFAULT_PREFERENCES = { bookingUpdates: true, reminders: true, reviewRequests: true };
+const UNSUBSCRIBE_SCOPES = {
+  all: ['bookingUpdates', 'reminders', 'reviewRequests'],
+  booking_updates: ['bookingUpdates'],
+  reminders: ['reminders'],
+  review_requests: ['reviewRequests'],
+};
+
+const normalizePreferences = (preferences = {}) => ({
+  bookingUpdates: preferences.bookingUpdates !== false,
+  reminders: preferences.reminders !== false,
+  reviewRequests: preferences.reviewRequests !== false,
+});
+
+const preferenceKeyForType = (type) => PREFERENCE_BY_TYPE[type] || 'bookingUpdates';
+
+const isNotificationAllowed = async (userId, type) => {
+  if (!userId) return true;
+  const user = await User.findById(userId).select('notificationPreferences');
+  if (!user) return false;
+  return normalizePreferences(user.notificationPreferences)[preferenceKeyForType(type)] !== false;
+};
+
+const getPreferences = async (userId) => {
+  const user = await User.findById(userId).select('notificationPreferences');
+  if (!user) throw new ApiError(httpStatus.NOT_FOUND, 'User not found', true, '', 'USER_NOT_FOUND');
+  return normalizePreferences(user.notificationPreferences);
+};
+
+const updatePreferences = async (userId, updates) => {
+  const set = Object.keys(DEFAULT_PREFERENCES).reduce(
+    (result, key) =>
+      typeof updates[key] === 'boolean' ? { ...result, [`notificationPreferences.${key}`]: updates[key] } : result,
+    {}
+  );
+  const user = await User.findByIdAndUpdate(userId, { $set: set }, { returnDocument: 'after', runValidators: true });
+  if (!user) throw new ApiError(httpStatus.NOT_FOUND, 'User not found', true, '', 'USER_NOT_FOUND');
+  return normalizePreferences(user.notificationPreferences);
+};
+
+const unsubscribeSecret = () => config.jwt.secret;
+const unsubscribeSignature = (payload) =>
+  crypto.createHmac('sha256', unsubscribeSecret()).update(payload).digest('base64url');
+
+const createUnsubscribeToken = (userId, scope = 'all') => {
+  if (!UNSUBSCRIBE_SCOPES[scope]) {
+    throw new ApiError(httpStatus.BAD_REQUEST, 'Invalid unsubscribe scope', true, '', 'INVALID_UNSUBSCRIBE_SCOPE');
+  }
+  const payload = Buffer.from(JSON.stringify({ uid: userId.toString(), scope, v: 1 })).toString('base64url');
+  return `${payload}.${unsubscribeSignature(payload)}`;
+};
+
+const verifyUnsubscribeToken = (token) => {
+  try {
+    const [payload, signature] = String(token || '').split('.');
+    if (!payload || !signature) throw new Error('malformed token');
+    const expected = unsubscribeSignature(payload);
+    if (Buffer.byteLength(signature) !== Buffer.byteLength(expected)) throw new Error('bad signature');
+    if (!crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) throw new Error('bad signature');
+    const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!decoded.uid || !mongoose.isValidObjectId(decoded.uid) || !UNSUBSCRIBE_SCOPES[decoded.scope]) {
+      throw new Error('invalid payload');
+    }
+    return decoded;
+  } catch (error) {
+    throw new ApiError(httpStatus.BAD_REQUEST, 'Invalid or expired unsubscribe link', true, '', 'INVALID_UNSUBSCRIBE_TOKEN');
+  }
+};
+
+const unsubscribe = async (token) => {
+  const decoded = verifyUnsubscribeToken(token);
+  const set = UNSUBSCRIBE_SCOPES[decoded.scope].reduce(
+    (result, key) => ({ ...result, [`notificationPreferences.${key}`]: false }),
+    {}
+  );
+  const user = await User.findByIdAndUpdate(decoded.uid, { $set: set }, { returnDocument: 'after' });
+  if (!user) throw new ApiError(httpStatus.NOT_FOUND, 'User not found', true, '', 'USER_NOT_FOUND');
+  return normalizePreferences(user.notificationPreferences);
+};
+
+const unsubscribeScopeForType = (type) => {
+  if (type === 'booking.reminder') return 'reminders';
+  if (type === 'booking.review_request') return 'review_requests';
+  return 'booking_updates';
+};
+
+const unsubscribeUrlFor = (userId, type) =>
+  `${config.publicApiUrl}/notifications/unsubscribe?token=${encodeURIComponent(
+    createUnsubscribeToken(userId, unsubscribeScopeForType(type))
+  )}`;
 
 const money = (amountMinor, currency) => `${currency} ${(Number(amountMinor || 0) / 100).toFixed(2)}`;
 
@@ -34,7 +132,13 @@ const render = (notification) => {
   const payload = notification.payload || {};
   const total = money(payload.totalPriceMinor, payload.currency);
   const greeting = `Dear ${payload.customerName || 'traveller'},`;
-  const common = `\n\nBooking reference: ${payload.reference}\nTour: ${payload.tourName}\nDeparture: ${payload.departureDate}\nTravellers: ${payload.partySize}\nTotal: ${total}`;
+  const footer =
+    payload.preferencesUrl || payload.unsubscribeUrl
+      ? `\n\nManage email preferences: ${payload.preferencesUrl || config.clientUrl}${
+          payload.unsubscribeUrl ? `\nUnsubscribe: ${payload.unsubscribeUrl}` : ''
+        }`
+      : '';
+  const common = `\n\nBooking reference: ${payload.reference}\nTour: ${payload.tourName}\nDeparture: ${payload.departureDate}\nTravellers: ${payload.partySize}\nTotal: ${total}${footer}`;
 
   switch (notification.type) {
     case 'booking.created':
@@ -112,13 +216,21 @@ const enqueueBookingNotification = async (bookingId, type, metadata = {}) => {
     logger.warn(`Skipping ${type} notification for booking ${bookingId}: no recipient email`);
     return null;
   }
+  if (!(await isNotificationAllowed(booking.user._id, type))) {
+    return { skipped: true, reason: 'preference' };
+  }
 
   return enqueue({
     type,
     channel: 'email',
     recipient: booking.user.email,
     template: type,
-    payload: { ...bookingPayload(booking), ...metadata },
+    payload: {
+      ...bookingPayload(booking),
+      preferencesUrl: `${config.clientUrl}/account/notifications`,
+      unsubscribeUrl: unsubscribeUrlFor(booking.user._id, type),
+      ...metadata,
+    },
     dedupeKey: `booking:${booking._id}:${type}`,
     booking: booking._id,
     user: booking.user._id,
@@ -133,12 +245,17 @@ const enqueueRefundNotification = async (refundId) => {
     logger.warn(`Skipping refund notification for refund ${refundId}: no recipient email`);
     return null;
   }
+  if (!(await isNotificationAllowed(refund.user._id, 'booking.refunded'))) {
+    return { skipped: true, reason: 'preference' };
+  }
 
   const payload = {
     ...bookingPayload(refund.booking),
     customerName: refund.user.username || refund.user.email,
     refundReference: refund.reference,
     refundAmountMinor: refund.amountMinor,
+    preferencesUrl: `${config.clientUrl}/account/notifications`,
+    unsubscribeUrl: unsubscribeUrlFor(refund.user._id, 'booking.refunded'),
   };
   return enqueue({
     type: 'booking.refunded',
@@ -235,6 +352,14 @@ const processOne = async () => {
   if (!notification) return null;
 
   try {
+    if (notification.user && !(await isNotificationAllowed(notification.user, notification.type))) {
+      await Notification.updateOne(
+        { _id: notification._id, status: 'processing', lockId },
+        { $set: { status: 'skipped', lockedAt: null, lockId: null, lastError: 'Recipient opted out' } }
+      );
+      return 'skipped';
+    }
+
     const rendered = render(notification);
     await emailService.sendEmail(notification.recipient, rendered.subject, rendered.text);
     await Notification.updateOne(
@@ -264,7 +389,7 @@ const processOne = async () => {
 
 const processPending = async (limit = config.notifications.batchSize) => {
   await recoverStaleLocks();
-  const result = { sent: 0, retry: 0, failed: 0, processed: 0 };
+  const result = { sent: 0, retry: 0, failed: 0, skipped: 0, processed: 0 };
   for (let index = 0; index < limit; index += 1) {
     const outcome = await processOne();
     if (!outcome) break;
@@ -279,6 +404,11 @@ module.exports = {
   enqueueBookingNotification,
   enqueueRefundNotification,
   enqueueDueBookingNotifications,
+  getPreferences,
+  updatePreferences,
+  createUnsubscribeToken,
+  verifyUnsubscribeToken,
+  unsubscribe,
   recoverStaleLocks,
   processPending,
   render,

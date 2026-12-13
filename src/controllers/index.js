@@ -9,3 +9,4 @@ module.exports.bookingController = require('./booking.controller');
 module.exports.paymentController = require('./payment.controller');
 module.exports.payoutController = require('./payout.controller');
 module.exports.webhookController = require('./webhook.controller');
+module.exports.notificationController = require('./notification.controller');
