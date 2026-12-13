@@ -12,6 +12,7 @@ process exit immediately with `Config validation error: …`.
 - [Database variables](#database-variables)
 - [JWT and token variables](#jwt-and-token-variables)
 - [Observability variables](#observability-variables)
+- [Notification variables](#notification-variables)
 - [Booking variables](#booking-variables)
 - [Payment variables](#payment-variables)
 - [Email variables](#email-variables)
@@ -156,6 +157,19 @@ dashboard setup.
 Tracing starts before Express and Mongoose load, so HTTP and MongoDB calls are
 instrumented. Health, readiness, and metrics requests are excluded from incoming
 HTTP traces. Sentry is optional and only captures 5xx errors when a DSN is set.
+
+## Notification variables
+
+| Variable | Required | Default | Description |
+| --- | --- | --- | --- |
+| `NOTIFICATION_MAX_ATTEMPTS` | No | `5` | Attempts before an outbox item is dead-lettered |
+| `NOTIFICATION_BATCH_SIZE` | No | `100` | Maximum outbox items processed per worker run |
+| `NOTIFICATION_RETRY_BASE_SECONDS` | No | `60` | Base for exponential retry backoff |
+| `NOTIFICATION_LOCK_TIMEOUT_MINUTES` | No | `10` | Age after which a stale `processing` lock is recovered |
+
+The worker also uses the SMTP variables below. Booking notification emails are
+queued in MongoDB and sent by `scripts/send-notifications.js`; the API request
+does not depend on SMTP availability.
 
 ## Booking variables
 

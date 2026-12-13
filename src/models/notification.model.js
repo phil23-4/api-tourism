@@ -1,0 +1,45 @@
+const mongoose = require('mongoose');
+
+const { Schema } = mongoose;
+const { toJSON, paginate } = require('./plugins');
+
+const notificationSchema = new Schema(
+  {
+    type: {
+      type: String,
+      enum: ['booking.created', 'booking.confirmed', 'booking.cancelled', 'booking.refunded'],
+      required: true,
+      index: true,
+    },
+    channel: { type: String, enum: ['email'], default: 'email', index: true },
+    recipient: { type: String, required: true, trim: true, lowercase: true },
+    template: { type: String, required: true },
+    payload: { type: Schema.Types.Mixed, default: {} },
+    status: {
+      type: String,
+      enum: ['pending', 'processing', 'sent', 'failed'],
+      default: 'pending',
+      index: true,
+    },
+    attempts: { type: Number, default: 0, min: 0 },
+    maxAttempts: { type: Number, default: 5, min: 1 },
+    nextAttemptAt: { type: Date, default: Date.now, index: true },
+    lockedAt: { type: Date, default: null },
+    lockId: { type: String, default: null },
+    sentAt: { type: Date, default: null },
+    lastError: { type: String, default: null },
+    dedupeKey: { type: String, required: true, unique: true, index: true },
+    booking: { type: Schema.Types.ObjectId, ref: 'Booking', default: null, index: true },
+    user: { type: Schema.Types.ObjectId, ref: 'User', default: null, index: true },
+  },
+  { timestamps: true }
+);
+
+notificationSchema.plugin(toJSON);
+notificationSchema.plugin(paginate);
+
+notificationSchema.index({ status: 1, nextAttemptAt: 1 });
+notificationSchema.index({ type: 1, createdAt: -1 });
+
+const Notification = mongoose.model('Notification', notificationSchema);
+module.exports = Notification;

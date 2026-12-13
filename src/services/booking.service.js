@@ -6,6 +6,7 @@ const ApiError = require('../utils/ApiError');
 const { Booking, Tour, TourDeparture } = require('../models');
 const softDeleteService = require('./softDelete.service');
 const paymentService = require('./payment.service');
+const notificationService = require('./notification.service');
 
 const HOLD_MS = config.booking.holdMinutes * 60 * 1000;
 
@@ -145,6 +146,9 @@ const createBooking = async (actor, payload, requestId) => {
     });
 
     await auditBooking(booking, 'booking.created', actor, requestId, { remainingAfter: reserved.remaining });
+    await notificationService
+      .enqueueBookingNotification(booking._id, 'booking.created')
+      .catch((error) => logger.warn(`Unable to enqueue booking-created notification: ${error.message}`));
     return populateBooking(Booking.findById(booking._id));
   } catch (error) {
     await TourDeparture.updateOne({ _id: departure._id }, { $inc: { remaining: partySize } }).catch(() => {});
@@ -200,6 +204,9 @@ const cancelBooking = async (actor, bookingId, reason, requestId) => {
     }
   }
 
+  await notificationService
+    .enqueueBookingNotification(booking._id, 'booking.cancelled')
+    .catch((error) => logger.warn(`Unable to enqueue booking-cancelled notification: ${error.message}`));
   return populateBooking(Booking.findById(booking._id));
 };
 
@@ -222,6 +229,9 @@ const confirmBooking = async (actor, bookingId, requestId) => {
   booking.holdExpiresAt = null;
   await booking.save();
   await auditBooking(booking, 'booking.confirmed', actor, requestId);
+  await notificationService
+    .enqueueBookingNotification(booking._id, 'booking.confirmed')
+    .catch((error) => logger.warn(`Unable to enqueue booking-confirmed notification: ${error.message}`));
   return populateBooking(Booking.findById(booking._id));
 };
 
@@ -297,6 +307,9 @@ const expireHolds = async (limit = 100) => {
           .cancelActivePaymentsForBooking(expiredBooking, null, 'job:expire-booking-holds')
           .catch((error) => logger.warn(`Unable to cancel active payments for expired booking: ${error.message}`));
         await auditBooking(expiredBooking, 'booking.expired', null, 'job:expire-booking-holds');
+        await notificationService
+          .enqueueBookingNotification(expiredBooking._id, 'booking.cancelled', { holdExpired: true })
+          .catch((error) => logger.warn(`Unable to enqueue hold-expiry notification: ${error.message}`));
       }),
     Promise.resolve()
   );

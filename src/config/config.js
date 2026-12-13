@@ -23,6 +23,10 @@ const envVarsSchema = Joi.object()
     BOOKING_HOLD_MINUTES: Joi.number().integer().min(1).default(15),
     BOOKING_FREE_CANCELLATION_HOURS: Joi.number().integer().min(0).default(48),
     BOOKING_REFUND_PERCENTAGE: Joi.number().min(0).max(100).default(100),
+    NOTIFICATION_MAX_ATTEMPTS: Joi.number().integer().min(1).default(5),
+    NOTIFICATION_BATCH_SIZE: Joi.number().integer().min(1).max(1000).default(100),
+    NOTIFICATION_RETRY_BASE_SECONDS: Joi.number().integer().min(1).default(60),
+    NOTIFICATION_LOCK_TIMEOUT_MINUTES: Joi.number().integer().min(1).default(10),
     PAYMENT_HOLD_MINUTES: Joi.number()
       .integer()
       .min(1)
@@ -231,6 +235,12 @@ module.exports = {
     serverSelectionTimeoutMs: envVars.MONGODB_SERVER_SELECTION_TIMEOUT_MS,
   },
   shutdownTimeoutMs: envVars.SHUTDOWN_TIMEOUT_MS,
+  notifications: {
+    maxAttempts: envVars.NOTIFICATION_MAX_ATTEMPTS,
+    batchSize: envVars.NOTIFICATION_BATCH_SIZE,
+    retryBaseSeconds: envVars.NOTIFICATION_RETRY_BASE_SECONDS,
+    lockTimeoutMinutes: envVars.NOTIFICATION_LOCK_TIMEOUT_MINUTES,
+  },
   booking: {
     holdMinutes: envVars.BOOKING_HOLD_MINUTES,
     freeCancellationHours: envVars.BOOKING_FREE_CANCELLATION_HOURS,
