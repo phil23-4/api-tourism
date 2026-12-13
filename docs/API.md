@@ -58,7 +58,10 @@ are set, both claims are required and validated.
 
 ### Token lifecycle
 
-1. `POST /v1/auth/register` or `POST /v1/auth/login` returns:
+1. `POST /v1/auth/register` creates the account and returns a generic `202`. It
+   never issues tokens, so its response cannot reveal whether the email was
+   already registered. Call `POST /v1/auth/login` with the same credentials to
+   obtain tokens:
 
    ```json
    {
@@ -314,22 +317,26 @@ clients should branch on it rather than on `message`.
 | `401` | `UNAUTHORIZED` | Missing/expired/stale access token, invalid refresh/reset/verify token, bad login |
 | `403` | `FORBIDDEN` | Authenticated but missing right or ownership |
 | `404` | `NOT_FOUND`, `PROFILE_NOT_FOUND` | Document, route, or caller profile not found |
-| `409` | `CONFLICT`, `DUPLICATE_KEY`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS` | Duplicate review target, duplicate key, idempotency conflict, restore conflict |
+| `409` | `CONFLICT`, `DUPLICATE_KEY`, `EMAIL_TAKEN`, `USERNAME_TAKEN`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS` | Duplicate review target, duplicate key, taken email or username, idempotency conflict, restore conflict |
 | `413` | `REQUEST_ERROR` | Upload exceeds 5 MB or file count |
 | `415` | `REQUEST_ERROR` | Unsupported or undecodable uploaded image |
 | `429` | `RATE_LIMITED` | Rate limit exceeded (production only) |
 | `503` | `SERVICE_UNAVAILABLE` | Readiness probe: MongoDB not connected or not answering `ping` |
 | `500` | `INTERNAL_ERROR` | Unexpected server error (message is generic in production) |
 
-Mongo duplicate-key errors become `409` only when raised as `E11000`; for example
-`POST /v1/users` with a taken email returns `400 Email already taken` from the
-service layer.
+`EMAIL_TAKEN` (409) is returned by the authenticated `POST /v1/users` and
+`PATCH /v1/users/:userId` endpoints, where the caller may be told the address is
+in use. `POST /v1/auth/register` deliberately never returns it: registration
+always answers `202` and emails the address, so it cannot be used to enumerate
+accounts. If a concurrent write does hit the email unique index during
+registration, the request still returns the same generic `202`.
 
 ### Rate limits (production only)
 
 | Scope | Window | Max | Behavior |
 | --- | --- | --- | --- |
 | `/v1/auth/*` | 15 min | 20 failed requests / IP | Successful requests are not counted |
+| `/v1/auth/register` | 1 hour | 10 requests / IP | All requests are counted |
 | `/v1/auth/restore-account*` | 1 hour | 5 requests / IP | All requests are counted |
 | `/v1/*` | 15 min | 100 failed requests / IP | Successful requests are not counted |
 
@@ -478,7 +485,8 @@ readiness; the Docker healthcheck uses `/health`.
 
 ### `POST /v1/auth/register`
 
-Public. Creates a user (default role `user`) and returns tokens.
+Public. Creates a user (default role `user`) and emails the address next steps.
+No tokens are issued here; call `POST /v1/auth/login` afterwards.
 
 | Body field | Type | Rules |
 | --- | --- | --- |
@@ -486,8 +494,26 @@ Public. Creates a user (default role `user`) and returns tokens.
 | `email` | string | Required, valid email, unique, lowercased |
 | `password` | string | Required, ≥ 8 characters, at least one letter and one digit |
 
-Response `201` with `{ user, tokens }`, same shape as login. Errors: `400`
-(validation, duplicate email), `409` if a unique index is violated.
+Response `202` with a fixed body:
+
+```json
+{ "status": "success", "message": "Check your inbox for the next steps." }
+```
+
+The response is identical whether the email is new, already registered, or
+belongs to a soft-deleted account, so the endpoint cannot be used to enumerate
+accounts. Depending on the account state, the address receives:
+
+- a verification link (new or unverified account),
+- a "you already have an account" email with a sign-in and password-reset link
+  (verified account),
+- an account-restore link (soft-deleted account), or
+- no email (deactivated account; it cannot sign in and is not restorable here).
+
+A taken username returns `409 USERNAME_TAKEN`; usernames are public. `400` for
+validation errors, `429` when the production registration limit is exceeded.
+Registration also sends email on duplicate attempts, so every request counts
+against that limit.
 
 ### `POST /v1/auth/login`
 
@@ -643,7 +669,8 @@ Admin (`manageUsers`). Creates a user directly.
 | `password` | string | Required, password rules |
 | `role` | string | Required, one of `user`, `guide`, `leadGuide`, `admin` |
 
-`201 {"status":"success","user":{…}}`; `400` for validation or duplicate email.
+`201 {"status":"success","user":{…}}`; `400` for validation, `409 EMAIL_TAKEN`
+for a duplicate email.
 
 ### `GET /v1/users`
 
@@ -659,7 +686,7 @@ Admin, or the caller's own ID. Returns the user with `profile` populated.
 
 Admin, or self. Updates `username` and/or `email`; at least one field is required.
 Password changes are rejected (`400`) — use `PATCH /v1/auth/change-password`.
-Returns the raw user document (no wrapper). `400` for duplicate email.
+Returns the raw user document (no wrapper). `409 EMAIL_TAKEN` for a duplicate email.
 
 ### `DELETE /v1/users/:userId`
 

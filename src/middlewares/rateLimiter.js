@@ -30,6 +30,16 @@ const restoreLimiter = rateLimit({
   handler: handler('Too many account restore attempts, please try again later'),
 });
 
+// Registration always answers 202, so failed-request counting cannot bound it.
+// Count every attempt instead: each one can send an email.
+const registerLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 10,
+  skipSuccessfulRequests: false,
+  skip: () => !isProduction(),
+  handler: handler('Too many registration attempts, please try again later'),
+});
+
 // Applied only to routes that accept uploads, after authentication, so a
 // failed read request never consumes an upload quota and limits follow the
 // account rather than a shared proxy IP.
@@ -45,5 +55,6 @@ const uploadLimiter = rateLimit({
 module.exports = {
   authLimiter,
   restoreLimiter,
+  registerLimiter,
   uploadLimiter,
 };

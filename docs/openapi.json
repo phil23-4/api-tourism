@@ -3,7 +3,7 @@
   "info": {
     "title": "Zim Tourism API",
     "version": "1.0.0",
-    "description": "REST API for Zimbabwe tourism: destinations, attractions, guided tours, reviews, and user profiles.\n\nAuthenticate with `POST /auth/login` (or `/auth/register`), then send\n`Authorization: Bearer <accessToken>` on protected routes. Access tokens are\nshort-lived; rotate them with `POST /auth/refresh-tokens`.\n\nThis interactive spec covers authentication, users, profiles, content, bookings,\npayments, refunds, payouts, restore requests, and audit events. The repository file\n`docs/API.md` is the complete reference and documents response shapes and edge cases in detail.",
+    "description": "REST API for Zimbabwe tourism: destinations, attractions, guided tours, reviews, and user profiles.\n\nRegister with `POST /auth/register` (which emails next steps and never\nissues tokens), then authenticate with `POST /auth/login` and send\n`Authorization: Bearer <accessToken>` on protected routes. Access tokens are\nshort-lived; rotate them with `POST /auth/refresh-tokens`.\n\nThis interactive spec covers authentication, users, profiles, content, bookings,\npayments, refunds, payouts, restore requests, and audit events. The repository file\n`docs/API.md` is the complete reference and documents response shapes and edge cases in detail.",
     "license": {
       "name": "MIT",
       "url": "https://github.com/phil23-4/api-tourism/blob/master/LICENSE"
@@ -4413,13 +4413,16 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/DuplicateEmail"
+            "$ref": "#/components/responses/BadRequest"
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/DuplicateEmail"
           }
         }
       },
@@ -4637,7 +4640,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/DuplicateEmail"
+            "$ref": "#/components/responses/BadRequest"
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -4647,6 +4650,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/DuplicateEmail"
           }
         }
       },
@@ -4731,18 +4737,20 @@
           }
         },
         "responses": {
-          "201": {
-            "description": "Created",
+          "202": {
+            "description": "Accepted. The response is identical whether or not the email can be registered: a verification, reset, or account-restore email is sent to the address when appropriate, and no tokens are issued here.\n",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "user": {
-                      "$ref": "#/components/schemas/User"
+                    "status": {
+                      "type": "string",
+                      "example": "success"
                     },
-                    "tokens": {
-                      "$ref": "#/components/schemas/AuthTokens"
+                    "message": {
+                      "type": "string",
+                      "example": "Check your inbox for the next steps."
                     }
                   }
                 }
@@ -4750,7 +4758,25 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/DuplicateEmail"
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "$ref": "#/components/responses/UsernameTaken"
+          },
+          "429": {
+            "description": "Too many registration attempts (production only)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": 429,
+                  "errorCode": "RATE_LIMITED",
+                  "message": "Too many registration attempts, please try again later"
+                }
+              }
+            }
           }
         }
       }
@@ -6339,8 +6365,24 @@
               "$ref": "#/components/schemas/Error"
             },
             "example": {
-              "code": 400,
+              "code": 409,
+              "errorCode": "EMAIL_TAKEN",
               "message": "Email already taken"
+            }
+          }
+        }
+      },
+      "UsernameTaken": {
+        "description": "Username already taken",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "code": 409,
+              "errorCode": "USERNAME_TAKEN",
+              "message": "Username already taken"
             }
           }
         }

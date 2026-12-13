@@ -361,8 +361,19 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
           example:
-            code: 400
+            code: 409
+            errorCode: EMAIL_TAKEN
             message: Email already taken
+    UsernameTaken:
+      description: Username already taken
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: 409
+            errorCode: USERNAME_TAKEN
+            message: Username already taken
     Unauthorized:
       description: Unauthorized
       content:

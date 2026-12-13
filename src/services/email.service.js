@@ -68,10 +68,31 @@ If you did not create an account, then ignore this email.`;
   await sendEmail(to, subject, text);
 };
 
+/**
+ * Tell the owner of an existing account that a registration was attempted.
+ * The reset link gives someone who forgot they signed up a way back in without
+ * revealing to the caller whether the address is registered.
+ * @param {string} to
+ * @param {string} token - reset password token
+ * @returns {Promise}
+ */
+const sendAccountExistsEmail = async (to, token) => {
+  const subject = 'You already have an account';
+  const loginUrl = `${config.clientUrl}/login`;
+  const resetPasswordUrl = `${config.clientUrl}/reset-password?token=${encodeURIComponent(token)}`;
+  const text = `Dear user,
+An account already exists for this email address.
+Sign in: ${loginUrl}
+If you forgot your password, reset it here: ${resetPasswordUrl}
+If you did not try to create an account, you can ignore this email.`;
+  await sendEmail(to, subject, text);
+};
+
 module.exports = {
   transport,
   sendEmail,
   sendResetPasswordEmail,
   sendAccountRestoreEmail,
   sendVerificationEmail,
+  sendAccountExistsEmail,
 };

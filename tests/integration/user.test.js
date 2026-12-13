@@ -110,15 +110,17 @@ describe('User routes', () => {
         .expect(httpStatus.BAD_REQUEST);
     });
 
-    test('should return 400 if email is already used', async () => {
+    test('should return 409 with EMAIL_TAKEN if email is already used', async () => {
       await insertUsers([admin, userOne]);
       newUser.email = userOne.email;
 
-      await request(app)
+      const res = await request(app)
         .post('/v1/users')
         .set('Authorization', `Bearer ${adminAccessToken}`)
         .send(newUser)
-        .expect(httpStatus.BAD_REQUEST);
+        .expect(httpStatus.CONFLICT);
+
+      expect(res.body).toMatchObject({ code: httpStatus.CONFLICT, errorCode: 'EMAIL_TAKEN' });
     });
 
     test('should return 400 if password is invalid', async () => {
@@ -437,14 +439,16 @@ describe('User routes', () => {
         .expect(httpStatus.BAD_REQUEST);
     });
 
-    test('should return 400 if email is already taken', async () => {
+    test('should return 409 with EMAIL_TAKEN if email is already taken', async () => {
       await insertUsers([userOne, userTwo]);
 
-      await request(app)
+      const res = await request(app)
         .patch(`/v1/users/${userOne._id}`)
         .set('Authorization', `Bearer ${userOneAccessToken}`)
         .send({ email: userTwo.email })
-        .expect(httpStatus.BAD_REQUEST);
+        .expect(httpStatus.CONFLICT);
+
+      expect(res.body).toMatchObject({ code: httpStatus.CONFLICT, errorCode: 'EMAIL_TAKEN' });
     });
 
     test('should allow a user to keep their own email', async () => {
