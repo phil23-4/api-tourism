@@ -18,3 +18,4 @@ module.exports.DeletionBatch = require('./deletionBatch.model');
 module.exports.JobLock = require('./jobLock.model');
 module.exports.JobHeartbeat = require('./jobHeartbeat.model');
 module.exports.IdempotencyKey = require('./idempotencyKey.model');
+module.exports.Notification = require('./notification.model');

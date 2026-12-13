@@ -199,6 +199,7 @@ erDiagram
 | `idempotency_keys` | Replayable mutation responses | compound unique `{user,key}`, `requestHash`, TTL `expiresAt` |
 | `bookings` | Tour reservations | user/tour ids, departure date, party size, minor-unit price snapshot, currency, status, hold expiry |
 | `tour_departures` | Per-date capacity ledger | unique `{tour,date}`, `capacity`, `remaining` |
+| `notifications` | Durable email outbox | unique `dedupeKey`, `status`, `attempts`, `nextAttemptAt`, stale-lock recovery |
 | `payments` | Booking payment attempts | provider/method/status, minor-unit amount, provider ids, poll/redirect URLs, one active payment per booking (partial unique index) |
 | `refunds` | Refund requests | payment/booking, amount, status, trigger, provider refund id |
 | `payouts` | Guide/operator payouts | recipient, amount, provider, transfer id, status |
@@ -501,6 +502,24 @@ Design points:
    rails record a pending manual refund that an operator completes.
 8. Payouts pay guides/operators from the ledger balance. Stripe Connect transfers
    execute immediately; manual/Paynow payouts stay pending until settled.
+
+## Notification outbox
+
+Booking and payment services enqueue notification records after successful state
+changes. The outbox row has a stable `dedupeKey` (`booking:<id>:<event>` or
+`refund:<id>:succeeded`), so retries and duplicate event delivery cannot create a
+second email.
+
+`scripts/send-notifications.js` atomically claims pending rows, renders a plain
+text template, sends through SMTP, and records `sent`, a backoff retry, or a
+terminal `failed` (dead-letter) state. Processing rows older than
+`NOTIFICATION_LOCK_TIMEOUT_MINUTES` are returned to `pending` so a crashed worker
+does not strand an email. The API only writes the outbox row; SMTP downtime does
+not fail booking or payment requests.
+
+P1-03a covers booking created/confirmed/cancelled/refunded email. Reminders,
+review-request emails, preferences/opt-outs, and SMS/WhatsApp are later P1-03
+slices.
 
 ## Background jobs and locks
 

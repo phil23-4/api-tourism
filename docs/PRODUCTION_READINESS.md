@@ -53,7 +53,7 @@ Last reviewed: 2026-12-12.
   owner/admin booking APIs, cancellation/refund-policy snapshots, USD/ZiG
   minor-unit pricing, hold-expiry job, and booking OpenAPI/docs. Result: 41
   suites / 307 tests pass.
-- **2026-12-12 — P1-02 (local change, `feat/p1-02-payments`):** Stripe
+- **2026-12-12 — P1-02 (PR #17, `feat/p1-02-payments`):** Stripe
   PaymentIntents with automatic or manual capture, Paynow/EcoCash/InnBucks
   initiation and polling, raw-body Stripe signature and Paynow SHA-512 webhook
   verification, a unique `webhook_events` replay log, idempotent payment/refund/
@@ -62,7 +62,13 @@ Last reviewed: 2026-12-12.
   per-currency totals, and a lock-protected `reconcile-payments` job. Result: 44
   suites / 353 tests pass with 87.3% line coverage; provider adapters are mocked
   in tests and selected via `PAYMENTS_MOCK`, which production rejects.
-- **Next up:** P1-03 notifications (email/SMS/WhatsApp outbox).
+- **2026-12-13 — P1-03a (`feat/p1-03-notifications`):** durable MongoDB email
+  outbox, booking created/confirmed/cancelled/refunded templates, idempotent
+  dedupe keys, atomic worker claims, exponential retries, dead-letter state,
+  stale-lock recovery, job heartbeat, and tests. Result: 45 suites / 358 tests
+  pass; reminder/review-request emails, preferences, SMS, and WhatsApp remain.
+- **Next up:** P1-03b reminders/review-request jobs, then preferences/opt-outs
+  and SMS/WhatsApp adapters.
 
 ## Baseline
 
@@ -288,9 +294,9 @@ All of these must be true before calling the API production-ready:
 
 ### P1-03 — Notifications
 
-- [ ] Queued email/SMS/WhatsApp templates for booking confirmation, reminder,
-      cancellation, refund, and review request.
-- [ ] Outbox/worker retries with dead-letter handling.
+- [~] Queued email templates for booking created, confirmed, cancelled, and
+      refunded; reminders, review-request emails, SMS, and WhatsApp remain.
+- [x] Outbox/worker retries with dead-letter handling and stale-lock recovery.
 - [ ] Notification preferences and opt-outs.
 
 ### P1-04 — Money and locale correctness

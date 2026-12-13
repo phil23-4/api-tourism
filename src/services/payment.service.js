@@ -7,6 +7,7 @@ const ApiError = require('../utils/ApiError');
 const { Booking, Payment, Refund, User } = require('../models');
 const softDeleteService = require('./softDelete.service');
 const ledgerService = require('./ledger.service');
+const notificationService = require('./notification.service');
 const providers = require('./payments');
 
 const HOLD_MS = config.payments.holdMinutes * 60 * 1000;
@@ -344,6 +345,9 @@ const applySucceededSideEffects = async (payment, actor, requestId) => {
     booking.paymentStatus = 'paid';
     await booking.save();
     await auditBooking(booking, 'booking.confirmed', actor, requestId, { source: 'payment' });
+    await notificationService
+      .enqueueBookingNotification(booking._id, 'booking.confirmed')
+      .catch((error) => logger.warn(`Unable to enqueue payment-confirmed notification: ${error.message}`));
   } else if (booking.status === 'cancelled' || booking.status === 'no-show') {
     // The payment completed after the booking was cancelled. Keep the money
     // recorded, then refund it according to the snapshotted policy.
@@ -665,6 +669,9 @@ const completeRefund = async (refund, details, actor, requestId) => {
     if (fullyRefunded) booking.refundedAt = new Date();
     await booking.save();
   }
+  await notificationService
+    .enqueueRefundNotification(updated._id)
+    .catch((error) => logger.warn(`Unable to enqueue refund notification: ${error.message}`));
 
   return updated;
 };
