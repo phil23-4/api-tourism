@@ -27,6 +27,8 @@ const envVarsSchema = Joi.object()
     NOTIFICATION_BATCH_SIZE: Joi.number().integer().min(1).max(1000).default(100),
     NOTIFICATION_RETRY_BASE_SECONDS: Joi.number().integer().min(1).default(60),
     NOTIFICATION_LOCK_TIMEOUT_MINUTES: Joi.number().integer().min(1).default(10),
+    REMINDER_HOURS_BEFORE_DEPARTURE: Joi.number().integer().min(1).default(24),
+    REVIEW_REQUEST_DELAY_HOURS: Joi.number().integer().min(0).default(24),
     PAYMENT_HOLD_MINUTES: Joi.number()
       .integer()
       .min(1)
@@ -240,6 +242,8 @@ module.exports = {
     batchSize: envVars.NOTIFICATION_BATCH_SIZE,
     retryBaseSeconds: envVars.NOTIFICATION_RETRY_BASE_SECONDS,
     lockTimeoutMinutes: envVars.NOTIFICATION_LOCK_TIMEOUT_MINUTES,
+    reminderHoursBeforeDeparture: envVars.REMINDER_HOURS_BEFORE_DEPARTURE,
+    reviewRequestDelayHours: envVars.REVIEW_REQUEST_DELAY_HOURS,
   },
   booking: {
     holdMinutes: envVars.BOOKING_HOLD_MINUTES,

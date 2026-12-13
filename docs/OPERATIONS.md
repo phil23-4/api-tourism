@@ -152,6 +152,7 @@ MongoDB lock, so overlapping runs of those are safe.
 | Backfill author snapshots | `NODE_ENV=production node scripts/backfill-author-snapshots.js` | One-off after upgrading from a version without snapshots |
 | Expire booking holds | `NODE_ENV=production node scripts/expire-booking-holds.js` | Every minute (or every 5 minutes) |
 | Send notification outbox | `NODE_ENV=production node scripts/send-notifications.js` | Every minute, or as a supervised worker |
+| Schedule booking reminders/reviews | `NODE_ENV=production node scripts/schedule-booking-notifications.js` | Every 5–15 minutes |
 | Reconcile payments | `NODE_ENV=production node scripts/reconcile-payments.js` | Every 5–15 minutes |
 
 Example crontab:
@@ -163,6 +164,7 @@ Example crontab:
 15 2 * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/purge-deleted.js >> /var/log/api-tourism-purge.log 2>&1
 # every minute
 * * * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/expire-booking-holds.js >> /var/log/api-tourism-booking-holds.log 2>&1
+*/10 * * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/schedule-booking-notifications.js >> /var/log/api-tourism-notification-schedule.log 2>&1
 * * * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/send-notifications.js >> /var/log/api-tourism-notifications.log 2>&1
 # every 5 minutes (after payments are enabled)
 */5 * * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/reconcile-payments.js >> /var/log/api-tourism-payments.log 2>&1

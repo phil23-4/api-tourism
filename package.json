@@ -33,7 +33,8 @@
     "sdk:generate": "node scripts/generate-sdk.js",
     "bookings:expire-holds": "node scripts/expire-booking-holds.js",
     "payments:reconcile": "node scripts/reconcile-payments.js",
-    "notifications:send": "node scripts/send-notifications.js"
+    "notifications:send": "node scripts/send-notifications.js",
+    "notifications:schedule": "node scripts/schedule-booking-notifications.js"
   },
   "keywords": [
     "node",
