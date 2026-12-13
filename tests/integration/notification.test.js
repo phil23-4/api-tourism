@@ -2,7 +2,7 @@ const request = require('supertest');
 const httpStatus = require('http-status');
 const app = require('../../src/app');
 const setupTestDB = require('../utils/setupTestDB');
-const { Booking, Notification, Tour } = require('../../src/models');
+const { Booking, Notification, Tour, User } = require('../../src/models');
 const emailService = require('../../src/services/email.service');
 const notificationService = require('../../src/services/notification.service');
 const { userOne, admin, insertUsers } = require('../fixtures/user.fixture');
@@ -220,5 +220,62 @@ describe('Notification outbox', () => {
     });
     expect(second.reviewRequests).toBe(0);
     expect(await Notification.countDocuments({ type: 'booking.review_request' })).toBe(1);
+  });
+
+  test('returns and updates notification preferences', async () => {
+    await insertUsers([userOne]);
+
+    const initial = await request(app)
+      .get('/v1/notifications/preferences')
+      .set('Authorization', `Bearer ${userOneAccessToken}`)
+      .expect(httpStatus.OK);
+    expect(initial.body.preferences).toEqual({ bookingUpdates: true, reminders: true, reviewRequests: true });
+
+    const updated = await request(app)
+      .patch('/v1/notifications/preferences')
+      .set('Authorization', `Bearer ${userOneAccessToken}`)
+      .send({ reminders: false })
+      .expect(httpStatus.OK);
+    expect(updated.body.preferences.reminders).toBe(false);
+    expect(updated.body.preferences.reviewRequests).toBe(true);
+
+    const stored = await User.findById(userOne._id);
+    expect(stored.notificationPreferences.reminders).toBe(false);
+  });
+
+  test('unsubscribes through a signed token and rejects an invalid token', async () => {
+    await insertUsers([userOne]);
+    const token = notificationService.createUnsubscribeToken(userOne._id, 'reminders');
+
+    await request(app)
+      .get(`/v1/notifications/unsubscribe?token=${encodeURIComponent(token)}`)
+      .expect(httpStatus.OK);
+
+    expect((await User.findById(userOne._id)).notificationPreferences.reminders).toBe(false);
+
+    const res = await request(app).get('/v1/notifications/unsubscribe?token=not-a-token').expect(httpStatus.BAD_REQUEST);
+    expect(res.body.errorCode).toBe('INVALID_UNSUBSCRIBE_TOKEN');
+  });
+
+  test('skips a queued notification when the recipient has opted out', async () => {
+    await insertUsers([userOne]);
+    await User.updateOne({ _id: userOne._id }, { $set: { 'notificationPreferences.reminders': false } });
+    const notification = await Notification.create({
+      type: 'booking.reminder',
+      recipient: userOne.email,
+      user: userOne._id,
+      template: 'booking.reminder',
+      payload: { customerName: 'Traveller', tourName: 'Test tour', currency: 'USD', totalPriceMinor: 10000 },
+      dedupeKey: 'test:opted-out',
+      nextAttemptAt: new Date(Date.now() - 1000),
+    });
+
+    const result = await notificationService.processPending();
+    expect(result).toMatchObject({ skipped: 1, sent: 0 });
+    expect(sendEmail).not.toHaveBeenCalled();
+
+    const skipped = await Notification.findById(notification._id);
+    expect(skipped.status).toBe('skipped');
+    expect(skipped.lastError).toBe('Recipient opted out');
   });
 });

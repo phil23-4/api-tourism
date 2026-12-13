@@ -53,6 +53,10 @@
       "description": "Departure capacity, holds, and booking lifecycle"
     },
     {
+      "name": "Notifications",
+      "description": "Email preferences and signed unsubscribe links"
+    },
+    {
       "name": "Payments",
       "description": "Stripe and Paynow charges, webhooks, refunds, and the payment ledger"
     },
@@ -1449,6 +1453,115 @@
           },
           "409": {
             "description": "Amount mismatch"
+          }
+        }
+      }
+    },
+    "/notifications/preferences": {
+      "get": {
+        "summary": "Get the caller's email notification preferences",
+        "tags": [
+          "Notifications"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Notification preferences",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "example": "success"
+                    },
+                    "preferences": {
+                      "$ref": "#/components/schemas/NotificationPreferences"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "summary": "Update the caller's email notification preferences",
+        "tags": [
+          "Notifications"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationPreferences"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated notification preferences",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "example": "success"
+                    },
+                    "preferences": {
+                      "$ref": "#/components/schemas/NotificationPreferences"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/notifications/unsubscribe": {
+      "get": {
+        "summary": "Unsubscribe from a notification category using a signed email link",
+        "tags": [
+          "Notifications"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Preferences updated",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or expired unsubscribe token"
           }
         }
       }
@@ -5538,6 +5651,23 @@
           },
           "netMinor": {
             "type": "integer"
+          }
+        }
+      },
+      "NotificationPreferences": {
+        "type": "object",
+        "properties": {
+          "bookingUpdates": {
+            "type": "boolean",
+            "description": "Booking created/confirmed/cancelled/refunded emails"
+          },
+          "reminders": {
+            "type": "boolean",
+            "description": "Departure reminder emails"
+          },
+          "reviewRequests": {
+            "type": "boolean",
+            "description": "Post-trip review-request emails"
           }
         }
       },

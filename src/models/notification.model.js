@@ -24,7 +24,7 @@ const notificationSchema = new Schema(
     payload: { type: Schema.Types.Mixed, default: {} },
     status: {
       type: String,
-      enum: ['pending', 'processing', 'sent', 'failed'],
+      enum: ['pending', 'processing', 'sent', 'failed', 'skipped'],
       default: 'pending',
       index: true,
     },
