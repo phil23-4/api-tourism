@@ -12,6 +12,8 @@ const notificationPreferencesSchema = new Schema(
     bookingUpdates: { type: Boolean, default: true },
     reminders: { type: Boolean, default: true },
     reviewRequests: { type: Boolean, default: true },
+    sms: { type: Boolean, default: false },
+    whatsapp: { type: Boolean, default: false },
   },
   { _id: false }
 );

@@ -18,7 +18,7 @@ const notificationSchema = new Schema(
       required: true,
       index: true,
     },
-    channel: { type: String, enum: ['email'], default: 'email', index: true },
+    channel: { type: String, enum: ['email', 'sms', 'whatsapp'], default: 'email', index: true },
     recipient: { type: String, required: true, trim: true, lowercase: true },
     template: { type: String, required: true },
     payload: { type: Schema.Types.Mixed, default: {} },

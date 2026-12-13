@@ -134,6 +134,10 @@ export interface NotificationPreferences {
   reminders?: boolean;
   /** Post-trip review-request emails */
   reviewRequests?: boolean;
+  /** Opt in to SMS delivery (default false) */
+  sms?: boolean;
+  /** Opt in to WhatsApp delivery (default false) */
+  whatsapp?: boolean;
 }
 
 export interface User {

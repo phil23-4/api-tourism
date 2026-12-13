@@ -5668,6 +5668,14 @@
           "reviewRequests": {
             "type": "boolean",
             "description": "Post-trip review-request emails"
+          },
+          "sms": {
+            "type": "boolean",
+            "description": "Opt in to SMS delivery (default false)"
+          },
+          "whatsapp": {
+            "type": "boolean",
+            "description": "Opt in to WhatsApp delivery (default false)"
           }
         }
       },

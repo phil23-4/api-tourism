@@ -6,6 +6,8 @@ const updatePreferences = {
       bookingUpdates: Joi.boolean(),
       reminders: Joi.boolean(),
       reviewRequests: Joi.boolean(),
+      sms: Joi.boolean(),
+      whatsapp: Joi.boolean(),
     })
     .min(1),
 };

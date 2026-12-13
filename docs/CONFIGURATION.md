@@ -168,11 +168,27 @@ HTTP traces. Sentry is optional and only captures 5xx errors when a DSN is set.
 | `NOTIFICATION_LOCK_TIMEOUT_MINUTES` | No | `10` | Age after which a stale `processing` lock is recovered |
 | `REMINDER_HOURS_BEFORE_DEPARTURE` | No | `24` | Send a departure reminder within this many hours of the start date |
 | `REVIEW_REQUEST_DELAY_HOURS` | No | `24` | Request a review this many hours after a booking is completed |
+| `NOTIFICATIONS_MOCK` | No | `false` | Use deterministic SMS/WhatsApp adapters; rejected in production |
+| `SMS_ENABLED` | No | `false` | Enable the opt-in SMS channel |
+| `SMS_PROVIDER` | No | `twilio` | SMS provider adapter |
+| `SMS_DEFAULT_COUNTRY_CODE` | No | `+263` | Country code applied to local mobile numbers |
+| `TWILIO_ACCOUNT_SID` | For SMS | — | Twilio account SID |
+| `TWILIO_AUTH_TOKEN` | For SMS | — | Twilio auth token |
+| `TWILIO_SMS_FROM` | For SMS | — | Twilio sender number |
+| `WHATSAPP_ENABLED` | No | `false` | Enable the opt-in WhatsApp channel |
+| `WHATSAPP_ACCESS_TOKEN` | For WhatsApp | — | Meta Cloud API access token |
+| `WHATSAPP_PHONE_NUMBER_ID` | For WhatsApp | — | Meta Cloud API phone-number id |
+| `WHATSAPP_API_URL` | No | `https://graph.facebook.com/v20.0` | Meta Graph API base URL |
 
 The scheduler uses `scripts/schedule-booking-notifications.js` to enqueue due
 reminders and review requests; `scripts/send-notifications.js` sends the outbox.
-Both use the SMTP variables below. Booking/payment API requests never depend on
-SMTP availability.
+Email uses the SMTP variables below. SMS and WhatsApp are opt-in per user and are
+disabled unless the matching `*_ENABLED` flag and provider credentials are set.
+Booking/payment API requests never depend on provider availability.
+
+WhatsApp Cloud API text messages are only accepted inside the customer-service
+window. For proactive reminders/review requests, use an approved template in a
+later adapter change; this version sends the rendered text payload.
 
 ## Booking variables
 

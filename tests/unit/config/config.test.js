@@ -118,6 +118,13 @@ describe('production config validation', () => {
     expect(result.stderr).toContain('PAYMENTS_MOCK');
   });
 
+  test('rejects mock notification channels in production', () => {
+    const result = runConfig({ NOTIFICATIONS_MOCK: 'true' });
+
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('NOTIFICATIONS_MOCK');
+  });
+
   test('provides safe payment defaults in production', () => {
     const result = runConfig({});
 

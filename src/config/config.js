@@ -29,6 +29,19 @@ const envVarsSchema = Joi.object()
     NOTIFICATION_LOCK_TIMEOUT_MINUTES: Joi.number().integer().min(1).default(10),
     REMINDER_HOURS_BEFORE_DEPARTURE: Joi.number().integer().min(1).default(24),
     REVIEW_REQUEST_DELAY_HOURS: Joi.number().integer().min(0).default(24),
+    NOTIFICATIONS_MOCK: Joi.boolean()
+      .default(false)
+      .description('Use deterministic SMS/WhatsApp adapters; never allowed in production'),
+    SMS_ENABLED: Joi.boolean().default(false).description('Enable the SMS notification channel'),
+    SMS_PROVIDER: Joi.string().valid('twilio').default('twilio'),
+    SMS_DEFAULT_COUNTRY_CODE: Joi.string().default('+263'),
+    TWILIO_ACCOUNT_SID: Joi.string().empty('').optional(),
+    TWILIO_AUTH_TOKEN: Joi.string().empty('').optional(),
+    TWILIO_SMS_FROM: Joi.string().empty('').optional(),
+    WHATSAPP_ENABLED: Joi.boolean().default(false).description('Enable the WhatsApp notification channel'),
+    WHATSAPP_ACCESS_TOKEN: Joi.string().empty('').optional(),
+    WHATSAPP_PHONE_NUMBER_ID: Joi.string().empty('').optional(),
+    WHATSAPP_API_URL: Joi.string().uri().default('https://graph.facebook.com/v20.0'),
     PAYMENT_HOLD_MINUTES: Joi.number()
       .integer()
       .min(1)
@@ -198,6 +211,10 @@ if (envVars.PAYMENTS_MOCK && envVars.NODE_ENV === 'production') {
   throw new Error('Config validation error: "PAYMENTS_MOCK" cannot be enabled in production');
 }
 
+if (envVars.NOTIFICATIONS_MOCK && envVars.NODE_ENV === 'production') {
+  throw new Error('Config validation error: "NOTIFICATIONS_MOCK" cannot be enabled in production');
+}
+
 const clientUrl = envVars.CLIENT_URL.replace(/\/+$/, '');
 const publicApiUrl = (envVars.PUBLIC_API_URL || `http://localhost:${envVars.PORT}/v1`).replace(/\/+$/, '');
 
@@ -210,6 +227,7 @@ const parseCurrencies = (value) =>
 // Tests never call a live payment gateway. The mock provider is selected for
 // NODE_ENV=test unless a test explicitly overrides PAYMENTS_MOCK=false.
 const paymentsMock = envVars.PAYMENTS_MOCK || envVars.NODE_ENV === 'test';
+const notificationsMock = envVars.NOTIFICATIONS_MOCK || envVars.NODE_ENV === 'test';
 // Signing keys are required to verify webhooks. Tests use a deterministic
 // fallback so the suite can exercise verification without external secrets.
 const stripeWebhookSecret =
@@ -244,6 +262,21 @@ module.exports = {
     lockTimeoutMinutes: envVars.NOTIFICATION_LOCK_TIMEOUT_MINUTES,
     reminderHoursBeforeDeparture: envVars.REMINDER_HOURS_BEFORE_DEPARTURE,
     reviewRequestDelayHours: envVars.REVIEW_REQUEST_DELAY_HOURS,
+    mock: notificationsMock,
+    sms: {
+      enabled: envVars.SMS_ENABLED,
+      provider: envVars.SMS_PROVIDER,
+      defaultCountryCode: envVars.SMS_DEFAULT_COUNTRY_CODE,
+      accountSid: envVars.TWILIO_ACCOUNT_SID,
+      authToken: envVars.TWILIO_AUTH_TOKEN,
+      from: envVars.TWILIO_SMS_FROM,
+    },
+    whatsapp: {
+      enabled: envVars.WHATSAPP_ENABLED,
+      accessToken: envVars.WHATSAPP_ACCESS_TOKEN,
+      phoneNumberId: envVars.WHATSAPP_PHONE_NUMBER_ID,
+      apiUrl: envVars.WHATSAPP_API_URL.replace(/\/+$/, ''),
+    },
   },
   booking: {
     holdMinutes: envVars.BOOKING_HOLD_MINUTES,

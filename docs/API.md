@@ -1175,13 +1175,17 @@ accepted and duplicate updates.
 ## Notification endpoints
 
 Notification preferences are per user and are **not** exposed on the normal User
-response; use the dedicated endpoints. Defaults are all enabled.
+response; use the dedicated endpoints. Email and the content categories default
+to enabled; SMS and WhatsApp default to **disabled** and require both a channel
+opt-in and provider configuration.
 
 | Preference | Controls |
 | --- | --- |
 | `bookingUpdates` | Booking received, confirmed, cancelled, and refunded emails |
 | `reminders` | Departure reminder emails |
 | `reviewRequests` | Post-trip review-request emails |
+| `sms` | Opt in to SMS delivery (default `false`) |
+| `whatsapp` | Opt in to WhatsApp delivery (default `false`) |
 
 ### `GET /v1/notifications/preferences`
 
@@ -1195,8 +1199,10 @@ Authenticated. Send one or more booleans:
 { "reminders": false, "reviewRequests": true }
 ```
 
-Returns the updated preferences. The Worker re-checks preferences before
-sending, so opting out also suppresses already-queued emails.
+Returns the updated preferences. SMS/WhatsApp are opt-in channels; users also
+need a mobile number on their profile. The Worker re-checks preferences and
+channel enablement before sending, so opting out also suppresses already-queued
+messages.
 
 ### `GET /v1/notifications/unsubscribe?token=...`
 
