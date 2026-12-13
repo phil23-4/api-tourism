@@ -36,7 +36,8 @@ and an append-only audit trail.
 - Bookings with atomic departure capacity, pending holds, a status machine, and
   currency-correct minor-unit price snapshots (`USD`/`ZiG`).
 - A durable email outbox for booking created/confirmed/cancelled/refunded events,
-  with backoff retries, dead-lettering, and stale-lock recovery.
+  departure reminders, and post-trip review requests, with backoff retries,
+  dead-lettering, and stale-lock recovery.
 - Stripe PaymentIntents (automatic or manual capture) and Paynow/EcoCash/InnBucks
   payments, with raw-body webhook verification and replay protection.
 - Partial/full refunds with cancellation-policy caps, Stripe Connect and local
@@ -151,6 +152,7 @@ data anywhere real. See [docs/OPERATIONS.md#seed-data](docs/OPERATIONS.md#seed-d
 | `NODE_ENV=production node scripts/purge-deleted.js` | Purge records past the retention window (cron) |
 | `NODE_ENV=production node scripts/reconcile-soft-deletes.js` | Retry failed/stale deletion batches (cron) |
 | `NODE_ENV=production node scripts/expire-booking-holds.js` | Release expired pending booking holds |
+| `NODE_ENV=production node scripts/schedule-booking-notifications.js` | Enqueue due reminders and review requests |
 | `NODE_ENV=production node scripts/send-notifications.js` | Send pending notification-outbox emails |
 | `NODE_ENV=production node scripts/reconcile-payments.js` | Poll stale payments and pending refunds (cron) |
 | `NODE_ENV=production node scripts/backfill-created-by.js <adminUserId>` | Assign legacy content ownership |

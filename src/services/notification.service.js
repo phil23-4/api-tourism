@@ -27,6 +27,7 @@ const bookingPayload = (booking) => ({
   holdExpiresAt: booking.holdExpiresAt ? new Date(booking.holdExpiresAt).toISOString() : null,
   cancellationReason: booking.cancellationReason || null,
   refundAmountMinor: booking.refundAmountMinor || 0,
+  reviewUrl: booking.tour && booking.tour.slug ? `${config.clientUrl}/tours/${booking.tour.slug}#reviews` : config.clientUrl,
 });
 
 const render = (notification) => {
@@ -56,6 +57,16 @@ const render = (notification) => {
         }\nRefund status: ${
           payload.refundAmountMinor > 0 ? `${money(payload.refundAmountMinor, payload.currency)} eligible` : 'No refund due'
         }\n\nIf you have questions, contact support.`,
+      };
+    case 'booking.reminder':
+      return {
+        subject: `Trip reminder: ${payload.tourName}`,
+        text: `${greeting}\n\nYour trip is coming up.${common}\n\nPlease have your booking reference ready when you meet your guide.\n\nIf you have questions, contact support.`,
+      };
+    case 'booking.review_request':
+      return {
+        subject: `How was your trip: ${payload.tourName}?`,
+        text: `${greeting}\n\nWe hope you enjoyed your trip.${common}\n\nLeave a review: ${payload.reviewUrl}\n\nYour feedback helps future travellers and the local guides.`,
       };
     case 'booking.refunded':
       return {
@@ -141,6 +152,67 @@ const enqueueRefundNotification = async (refundId) => {
   });
 };
 
+const enqueueDueBookingNotifications = async ({
+  now = new Date(),
+  reminderHours = config.notifications.reminderHoursBeforeDeparture,
+  reviewDelayHours = config.notifications.reviewRequestDelayHours,
+  limit = config.notifications.batchSize,
+} = {}) => {
+  const reminderCutoff = new Date(now.getTime() + reminderHours * 60 * 60 * 1000);
+  const reminders = await Booking.find({
+    status: 'confirmed',
+    reminderSentAt: null,
+    departureDate: { $gte: now, $lte: reminderCutoff },
+  })
+    .select('_id')
+    .limit(limit);
+
+  let reminderCount = 0;
+  await reminders.reduce(
+    (promise, booking) =>
+      promise.then(async () => {
+        try {
+          const notification = await enqueueBookingNotification(booking._id, 'booking.reminder');
+          if (notification) {
+            await Booking.updateOne({ _id: booking._id, reminderSentAt: null }, { $set: { reminderSentAt: now } });
+            reminderCount += 1;
+          }
+        } catch (error) {
+          logger.warn(`Unable to enqueue reminder for booking ${booking._id}: ${error.message}`);
+        }
+      }),
+    Promise.resolve()
+  );
+
+  const reviewCutoff = new Date(now.getTime() - reviewDelayHours * 60 * 60 * 1000);
+  const reviews = await Booking.find({
+    status: 'completed',
+    reviewRequestedAt: null,
+    completedAt: { $lte: reviewCutoff },
+  })
+    .select('_id')
+    .limit(limit);
+
+  let reviewCount = 0;
+  await reviews.reduce(
+    (promise, booking) =>
+      promise.then(async () => {
+        try {
+          const notification = await enqueueBookingNotification(booking._id, 'booking.review_request');
+          if (notification) {
+            await Booking.updateOne({ _id: booking._id, reviewRequestedAt: null }, { $set: { reviewRequestedAt: now } });
+            reviewCount += 1;
+          }
+        } catch (error) {
+          logger.warn(`Unable to enqueue review request for booking ${booking._id}: ${error.message}`);
+        }
+      }),
+    Promise.resolve()
+  );
+
+  return { reminders: reminderCount, reviewRequests: reviewCount };
+};
+
 const recoverStaleLocks = async () => {
   const cutoff = new Date(Date.now() - config.notifications.lockTimeoutMinutes * 60 * 1000);
   const result = await Notification.updateMany(
@@ -206,6 +278,7 @@ module.exports = {
   enqueue,
   enqueueBookingNotification,
   enqueueRefundNotification,
+  enqueueDueBookingNotifications,
   recoverStaleLocks,
   processPending,
   render,

@@ -7,7 +7,14 @@ const notificationSchema = new Schema(
   {
     type: {
       type: String,
-      enum: ['booking.created', 'booking.confirmed', 'booking.cancelled', 'booking.refunded'],
+      enum: [
+        'booking.created',
+        'booking.confirmed',
+        'booking.cancelled',
+        'booking.refunded',
+        'booking.reminder',
+        'booking.review_request',
+      ],
       required: true,
       index: true,
     },

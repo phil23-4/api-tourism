@@ -67,8 +67,11 @@ Last reviewed: 2026-12-12.
   dedupe keys, atomic worker claims, exponential retries, dead-letter state,
   stale-lock recovery, job heartbeat, and tests. Result: 45 suites / 358 tests
   pass; reminder/review-request emails, preferences, SMS, and WhatsApp remain.
-- **Next up:** P1-03b reminders/review-request jobs, then preferences/opt-outs
-  and SMS/WhatsApp adapters.
+- **2026-12-13 — P1-03b (`feat/p1-03b-reminders`):** scheduler for departure
+  reminders and post-completion review requests, booking sent markers, scheduler
+  job heartbeat, config, cron docs, and tests. Result: 45 suites / 360 tests
+  pass; preferences/opt-outs and SMS/WhatsApp remain.
+- **Next up:** P1-03c preferences/opt-outs, then SMS/WhatsApp adapters.
 
 ## Baseline
 
@@ -294,8 +297,9 @@ All of these must be true before calling the API production-ready:
 
 ### P1-03 — Notifications
 
-- [~] Queued email templates for booking created, confirmed, cancelled, and
-      refunded; reminders, review-request emails, SMS, and WhatsApp remain.
+- [~] Email templates for booking created, confirmed, cancelled, refunded,
+      departure reminders, and review requests are complete; SMS and WhatsApp
+      remain.
 - [x] Outbox/worker retries with dead-letter handling and stale-lock recovery.
 - [ ] Notification preferences and opt-outs.
 

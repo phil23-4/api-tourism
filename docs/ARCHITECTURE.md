@@ -510,6 +510,10 @@ changes. The outbox row has a stable `dedupeKey` (`booking:<id>:<event>` or
 `refund:<id>:succeeded`), so retries and duplicate event delivery cannot create a
 second email.
 
+`scripts/schedule-booking-notifications.js` enqueues due departure reminders and
+post-completion review requests, marking `reminderSentAt` / `reviewRequestedAt`
+on the booking so the scheduler does not rescan them.
+
 `scripts/send-notifications.js` atomically claims pending rows, renders a plain
 text template, sends through SMTP, and records `sent`, a backoff retry, or a
 terminal `failed` (dead-letter) state. Processing rows older than
@@ -517,9 +521,9 @@ terminal `failed` (dead-letter) state. Processing rows older than
 does not strand an email. The API only writes the outbox row; SMTP downtime does
 not fail booking or payment requests.
 
-P1-03a covers booking created/confirmed/cancelled/refunded email. Reminders,
-review-request emails, preferences/opt-outs, and SMS/WhatsApp are later P1-03
-slices.
+P1-03a/b cover booking created/confirmed/cancelled/refunded email plus departure
+reminders and review requests. Preferences/opt-outs and SMS/WhatsApp are later
+P1-03 slices.
 
 ## Background jobs and locks
 

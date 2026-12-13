@@ -2,7 +2,7 @@ const request = require('supertest');
 const httpStatus = require('http-status');
 const app = require('../../src/app');
 const setupTestDB = require('../utils/setupTestDB');
-const { Notification, Tour } = require('../../src/models');
+const { Booking, Notification, Tour } = require('../../src/models');
 const emailService = require('../../src/services/email.service');
 const notificationService = require('../../src/services/notification.service');
 const { userOne, admin, insertUsers } = require('../fixtures/user.fixture');
@@ -149,5 +149,76 @@ describe('Notification outbox', () => {
 
     const sent = await Notification.findById(notification._id);
     expect(sent.status).toBe('sent');
+  });
+
+  test('schedules one reminder for a confirmed departure and marks the booking', async () => {
+    await insertUsers([userOne]);
+    const tour = await createTour();
+    const now = new Date();
+    const departureDate = new Date(now);
+    departureDate.setUTCHours(0, 0, 0, 0);
+    departureDate.setUTCDate(departureDate.getUTCDate() + 1);
+    const booking = await Booking.create({
+      user: userOne._id,
+      tour: tour._id,
+      departureDate,
+      partySize: 2,
+      unitPriceMinor: 10000,
+      totalPriceMinor: 20000,
+      currency: 'USD',
+      status: 'confirmed',
+      paymentStatus: 'paid',
+      holdExpiresAt: null,
+      cancellationPolicy: { freeCancellationHours: 48, refundPercentage: 100 },
+    });
+
+    const first = await notificationService.enqueueDueBookingNotifications({ now, reminderHours: 24 });
+    expect(first).toMatchObject({ reminders: 1, reviewRequests: 0 });
+    expect(await Notification.countDocuments({ type: 'booking.reminder' })).toBe(1);
+
+    const updated = await Booking.findById(booking._id);
+    expect(updated.reminderSentAt).toBeTruthy();
+
+    const second = await notificationService.enqueueDueBookingNotifications({ now, reminderHours: 24 });
+    expect(second.reminders).toBe(0);
+    expect(await Notification.countDocuments({ type: 'booking.reminder' })).toBe(1);
+  });
+
+  test('schedules one review request after the completion delay', async () => {
+    await insertUsers([userOne]);
+    const tour = await createTour();
+    const now = new Date();
+    const booking = await Booking.create({
+      user: userOne._id,
+      tour: tour._id,
+      departureDate: new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000),
+      partySize: 2,
+      unitPriceMinor: 10000,
+      totalPriceMinor: 20000,
+      currency: 'USD',
+      status: 'completed',
+      paymentStatus: 'paid',
+      completedAt: new Date(now.getTime() - 2 * 24 * 60 * 60 * 1000),
+      holdExpiresAt: null,
+      cancellationPolicy: { freeCancellationHours: 48, refundPercentage: 100 },
+    });
+
+    const first = await notificationService.enqueueDueBookingNotifications({
+      now,
+      reminderHours: 24,
+      reviewDelayHours: 24,
+    });
+    expect(first).toMatchObject({ reminders: 0, reviewRequests: 1 });
+    const notification = await Notification.findOne({ type: 'booking.review_request' });
+    expect(notification.payload.reviewUrl).toContain('/tours/');
+    expect((await Booking.findById(booking._id)).reviewRequestedAt).toBeTruthy();
+
+    const second = await notificationService.enqueueDueBookingNotifications({
+      now,
+      reminderHours: 24,
+      reviewDelayHours: 24,
+    });
+    expect(second.reviewRequests).toBe(0);
+    expect(await Notification.countDocuments({ type: 'booking.review_request' })).toBe(1);
   });
 });

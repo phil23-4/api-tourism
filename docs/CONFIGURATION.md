@@ -166,10 +166,13 @@ HTTP traces. Sentry is optional and only captures 5xx errors when a DSN is set.
 | `NOTIFICATION_BATCH_SIZE` | No | `100` | Maximum outbox items processed per worker run |
 | `NOTIFICATION_RETRY_BASE_SECONDS` | No | `60` | Base for exponential retry backoff |
 | `NOTIFICATION_LOCK_TIMEOUT_MINUTES` | No | `10` | Age after which a stale `processing` lock is recovered |
+| `REMINDER_HOURS_BEFORE_DEPARTURE` | No | `24` | Send a departure reminder within this many hours of the start date |
+| `REVIEW_REQUEST_DELAY_HOURS` | No | `24` | Request a review this many hours after a booking is completed |
 
-The worker also uses the SMTP variables below. Booking notification emails are
-queued in MongoDB and sent by `scripts/send-notifications.js`; the API request
-does not depend on SMTP availability.
+The scheduler uses `scripts/schedule-booking-notifications.js` to enqueue due
+reminders and review requests; `scripts/send-notifications.js` sends the outbox.
+Both use the SMTP variables below. Booking/payment API requests never depend on
+SMTP availability.
 
 ## Booking variables
 
