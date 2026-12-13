@@ -88,6 +88,8 @@ module.exports = router;
  *                 user:
  *                   $ref: '#/components/schemas/User'
  *       "400":
+ *         $ref: '#/components/responses/BadRequest'
+ *       "409":
  *         $ref: '#/components/responses/DuplicateEmail'
  *       "401":
  *         $ref: '#/components/responses/Unauthorized'
@@ -230,6 +232,8 @@ module.exports = router;
  *             schema:
  *                $ref: '#/components/schemas/User'
  *       "400":
+ *         $ref: '#/components/responses/BadRequest'
+ *       "409":
  *         $ref: '#/components/responses/DuplicateEmail'
  *       "401":
  *         $ref: '#/components/responses/Unauthorized'

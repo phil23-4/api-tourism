@@ -19,6 +19,11 @@ const { userOneAccessToken, adminAccessToken } = require('../fixtures/token.fixt
 setupTestDB();
 
 describe('Auth routes', () => {
+  const GENERIC_REGISTER_BODY = {
+    status: 'success',
+    message: 'Check your inbox for the next steps.',
+  };
+
   describe('POST /v1/auth/register', () => {
     let newUser;
     beforeEach(() => {
@@ -29,19 +34,15 @@ describe('Auth routes', () => {
       };
     });
 
-    test('should return 201 and successfully register user if request data is ok', async () => {
-      const res = await request(app).post('/v1/auth/register').send(newUser).expect(httpStatus.CREATED);
+    test('should return 202, create the user, and email a verification link', async () => {
+      jest.spyOn(emailService.transport, 'sendMail').mockResolvedValue();
+      const sendVerificationEmailSpy = jest.spyOn(emailService, 'sendVerificationEmail');
 
-      expect(res.body.user).not.toHaveProperty('password');
-      expect(res.body.user).toEqual({
-        id: expect.anything(),
-        username: newUser.username,
-        email: newUser.email,
-        role: 'user',
-        isEmailVerified: false,
-      });
+      const res = await request(app).post('/v1/auth/register').send(newUser).expect(httpStatus.ACCEPTED);
 
-      const dbUser = await User.findById(res.body.user.id);
+      expect(res.body).toEqual(GENERIC_REGISTER_BODY);
+
+      const dbUser = await User.findOne({ email: newUser.email });
       expect(dbUser).toBeDefined();
       expect(dbUser.password).not.toBe(newUser.password);
       expect(dbUser).toMatchObject({
@@ -50,11 +51,9 @@ describe('Auth routes', () => {
         role: 'user',
         isEmailVerified: false,
       });
+      expect(await Token.countDocuments({ type: tokenTypes.REFRESH })).toBe(0);
 
-      expect(res.body.tokens).toEqual({
-        access: { token: expect.anything(), expires: expect.anything() },
-        refresh: { token: expect.anything(), expires: expect.anything() },
-      });
+      expect(sendVerificationEmailSpy).toHaveBeenCalledWith(newUser.email, expect.any(String));
     });
 
     test('should return 400 error if email is invalid', async () => {
@@ -63,11 +62,59 @@ describe('Auth routes', () => {
       await request(app).post('/v1/auth/register').send(newUser).expect(httpStatus.BAD_REQUEST);
     });
 
-    test('should return 400 error if email is already used', async () => {
+    test('should answer a taken email with the same 202 and email the owner', async () => {
+      jest.spyOn(emailService.transport, 'sendMail').mockResolvedValue();
+      const sendVerificationEmailSpy = jest.spyOn(emailService, 'sendVerificationEmail');
       await insertUsers([userOne]);
       newUser.email = userOne.email;
 
-      await request(app).post('/v1/auth/register').send(newUser).expect(httpStatus.BAD_REQUEST);
+      const res = await request(app).post('/v1/auth/register').send(newUser).expect(httpStatus.ACCEPTED);
+
+      expect(res.body).toEqual(GENERIC_REGISTER_BODY);
+      expect(await User.countDocuments({ email: userOne.email })).toBe(1);
+      expect(await Token.countDocuments({ type: tokenTypes.REFRESH })).toBe(0);
+      expect(sendVerificationEmailSpy).toHaveBeenCalledWith(userOne.email, expect.any(String));
+    });
+
+    test('should email a sign-in and reset link when the registered account is verified', async () => {
+      jest.spyOn(emailService.transport, 'sendMail').mockResolvedValue();
+      const sendAccountExistsEmailSpy = jest.spyOn(emailService, 'sendAccountExistsEmail');
+      await insertUsers([{ ...userOne, isEmailVerified: true }]);
+      newUser.email = userOne.email;
+
+      const res = await request(app).post('/v1/auth/register').send(newUser).expect(httpStatus.ACCEPTED);
+
+      expect(res.body).toEqual(GENERIC_REGISTER_BODY);
+      expect(sendAccountExistsEmailSpy).toHaveBeenCalledWith(userOne.email, expect.any(String));
+    });
+
+    test('should email a restore link for a soft-deleted account without recreating it', async () => {
+      jest.spyOn(emailService.transport, 'sendMail').mockResolvedValue();
+      const sendAccountRestoreEmailSpy = jest.spyOn(emailService, 'sendAccountRestoreEmail');
+      await insertUsers([userOne]);
+      await User.updateOne({ _id: userOne._id }, { $set: { deletedAt: new Date(), active: false } });
+      newUser.email = userOne.email;
+
+      const res = await request(app).post('/v1/auth/register').send(newUser).expect(httpStatus.ACCEPTED);
+
+      expect(res.body).toEqual(GENERIC_REGISTER_BODY);
+      expect(sendAccountRestoreEmailSpy).toHaveBeenCalledWith(userOne.email, expect.any(String));
+
+      const users = await User.find({ email: userOne.email }).setOptions({ includeDeleted: true });
+      expect(users).toHaveLength(1);
+      expect(users[0].deletedAt).toBeInstanceOf(Date);
+      expect(await Token.countDocuments({ type: tokenTypes.REFRESH })).toBe(0);
+    });
+
+    test('should return 409 USERNAME_TAKEN for a taken username before checking the email', async () => {
+      const sendVerificationEmailSpy = jest.spyOn(emailService, 'sendVerificationEmail');
+      await insertUsers([userOne]);
+      newUser.username = userOne.username;
+
+      const res = await request(app).post('/v1/auth/register').send(newUser).expect(httpStatus.CONFLICT);
+
+      expect(res.body).toMatchObject({ code: httpStatus.CONFLICT, errorCode: 'USERNAME_TAKEN' });
+      expect(sendVerificationEmailSpy).not.toHaveBeenCalled();
     });
 
     test('should return 400 error if password length is less than 8 characters', async () => {

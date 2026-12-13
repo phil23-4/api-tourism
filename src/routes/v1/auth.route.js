@@ -3,10 +3,11 @@ const validate = require('../../middlewares/validate');
 const authValidation = require('../../validations/auth.validation');
 const authController = require('../../controllers/auth.controller');
 const auth = require('../../middlewares/auth');
+const { registerLimiter } = require('../../middlewares/rateLimiter');
 
 const router = express.Router();
 
-router.post('/register', validate(authValidation.register), authController.register);
+router.post('/register', registerLimiter, validate(authValidation.register), authController.register);
 router.post('/login', validate(authValidation.login), authController.login);
 router.post('/logout', validate(authValidation.logout), authController.logout);
 router.post('/refresh-tokens', validate(authValidation.refreshTokens), authController.refreshTokens);
@@ -64,19 +65,36 @@ module.exports = router;
  *               email: fake@example.com
  *               password: password1
  *     responses:
- *       "201":
- *         description: Created
+ *       "202":
+ *         description: >
+ *           Accepted. The response is identical whether or not the email can be
+ *           registered: a verification, reset, or account-restore email is sent
+ *           to the address when appropriate, and no tokens are issued here.
  *         content:
  *           application/json:
  *             schema:
  *               type: object
  *               properties:
- *                 user:
- *                   $ref: '#/components/schemas/User'
- *                 tokens:
- *                   $ref: '#/components/schemas/AuthTokens'
+ *                 status:
+ *                   type: string
+ *                   example: success
+ *                 message:
+ *                   type: string
+ *                   example: Check your inbox for the next steps.
  *       "400":
- *         $ref: '#/components/responses/DuplicateEmail'
+ *         $ref: '#/components/responses/BadRequest'
+ *       "409":
+ *         $ref: '#/components/responses/UsernameTaken'
+ *       "429":
+ *         description: Too many registration attempts (production only)
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             example:
+ *               code: 429
+ *               errorCode: RATE_LIMITED
+ *               message: Too many registration attempts, please try again later
  */
 
 /**

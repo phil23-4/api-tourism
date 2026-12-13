@@ -110,7 +110,7 @@ const updateDocById = async (Model, docId, updateBody) => {
   if (!doc) throw new ApiError(httpStatus.NOT_FOUND, `${Model.modelName} not found`);
 
   if (updateBody.email && (await Model.isEmailTaken(updateBody.email, docId))) {
-    throw new ApiError(httpStatus.BAD_REQUEST, 'Email already taken');
+    throw new ApiError(httpStatus.CONFLICT, 'Email already taken', true, '', 'EMAIL_TAKEN');
   }
 
   Object.assign(doc, updateBody);
@@ -136,7 +136,7 @@ const updateDoc = async (Model, docId, updateBody) => {
 
   if (!doc) throw new ApiError(httpStatus.NOT_FOUND, `${Model.modelName} not found`);
   if (updateBody.email && (await Model.isEmailTaken(updateBody.email, docId))) {
-    throw new ApiError(httpStatus.BAD_REQUEST, 'Email already taken');
+    throw new ApiError(httpStatus.CONFLICT, 'Email already taken', true, '', 'EMAIL_TAKEN');
   }
   return doc;
 };

@@ -9,7 +9,7 @@ const ApiError = require('../utils/ApiError');
  */
 const createUser = async (userBody) => {
   if (await User.isEmailTaken(userBody.email)) {
-    throw new ApiError(httpStatus.BAD_REQUEST, 'Email already taken');
+    throw new ApiError(httpStatus.CONFLICT, 'Email already taken', true, '', 'EMAIL_TAKEN');
   }
   return User.create(userBody);
 };
@@ -51,6 +51,25 @@ const getUserByEmail = async (email) => {
 };
 
 /**
+ * Get a user by email, including deactivated and soft-deleted accounts.
+ * Used by flows that must behave the same whether or not an address is registered.
+ * @param {string} email
+ * @returns {Promise<User|null>}
+ */
+const getUserByEmailIncludingDeleted = async (email) => {
+  return User.findOne({ email }).select('+active').setOptions({ includeDeleted: true });
+};
+
+/**
+ * Check whether a username is already taken
+ * @param {string} username
+ * @returns {Promise<boolean>}
+ */
+const isUsernameTaken = async (username) => {
+  return Boolean(await User.findOne({ username }).select('_id').setOptions({ includeDeleted: true }));
+};
+
+/**
  * Update user by id
  * @param {ObjectId} userId
  * @param {Object} updateBody
@@ -62,7 +81,7 @@ const updateUserById = async (userId, updateBody) => {
     throw new ApiError(httpStatus.NOT_FOUND, 'User not found');
   }
   if (updateBody.email && (await User.isEmailTaken(updateBody.email, userId))) {
-    throw new ApiError(httpStatus.BAD_REQUEST, 'Email already taken');
+    throw new ApiError(httpStatus.CONFLICT, 'Email already taken', true, '', 'EMAIL_TAKEN');
   }
   Object.assign(user, updateBody);
   await user.save();
@@ -74,5 +93,7 @@ module.exports = {
   queryUsers,
   getUserById,
   getUserByEmail,
+  getUserByEmailIncludingDeleted,
+  isUsernameTaken,
   updateUserById,
 };

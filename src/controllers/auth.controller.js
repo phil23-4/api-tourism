@@ -1,14 +1,86 @@
 const httpStatus = require('http-status');
 const catchAsync = require('../utils/catchAsync');
 const ApiError = require('../utils/ApiError');
+const logger = require('../config/logger');
 const { authService, userService, tokenService, emailService, softDeleteService } = require('../services');
 const { Token } = require('../models');
 const { tokenTypes } = require('../config/tokens');
 
+// Registration answers identically whether or not the email is already in use;
+// a response that differs would let an attacker enumerate accounts.
+const REGISTER_ACCEPTED = Object.freeze({
+  status: 'success',
+  message: 'Check your inbox for the next steps.',
+});
+
+const isDuplicateEmailError = (error) =>
+  error.errorCode === 'EMAIL_TAKEN' || Boolean(error.code === 11000 && error.keyPattern && error.keyPattern.email);
+
+/**
+ * Send the follow-up email that matches the account state without exposing it
+ * to the caller: a verification link for a new/unverified account, a reset link
+ * for an existing account, and a restore link for a soft-deleted account.
+ * @param {User|null} user
+ * @returns {Promise<void>}
+ */
+const sendRegistrationEmail = async (user) => {
+  if (!user) return;
+
+  if (user.deletedAt) {
+    if (user.purgedAt) return;
+    const token = await tokenService.generateAccountRestoreToken(user.email);
+    if (token) await emailService.sendAccountRestoreEmail(user.email, token);
+    return;
+  }
+
+  // Deactivated accounts cannot sign in or be restored through registration.
+  if (user.active === false) return;
+
+  if (!user.isEmailVerified) {
+    const token = await tokenService.generateVerifyEmailToken(user);
+    await emailService.sendVerificationEmail(user.email, token);
+    return;
+  }
+
+  const token = await tokenService.generateResetPasswordToken(user.email);
+  if (token) await emailService.sendAccountExistsEmail(user.email, token);
+};
+
+// A failed email must not change the response, or it would leak which branch ran.
+const notifyRegistration = async (user) => {
+  try {
+    await sendRegistrationEmail(user);
+  } catch (error) {
+    logger.error('Failed to send registration email', {
+      userId: user ? String(user.id) : undefined,
+      error: error.message,
+    });
+  }
+};
+
 const register = catchAsync(async (req, res) => {
-  const user = await userService.createUser(req.body);
-  const tokens = await tokenService.generateAuthTokens(user);
-  res.status(httpStatus.CREATED).send({ user, tokens });
+  // Usernames are public, so a collision is reported normally. This check runs
+  // before the email lookup so it can never reveal whether an email is taken.
+  if (await userService.isUsernameTaken(req.body.username)) {
+    throw new ApiError(httpStatus.CONFLICT, 'Username already taken', true, '', 'USERNAME_TAKEN');
+  }
+
+  const existing = await userService.getUserByEmailIncludingDeleted(req.body.email);
+
+  if (existing) {
+    await notifyRegistration(existing);
+  } else {
+    try {
+      const user = await userService.createUser(req.body);
+      await notifyRegistration(user);
+    } catch (error) {
+      if (!isDuplicateEmailError(error)) throw error;
+      // Lost a race with a concurrent registration for the same address.
+      await notifyRegistration(await userService.getUserByEmailIncludingDeleted(req.body.email));
+    }
+  }
+
+  res.status(httpStatus.ACCEPTED).json(REGISTER_ACCEPTED);
 });
 
 const login = catchAsync(async (req, res) => {

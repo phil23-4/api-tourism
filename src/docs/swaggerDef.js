@@ -9,7 +9,8 @@ const swaggerDef = {
     description: [
       'REST API for Zimbabwe tourism: destinations, attractions, guided tours, reviews, and user profiles.',
       '',
-      'Authenticate with `POST /auth/login` (or `/auth/register`), then send',
+      'Register with `POST /auth/register` (which emails next steps and never',
+      'issues tokens), then authenticate with `POST /auth/login` and send',
       '`Authorization: Bearer <accessToken>` on protected routes. Access tokens are',
       'short-lived; rotate them with `POST /auth/refresh-tokens`.',
       '',
