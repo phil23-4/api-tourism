@@ -1172,6 +1172,45 @@ reference, Paynow reference, and amount are checked against the stored payment;
 an amount mismatch returns `409 PAYMENT_AMOUNT_MISMATCH`. Returns `200 OK` for
 accepted and duplicate updates.
 
+## Notification endpoints
+
+Notification preferences are per user and are **not** exposed on the normal User
+response; use the dedicated endpoints. Email and the content categories default
+to enabled; SMS and WhatsApp default to **disabled** and require both a channel
+opt-in and provider configuration.
+
+| Preference | Controls |
+| --- | --- |
+| `bookingUpdates` | Booking received, confirmed, cancelled, and refunded emails |
+| `reminders` | Departure reminder emails |
+| `reviewRequests` | Post-trip review-request emails |
+| `sms` | Opt in to SMS delivery (default `false`) |
+| `whatsapp` | Opt in to WhatsApp delivery (default `false`) |
+
+### `GET /v1/notifications/preferences`
+
+Authenticated. Returns `{ status, preferences }`.
+
+### `PATCH /v1/notifications/preferences`
+
+Authenticated. Send one or more booleans:
+
+```json
+{ "reminders": false, "reviewRequests": true }
+```
+
+Returns the updated preferences. SMS/WhatsApp are opt-in channels; users also
+need a mobile number on their profile. The Worker re-checks preferences and
+channel enablement before sending, so opting out also suppresses already-queued
+messages.
+
+### `GET /v1/notifications/unsubscribe?token=...`
+
+Public, signed link included in every notification email. The token is an
+HMAC-signed user/scope pair and sets the corresponding preference to `false`.
+It returns a small HTML confirmation page. Invalid or malformed tokens return
+`400 INVALID_UNSUBSCRIBE_TOKEN`.
+
 ## Review endpoints
 
 A review has `review` (10–500 characters), `rating` (1–5, one decimal), `user`,
@@ -1352,6 +1391,7 @@ The routers are mounted in `src/routes/v1/index.js`:
 | `/v1/attractions` | `attraction.route.js` (also mounts tour and review routes) |
 | `/v1/tours` | `tour.route.js` (also mounts review routes) |
 | `/v1/bookings` | `booking.route.js` |
+| `/v1/notifications` | `notification.route.js` |
 | `/v1/payments` | `payment.route.js` |
 | `/v1/refunds` | `refund.route.js` |
 | `/v1/payouts` | `payout.route.js` |

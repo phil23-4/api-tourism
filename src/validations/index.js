@@ -9,3 +9,4 @@ module.exports.geoValidation = require('./geo.validation');
 module.exports.bookingValidation = require('./booking.validation');
 module.exports.paymentValidation = require('./payment.validation');
 module.exports.payoutValidation = require('./payout.validation');
+module.exports.notificationValidation = require('./notification.validation');

@@ -41,6 +41,7 @@ const swaggerDef = {
     { name: 'Tours', description: 'Guided tours, statistics, monthly plans, and geo search' },
     { name: 'Reviews', description: 'Ratings for tours and attractions' },
     { name: 'Bookings', description: 'Departure capacity, holds, and booking lifecycle' },
+    { name: 'Notifications', description: 'Email preferences and signed unsubscribe links' },
     { name: 'Payments', description: 'Stripe and Paynow charges, webhooks, refunds, and the payment ledger' },
     { name: 'Payouts', description: 'Guide and operator payouts through Stripe Connect or local rails' },
     { name: 'Webhooks', description: 'Raw-body, signature-verified provider callbacks' },

@@ -7,6 +7,17 @@ const { toJSON, paginate } = require('./plugins');
 const softDelete = require('./plugins/softDelete.plugin');
 const { roles } = require('../config/roles');
 
+const notificationPreferencesSchema = new Schema(
+  {
+    bookingUpdates: { type: Boolean, default: true },
+    reminders: { type: Boolean, default: true },
+    reviewRequests: { type: Boolean, default: true },
+    sms: { type: Boolean, default: false },
+    whatsapp: { type: Boolean, default: false },
+  },
+  { _id: false }
+);
+
 const userSchema = Schema(
   {
     username: {
@@ -47,6 +58,11 @@ const userSchema = Schema(
     isEmailVerified: {
       type: Boolean,
       default: false,
+    },
+    notificationPreferences: {
+      type: notificationPreferencesSchema,
+      default: () => ({}),
+      private: true,
     },
     active: { type: Boolean, default: true, select: false, private: true },
     profile: {

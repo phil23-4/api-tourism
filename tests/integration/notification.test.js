@@ -1,9 +1,12 @@
 const request = require('supertest');
 const httpStatus = require('http-status');
+const config = require('../../src/config/config');
 const app = require('../../src/app');
 const setupTestDB = require('../utils/setupTestDB');
-const { Booking, Notification, Tour } = require('../../src/models');
+const { Booking, Notification, Profile, Tour, User } = require('../../src/models');
 const emailService = require('../../src/services/email.service');
+const smsProvider = require('../../src/services/notifications/sms.provider');
+const whatsappProvider = require('../../src/services/notifications/whatsapp.provider');
 const notificationService = require('../../src/services/notification.service');
 const { userOne, admin, insertUsers } = require('../fixtures/user.fixture');
 const { userOneAccessToken, adminAccessToken } = require('../fixtures/token.fixture');
@@ -220,5 +223,102 @@ describe('Notification outbox', () => {
     });
     expect(second.reviewRequests).toBe(0);
     expect(await Notification.countDocuments({ type: 'booking.review_request' })).toBe(1);
+  });
+
+  test('returns and updates notification preferences', async () => {
+    await insertUsers([userOne]);
+
+    const initial = await request(app)
+      .get('/v1/notifications/preferences')
+      .set('Authorization', `Bearer ${userOneAccessToken}`)
+      .expect(httpStatus.OK);
+    expect(initial.body.preferences).toEqual({
+      bookingUpdates: true,
+      reminders: true,
+      reviewRequests: true,
+      sms: false,
+      whatsapp: false,
+    });
+
+    const updated = await request(app)
+      .patch('/v1/notifications/preferences')
+      .set('Authorization', `Bearer ${userOneAccessToken}`)
+      .send({ reminders: false })
+      .expect(httpStatus.OK);
+    expect(updated.body.preferences.reminders).toBe(false);
+    expect(updated.body.preferences.reviewRequests).toBe(true);
+
+    const stored = await User.findById(userOne._id);
+    expect(stored.notificationPreferences.reminders).toBe(false);
+  });
+
+  test('unsubscribes through a signed token and rejects an invalid token', async () => {
+    await insertUsers([userOne]);
+    const token = notificationService.createUnsubscribeToken(userOne._id, 'reminders');
+
+    await request(app)
+      .get(`/v1/notifications/unsubscribe?token=${encodeURIComponent(token)}`)
+      .expect(httpStatus.OK);
+
+    expect((await User.findById(userOne._id)).notificationPreferences.reminders).toBe(false);
+
+    const res = await request(app).get('/v1/notifications/unsubscribe?token=not-a-token').expect(httpStatus.BAD_REQUEST);
+    expect(res.body.errorCode).toBe('INVALID_UNSUBSCRIBE_TOKEN');
+  });
+
+  test('skips a queued notification when the recipient has opted out', async () => {
+    await insertUsers([userOne]);
+    await User.updateOne({ _id: userOne._id }, { $set: { 'notificationPreferences.reminders': false } });
+    const notification = await Notification.create({
+      type: 'booking.reminder',
+      recipient: userOne.email,
+      user: userOne._id,
+      template: 'booking.reminder',
+      payload: { customerName: 'Traveller', tourName: 'Test tour', currency: 'USD', totalPriceMinor: 10000 },
+      dedupeKey: 'test:opted-out',
+      nextAttemptAt: new Date(Date.now() - 1000),
+    });
+
+    const result = await notificationService.processPending();
+    expect(result).toMatchObject({ skipped: 1, sent: 0 });
+    expect(sendEmail).not.toHaveBeenCalled();
+
+    const skipped = await Notification.findById(notification._id);
+    expect(skipped.status).toBe('skipped');
+    expect(skipped.lastError).toBe('Recipient opted out');
+  });
+
+  test('enqueues and sends opted-in SMS and WhatsApp channels', async () => {
+    config.notifications.sms.enabled = true;
+    config.notifications.whatsapp.enabled = true;
+    const sendSms = jest.spyOn(smsProvider, 'sendSms').mockResolvedValue({ provider: 'mock', id: 'sms-1' });
+    const sendWhatsApp = jest.spyOn(whatsappProvider, 'sendWhatsApp').mockResolvedValue({ provider: 'mock', id: 'wa-1' });
+
+    await insertUsers([userOne]);
+    await Profile.create({
+      user: userOne._id,
+      contact_details: { phone: { mobile: '0771234567' } },
+    });
+    await request(app)
+      .patch('/v1/notifications/preferences')
+      .set('Authorization', `Bearer ${userOneAccessToken}`)
+      .send({ sms: true, whatsapp: true })
+      .expect(httpStatus.OK);
+
+    const tour = await createTour();
+    const booking = await book(userOneAccessToken, tour._id.toHexString()).expect(httpStatus.CREATED);
+
+    expect(await Notification.countDocuments({ channel: 'email', type: 'booking.created' })).toBe(1);
+    expect(await Notification.countDocuments({ channel: 'sms', type: 'booking.created' })).toBe(1);
+    expect(await Notification.countDocuments({ channel: 'whatsapp', type: 'booking.created' })).toBe(1);
+
+    const result = await notificationService.processPending();
+    expect(result).toMatchObject({ sent: 3, processed: 3 });
+    expect(sendSms).toHaveBeenCalledWith('0771234567', expect.stringContaining('Your booking has been received'));
+    expect(sendWhatsApp).toHaveBeenCalledWith('0771234567', expect.stringContaining('Your booking has been received'));
+
+    const sms = await Notification.findOne({ channel: 'sms', type: 'booking.created' });
+    expect(sms.booking.toString()).toBe(booking.body.booking.id);
+    expect(sms.dedupeKey).toContain(':sms');
   });
 });

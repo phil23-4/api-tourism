@@ -521,9 +521,15 @@ terminal `failed` (dead-letter) state. Processing rows older than
 does not strand an email. The API only writes the outbox row; SMTP downtime does
 not fail booking or payment requests.
 
-P1-03a/b cover booking created/confirmed/cancelled/refunded email plus departure
-reminders and review requests. Preferences/opt-outs and SMS/WhatsApp are later
-P1-03 slices.
+P1-03a/b/c/d cover booking created/confirmed/cancelled/refunded notifications,
+departure reminders, review requests, per-user preferences, signed unsubscribe
+links, and opt-in SMS/WhatsApp channels. SMS uses Twilio; WhatsApp uses the Meta
+Cloud API. Both providers have deterministic test adapters and are disabled by
+default.
+
+Preferences live on the User document but are marked private in JSON. The
+worker re-checks the current preference before sending, so an opt-out applies to
+queued messages as well as new ones.
 
 ## Background jobs and locks
 

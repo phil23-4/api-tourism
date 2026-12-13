@@ -35,9 +35,10 @@ and an append-only audit trail.
   plans.
 - Bookings with atomic departure capacity, pending holds, a status machine, and
   currency-correct minor-unit price snapshots (`USD`/`ZiG`).
-- A durable email outbox for booking created/confirmed/cancelled/refunded events,
-  departure reminders, and post-trip review requests, with backoff retries,
-  dead-lettering, and stale-lock recovery.
+- A durable notification outbox for booking lifecycle, reminders, and review
+  requests across email plus opt-in SMS/WhatsApp, with per-user preferences,
+  signed unsubscribe links, backoff retries, dead-lettering, and stale-lock
+  recovery.
 - Stripe PaymentIntents (automatic or manual capture) and Paynow/EcoCash/InnBucks
   payments, with raw-body webhook verification and replay protection.
 - Partial/full refunds with cancellation-policy caps, Stripe Connect and local

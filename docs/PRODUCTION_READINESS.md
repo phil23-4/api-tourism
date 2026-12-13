@@ -71,7 +71,19 @@ Last reviewed: 2026-12-12.
   reminders and post-completion review requests, booking sent markers, scheduler
   job heartbeat, config, cron docs, and tests. Result: 45 suites / 360 tests
   pass; preferences/opt-outs and SMS/WhatsApp remain.
-- **Next up:** P1-03c preferences/opt-outs, then SMS/WhatsApp adapters.
+- **2026-12-13 — P1-03c (`feat/p1-03c-preferences`):** per-user email
+  preferences (`bookingUpdates`, `reminders`, `reviewRequests`), authenticated
+  preference endpoints, signed unsubscribe links, worker-side opt-out enforcement,
+  skipped outbox state, OpenAPI/SDK updates, docs, and tests. Result: 45 suites /
+  363 tests pass; SMS/WhatsApp remain.
+- **2026-12-13 — P1-03d (`feat/p1-03d-sms-whatsapp`):** opt-in SMS (Twilio) and
+  WhatsApp (Meta Cloud API) channels, channel-aware outbox dedupe keys, profile
+  phone lookup and E.164 normalization, per-channel preferences, deterministic
+  test adapters, config/docs/OpenAPI updates, and tests. Result: 46 suites / 367
+  tests pass; live Twilio/Meta provider sends and approved WhatsApp templates
+  still need staging verification.
+- **Next up:** P2 discovery/trust work, plus the remaining P0 launch-gate
+  staging/security items.
 
 ## Baseline
 
@@ -297,11 +309,10 @@ All of these must be true before calling the API production-ready:
 
 ### P1-03 — Notifications
 
-- [~] Email templates for booking created, confirmed, cancelled, refunded,
-      departure reminders, and review requests are complete; SMS and WhatsApp
-      remain.
+- [x] Queued email/SMS/WhatsApp templates for booking confirmation, reminders,
+      cancellation, refund, and review requests.
 - [x] Outbox/worker retries with dead-letter handling and stale-lock recovery.
-- [ ] Notification preferences and opt-outs.
+- [x] Notification preferences, opt-outs, and signed unsubscribe links.
 
 ### P1-04 — Money and locale correctness
 

@@ -14,6 +14,7 @@ const bookingRoute = require('./booking.route');
 const paymentRoute = require('./payment.route');
 const refundRoute = require('./refund.route');
 const payoutRoute = require('./payout.route');
+const notificationRoute = require('./notification.route');
 const config = require('../../config/config');
 
 const router = express.Router();
@@ -71,6 +72,10 @@ const defaultRoutes = [
   {
     path: '/payouts',
     route: payoutRoute,
+  },
+  {
+    path: '/notifications',
+    route: notificationRoute,
   },
 ];
 
