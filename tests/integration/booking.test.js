@@ -153,6 +153,45 @@ describe('Booking routes', () => {
     expect(completed.body.booking.completedAt).toBeTruthy();
   });
 
+  test('rejects confirming a pending booking whose hold has expired', async () => {
+    await insertUsers([userOne, admin]);
+    const tour = await createTour();
+    const created = await book(userOneAccessToken, tour._id.toHexString()).expect(httpStatus.CREATED);
+
+    await Booking.updateOne({ _id: created.body.booking.id }, { $set: { holdExpiresAt: new Date(Date.now() - 60 * 1000) } });
+
+    const res = await request(app)
+      .post(`/v1/bookings/${created.body.booking.id}/confirm`)
+      .set('Authorization', `Bearer ${adminAccessToken}`)
+      .expect(httpStatus.CONFLICT);
+
+    expect(res.body.errorCode).toBe('BOOKING_HOLD_EXPIRED');
+    const booking = await Booking.findById(created.body.booking.id);
+    expect(booking.status).toBe('pending');
+    expect(booking.confirmedAt).toBeFalsy();
+    const departure = await TourDeparture.findOne({ tour: tour._id });
+    expect(departure.remaining).toBe(2);
+  });
+
+  test('allows confirming an expired pending hold when payment has already succeeded', async () => {
+    await insertUsers([userOne, admin]);
+    const tour = await createTour();
+    const created = await book(userOneAccessToken, tour._id.toHexString()).expect(httpStatus.CREATED);
+
+    await Booking.updateOne(
+      { _id: created.body.booking.id },
+      { $set: { status: 'pending', paymentStatus: 'paid', holdExpiresAt: new Date(Date.now() - 60 * 1000) } }
+    );
+
+    const res = await request(app)
+      .post(`/v1/bookings/${created.body.booking.id}/confirm`)
+      .set('Authorization', `Bearer ${adminAccessToken}`)
+      .expect(httpStatus.OK);
+
+    expect(res.body.booking.status).toBe('confirmed');
+    expect(res.body.booking.holdExpiresAt).toBeNull();
+  });
+
   test('allows an admin to mark a confirmed booking no-show', async () => {
     await insertUsers([userOne, admin]);
     const tour = await createTour();

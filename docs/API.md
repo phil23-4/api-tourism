@@ -1009,7 +1009,12 @@ free-cancellation window produces `refundStatus: "none"` and no refund.
 
 ### `POST /v1/bookings/:bookingId/confirm`
 
-Admin (`manageBookings`). `pending -> confirmed`; clears the hold.
+Admin (`manageBookings`). `pending -> confirmed`; clears the hold. A pending
+booking whose hold has expired is rejected with `409
+BOOKING_HOLD_EXPIRED` and left pending for the `bookings:expire-holds` job to
+cancel, unless a payment has already succeeded (`paymentStatus` is `paid`,
+`partially_refunded`, or `refunded`), in which case confirmation is allowed for
+consistency with the expiry job.
 
 ### `POST /v1/bookings/:bookingId/complete`
 
