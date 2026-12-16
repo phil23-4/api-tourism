@@ -3,7 +3,7 @@ const httpStatus = require('http-status');
 const ApiError = require('../utils/ApiError');
 
 // Models
-const { Review, Tour, Attraction } = require('../models');
+const { Review, Tour, Attraction, Booking } = require('../models');
 
 const ensureTargetExists = async ({ tour, attraction }) => {
   if (tour && attraction) {
@@ -22,6 +22,65 @@ const ensureTargetExists = async ({ tour, attraction }) => {
   throw new ApiError(httpStatus.BAD_REQUEST, 'Review must target a tour or an attraction');
 };
 
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+const hasActivityEnded = (booking, tour) => {
+  const departureTime = new Date(booking.departureDate).getTime();
+  const durationDays = Number(tour && tour.duration) || 0;
+  if (!Number.isFinite(departureTime)) return false;
+  return departureTime + durationDays * MS_PER_DAY <= Date.now();
+};
+
+const ensureEligibleBooking = async ({ tour, attraction, user }) => {
+  const completedBookingFilter = { user, status: 'completed', completedAt: { $ne: null } };
+
+  if (tour) {
+    const bookings = await Booking.find({ ...completedBookingFilter, tour }).populate('tour', 'duration attraction');
+    if (!bookings.length) {
+      throw new ApiError(
+        httpStatus.FORBIDDEN,
+        'You can only review a tour you have completed a booking for',
+        true,
+        '',
+        'REVIEW_BOOKING_REQUIRED'
+      );
+    }
+    if (!bookings.some((booking) => booking.tour && hasActivityEnded(booking, booking.tour))) {
+      throw new ApiError(
+        httpStatus.FORBIDDEN,
+        'You can only review a tour after the activity has ended',
+        true,
+        '',
+        'REVIEW_ACTIVITY_NOT_COMPLETED'
+      );
+    }
+    return;
+  }
+
+  const bookings = await Booking.find(completedBookingFilter).populate('tour', 'duration attraction');
+  const targetBookings = bookings.filter(
+    (booking) => booking.tour && String(booking.tour.attraction) === String(attraction)
+  );
+  if (!targetBookings.length) {
+    throw new ApiError(
+      httpStatus.FORBIDDEN,
+      'You can only review an attraction you have completed a booking for',
+      true,
+      '',
+      'REVIEW_BOOKING_REQUIRED'
+    );
+  }
+  if (!targetBookings.some((booking) => hasActivityEnded(booking, booking.tour))) {
+    throw new ApiError(
+      httpStatus.FORBIDDEN,
+      'You can only review an attraction after the activity has ended',
+      true,
+      '',
+      'REVIEW_ACTIVITY_NOT_COMPLETED'
+    );
+  }
+};
+
 /**
  * @desc    Create New Review
  * @param   { Object } body - Body object data
@@ -33,17 +92,20 @@ const createReview = async (reviewBody) => {
   // 1) Reject orphan reviews and ambiguous targets before touching the rating cache
   await ensureTargetExists(reviewBody);
 
+  // 2) The caller must have a completed booking for the target whose activity has ended
+  await ensureEligibleBooking(reviewBody);
+
   const target = reviewBody.tour ? { tour: reviewBody.tour } : { attraction: reviewBody.attraction };
   const existingReview = await Review.findOne({ user: reviewBody.user, ...target });
 
-  // 2) One review per user per tour/attraction
+  // 3) One review per user per tour/attraction
   if (existingReview) {
     throw new ApiError(httpStatus.CONFLICT, 'You have already reviewed this item. Use update instead.');
   }
 
-  // 3) Create review
+  // 4) Create review
   const newReview = await Review.create(reviewBody);
-  // 4) Recalculate the rating cache for the reviewed target
+  // 5) Recalculate the rating cache for the reviewed target
   await Review.calcAverageRatings(newReview.tour, newReview.attraction);
 
   return newReview;

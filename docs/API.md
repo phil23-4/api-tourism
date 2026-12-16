@@ -315,7 +315,7 @@ clients should branch on it rather than on `message`.
 | --- | --- | --- |
 | `400` | `VALIDATION_ERROR`, `BAD_REQUEST`, `INVALID_ID`, `IDEMPOTENCY_KEY_INVALID` | Joi validation failure, invalid ObjectId, missing token, upload/image rules, password rules, bad idempotency key |
 | `401` | `UNAUTHORIZED` | Missing/expired/stale access token, invalid refresh/reset/verify token, bad login |
-| `403` | `FORBIDDEN` | Authenticated but missing right or ownership |
+| `403` | `FORBIDDEN`, `REVIEW_BOOKING_REQUIRED`, `REVIEW_ACTIVITY_NOT_COMPLETED` | Authenticated but missing right or ownership, no completed booking for the review target, or the booked activity has not ended yet |
 | `404` | `NOT_FOUND`, `PROFILE_NOT_FOUND` | Document, route, or caller profile not found |
 | `409` | `CONFLICT`, `DUPLICATE_KEY`, `EMAIL_TAKEN`, `USERNAME_TAKEN`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS` | Duplicate review target, duplicate key, taken email or username, idempotency conflict, restore conflict |
 | `413` | `REQUEST_ERROR` | Upload exceeds 5 MB or file count |
@@ -1251,6 +1251,13 @@ Rules:
 
 - One review per user per tour and one per user per attraction (`409` on a
   duplicate).
+- The caller must have an eligible booking: a `completed` booking with
+  `completedAt` set for the tour, or (for an attraction) for a tour whose
+  `attraction` is that attraction. The booked activity must have ended
+  (`departureDate + tour.duration` days). Otherwise creation fails with `403`
+  and `REVIEW_BOOKING_REQUIRED` (no such completed booking) or
+  `REVIEW_ACTIVITY_NOT_COMPLETED` (the booking exists but the activity has not
+  ended).
 - Users can review both a tour and an attraction; the uniqueness keys are separate.
 - Deleting a tour or attraction cascades to its reviews. Reviews whose **author**
   is deleted remain readable; the author falls back to
@@ -1269,10 +1276,12 @@ Rules:
 | `tour` | ObjectId | Flat route only; mutually exclusive with `attraction` |
 | `attraction` | ObjectId | Flat route only; mutually exclusive with `tour` |
 
-`201 { status, review }`; `400` for validation, `404` when the tour/attraction
-does not exist, and `409` for a duplicate. The target's existence is verified
-before the review is created. Send an optional `Idempotency-Key` to make retries
-safe.
+`201 { status, review }`; `400` for validation, `403` when the caller lacks an
+eligible completed booking (`REVIEW_BOOKING_REQUIRED` or
+`REVIEW_ACTIVITY_NOT_COMPLETED`), `404` when the tour/attraction does not exist,
+and `409` for a duplicate. The target's existence and booking eligibility are
+verified before the review is created. Send an optional `Idempotency-Key` to
+make retries safe.
 
 ### `GET /v1/tours/:tourId/reviews` or `GET /v1/attractions/:attractionId/reviews`
 
