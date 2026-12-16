@@ -3,7 +3,8 @@ const faker = require('faker');
 const httpStatus = require('http-status');
 const app = require('../../src/app');
 const setupTestDB = require('../utils/setupTestDB');
-const { User, Profile } = require('../../src/models');
+const { User, Profile, Token } = require('../../src/models');
+const { tokenTypes } = require('../../src/config/tokens');
 const { userOne, userTwo, admin, insertUsers } = require('../fixtures/user.fixture');
 const { userOneAccessToken, adminAccessToken } = require('../fixtures/token.fixture');
 
@@ -365,6 +366,55 @@ describe('User routes', () => {
 
       const dbUser = await User.findById(userOne._id);
       expect(dbUser).toMatchObject({ username: updateBody.username, email: updateBody.email });
+    });
+
+    test('should clear verification and revoke outstanding tokens when the email changes', async () => {
+      await insertUsers([{ ...userOne, isEmailVerified: true }]);
+      const expires = new Date(Date.now() + 60 * 60 * 1000);
+      await Token.create([
+        { token: 'verify-email-token', user: userOne._id, type: tokenTypes.VERIFY_EMAIL, expires },
+        { token: 'reset-password-token', user: userOne._id, type: tokenTypes.RESET_PASSWORD, expires },
+        { token: 'refresh-token', user: userOne._id, type: tokenTypes.REFRESH, expires },
+      ]);
+
+      const res = await request(app)
+        .patch(`/v1/users/${userOne._id}`)
+        .set('Authorization', `Bearer ${userOneAccessToken}`)
+        .send({ email: 'New.Address@Example.com' })
+        .expect(httpStatus.OK);
+
+      expect(res.body).toMatchObject({ email: 'new.address@example.com', isEmailVerified: false });
+      const dbUser = await User.findById(userOne._id);
+      expect(dbUser.email).toBe('new.address@example.com');
+      expect(dbUser.isEmailVerified).toBe(false);
+      expect(
+        await Token.countDocuments({
+          user: userOne._id,
+          type: { $in: [tokenTypes.VERIFY_EMAIL, tokenTypes.RESET_PASSWORD] },
+        })
+      ).toBe(0);
+      expect(await Token.countDocuments({ user: userOne._id, type: tokenTypes.REFRESH })).toBe(1);
+    });
+
+    test('should keep verification when the email only differs in case', async () => {
+      await insertUsers([{ ...userOne, isEmailVerified: true }]);
+      const expires = new Date(Date.now() + 60 * 60 * 1000);
+      await Token.create({
+        token: 'verify-email-token',
+        user: userOne._id,
+        type: tokenTypes.VERIFY_EMAIL,
+        expires,
+      });
+
+      const res = await request(app)
+        .patch(`/v1/users/${userOne._id}`)
+        .set('Authorization', `Bearer ${userOneAccessToken}`)
+        .send({ email: userOne.email.toUpperCase() })
+        .expect(httpStatus.OK);
+
+      expect(res.body).toMatchObject({ email: userOne.email, isEmailVerified: true });
+      expect((await User.findById(userOne._id)).isEmailVerified).toBe(true);
+      expect(await Token.countDocuments({ user: userOne._id, type: tokenTypes.VERIFY_EMAIL })).toBe(1);
     });
 
     test('should return 400 when trying to update the password through this route', async () => {

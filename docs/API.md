@@ -686,7 +686,12 @@ Admin, or the caller's own ID. Returns the user with `profile` populated.
 
 Admin, or self. Updates `username` and/or `email`; at least one field is required.
 Password changes are rejected (`400`) — use `PATCH /v1/auth/change-password`.
-Returns the raw user document (no wrapper). `409 EMAIL_TAKEN` for a duplicate email.
+Email addresses are normalised (trimmed, lowercased) before comparison. Changing
+the address clears `isEmailVerified` and revokes the user's outstanding
+`VERIFY_EMAIL` tokens, plus any password-reset tokens sent to the old address;
+the response includes the updated `isEmailVerified` state. An address that only
+differs by case or surrounding whitespace is not a change. Returns the raw user
+document (no wrapper). `409 EMAIL_TAKEN` for a duplicate email.
 
 ### `DELETE /v1/users/:userId`
 

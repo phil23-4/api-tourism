@@ -337,6 +337,28 @@ describe('Auth routes', () => {
   });
 
   describe('POST /v1/auth/reset-password', () => {
+    test('should reject a reset token issued before the email address changed', async () => {
+      await insertUsers([userOne]);
+      const expires = moment().add(config.jwt.resetPasswordExpirationMinutes, 'minutes');
+      const resetPasswordToken = tokenService.generateToken(userOne._id, expires, tokenTypes.RESET_PASSWORD);
+      await tokenService.saveToken(resetPasswordToken, userOne._id, expires, tokenTypes.RESET_PASSWORD);
+
+      await request(app)
+        .patch(`/v1/users/${userOne._id}`)
+        .set('Authorization', `Bearer ${userOneAccessToken}`)
+        .send({ email: 'changed-reset@example.com' })
+        .expect(httpStatus.OK);
+
+      await request(app)
+        .post('/v1/auth/reset-password')
+        .query({ token: resetPasswordToken })
+        .send({ password: 'password2' })
+        .expect(httpStatus.UNAUTHORIZED);
+
+      const dbUser = await User.findById(userOne._id);
+      expect(await bcrypt.compare('password1', dbUser.password)).toBe(true);
+    });
+
     test('should return 204, reset the password, and revoke refresh tokens', async () => {
       await insertUsers([userOne]);
       const expires = moment().add(config.jwt.resetPasswordExpirationMinutes, 'minutes');
@@ -495,6 +517,29 @@ describe('Auth routes', () => {
   });
 
   describe('POST /v1/auth/verify-email', () => {
+    test('should reject a verification token issued before the email address changed', async () => {
+      await insertUsers([userOne]);
+      const expires = moment().add(config.jwt.verifyEmailExpirationMinutes, 'minutes');
+      const verifyEmailToken = tokenService.generateToken(userOne._id, expires, tokenTypes.VERIFY_EMAIL);
+      await tokenService.saveToken(verifyEmailToken, userOne._id, expires, tokenTypes.VERIFY_EMAIL);
+
+      await request(app)
+        .patch(`/v1/users/${userOne._id}`)
+        .set('Authorization', `Bearer ${userOneAccessToken}`)
+        .send({ email: 'changed-verify@example.com' })
+        .expect(httpStatus.OK);
+
+      await request(app)
+        .post('/v1/auth/verify-email')
+        .query({ token: verifyEmailToken })
+        .send()
+        .expect(httpStatus.UNAUTHORIZED);
+
+      const dbUser = await User.findById(userOne._id);
+      expect(dbUser.email).toBe('changed-verify@example.com');
+      expect(dbUser.isEmailVerified).toBe(false);
+    });
+
     test('should return 204 and verify the email', async () => {
       await insertUsers([userOne]);
       const expires = moment().add(config.jwt.verifyEmailExpirationMinutes, 'minutes');

@@ -1,6 +1,7 @@
 const httpStatus = require('http-status');
-const { User } = require('../models');
+const { User, Token } = require('../models');
 const ApiError = require('../utils/ApiError');
+const { tokenTypes } = require('../config/tokens');
 
 /**
  * Create a user
@@ -80,10 +81,28 @@ const updateUserById = async (userId, updateBody) => {
   if (!user) {
     throw new ApiError(httpStatus.NOT_FOUND, 'User not found');
   }
-  if (updateBody.email && (await User.isEmailTaken(updateBody.email, userId))) {
-    throw new ApiError(httpStatus.CONFLICT, 'Email already taken', true, '', 'EMAIL_TAKEN');
+  const updates = { ...updateBody };
+  if (updates.email) {
+    updates.email = String(updates.email).trim().toLowerCase();
+    if (await User.isEmailTaken(updates.email, userId)) {
+      throw new ApiError(httpStatus.CONFLICT, 'Email already taken', true, '', 'EMAIL_TAKEN');
+    }
   }
-  Object.assign(user, updateBody);
+
+  const storedEmail = String(user.email || '')
+    .trim()
+    .toLowerCase();
+  if (updates.email && updates.email !== storedEmail) {
+    updates.isEmailVerified = false;
+    // Old verification links must not verify the new address; reset links sent
+    // to the previous address should no longer work either.
+    await Token.deleteMany({
+      user: user._id,
+      type: { $in: [tokenTypes.VERIFY_EMAIL, tokenTypes.RESET_PASSWORD] },
+    });
+  }
+
+  Object.assign(user, updates);
   await user.save();
   return user;
 };
