@@ -39,7 +39,7 @@ and an append-only audit trail.
   requests across email plus opt-in SMS/WhatsApp, with per-user preferences,
   signed unsubscribe links, backoff retries, dead-lettering, and stale-lock
   recovery.
-- Stripe PaymentIntents (automatic or manual capture) and Paynow/EcoCash/InnBucks
+- Stripe PaymentIntents (automatic or manual capture) and Paynow/EcoCash/OneMoney/InnBucks
   payments, with raw-body webhook verification and replay protection.
 - Partial/full refunds with cancellation-policy caps, Stripe Connect and local
   operator payouts, and an immutable per-currency payment ledger.

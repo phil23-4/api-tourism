@@ -1051,13 +1051,15 @@ Authenticated. Body:
 | --- | --- | --- |
 | `booking` | ObjectId | Required; owned by the caller (admins may pay any booking) |
 | `provider` | string | `stripe` or `paynow` |
-| `method` | string | `card`/`other` for Stripe; `ecocash`/`innbucks`/`paynow`/`mobile_money` for Paynow |
-| `phone` | string | Required for `ecocash` and `innbucks` (`+263…` or local digits) |
+| `method` | string | `card`/`other` for Stripe; `paynow` (web checkout), `ecocash`/`onemoney` (mobile money), or `innbucks` (express) for Paynow |
+| `phone` | string | Required for `ecocash` and `onemoney` (`+263…` or local digits) |
 | `returnUrl` | URL | Optional client return URL |
 
 Send an `Idempotency-Key` to make retries safe. Stripe returns a `clientSecret`
 for the PaymentIntent and starts in `requires_payment`; Paynow returns
-`redirectUrl`, `pollUrl`, and `instructions` and starts in `requires_action`.
+`pollUrl` and starts in `requires_action`, plus `redirectUrl` for web checkout
+(`method: "paynow"`) or `instructions` for mobile/express checkout. InnBucks
+express checkout also returns `authorizationCode` and `authorizationExpires`.
 Returns `201 { status, payment, clientSecret? }`.
 
 Errors: `400 PAYMENT_CURRENCY_UNSUPPORTED`/`PAYMENT_METHOD_UNSUPPORTED`/

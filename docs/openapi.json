@@ -5189,15 +5189,15 @@
             "enum": [
               "card",
               "ecocash",
+              "onemoney",
               "innbucks",
               "paynow",
-              "mobile_money",
               "other"
             ]
           },
           "phone": {
             "type": "string",
-            "description": "Required for ecocash and innbucks mobile-money prompts"
+            "description": "Required for ecocash and onemoney mobile-money prompts"
           },
           "returnUrl": {
             "type": "string",
@@ -5239,9 +5239,9 @@
             "enum": [
               "card",
               "ecocash",
+              "onemoney",
               "innbucks",
               "paynow",
-              "mobile_money",
               "other"
             ]
           },
@@ -5315,6 +5315,16 @@
           "instructions": {
             "type": "string",
             "nullable": true
+          },
+          "authorizationCode": {
+            "type": "string",
+            "nullable": true,
+            "description": "InnBucks authorization code returned by Paynow express checkout"
+          },
+          "authorizationExpires": {
+            "type": "string",
+            "nullable": true,
+            "description": "Expiry of the InnBucks authorization code, in Paynow's display format"
           },
           "failureCode": {
             "type": "string",

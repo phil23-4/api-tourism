@@ -490,7 +490,8 @@ describe('Payment routes', () => {
     }).expect(httpStatus.CREATED);
 
     expect(created.body.payment.status).toBe('requires_action');
-    expect(created.body.payment.redirectUrl).toContain('mock.paynow.local');
+    expect(created.body.payment.redirectUrl).toBeNull();
+    expect(created.body.payment.instructions).toContain('Approve');
 
     const payment = await Payment.findById(created.body.payment.id);
     const body = paynowWebhookBody(payment);
@@ -505,6 +506,57 @@ describe('Payment routes', () => {
     await sendPaynowWebhook(body).expect(httpStatus.OK);
     expect(await WebhookEvent.countDocuments({ provider: 'paynow' })).toBe(1);
     expect(await LedgerEntry.countDocuments({ type: 'charge', payment: payment._id })).toBe(1);
+  });
+
+  test('routes Paynow web checkout and express mobile methods correctly', async () => {
+    await insertUsers([userOne]);
+    const tour = await createTour();
+    const booking = await createBooking(userOneAccessToken, tour).expect(httpStatus.CREATED);
+
+    const web = await createPayment(userOneAccessToken, booking.body.booking.id, {
+      provider: 'paynow',
+      method: 'paynow',
+    }).expect(httpStatus.CREATED);
+    expect(web.body.payment.redirectUrl).toContain('mock.paynow.local');
+    expect(web.body.payment.instructions).toBeNull();
+
+    await request(app)
+      .post(`/v1/payments/${web.body.payment.id}/cancel`)
+      .set('Authorization', `Bearer ${userOneAccessToken}`)
+      .expect(httpStatus.OK);
+
+    const onemoney = await createPayment(userOneAccessToken, booking.body.booking.id, {
+      provider: 'paynow',
+      method: 'onemoney',
+      phone: '0771111111',
+    }).expect(httpStatus.CREATED);
+    expect(onemoney.body.payment.method).toBe('onemoney');
+    expect(onemoney.body.payment.redirectUrl).toBeNull();
+    expect(onemoney.body.payment.instructions).toContain('Approve');
+
+    await request(app)
+      .post(`/v1/payments/${onemoney.body.payment.id}/cancel`)
+      .set('Authorization', `Bearer ${userOneAccessToken}`)
+      .expect(httpStatus.OK);
+
+    const innbucks = await createPayment(userOneAccessToken, booking.body.booking.id, {
+      provider: 'paynow',
+      method: 'innbucks',
+    }).expect(httpStatus.CREATED);
+    expect(innbucks.body.payment.redirectUrl).toBeNull();
+    expect(innbucks.body.payment.authorizationCode).toMatch(/^MOCKINN/);
+    expect(innbucks.body.payment.authorizationExpires).toBeTruthy();
+
+    await request(app)
+      .post(`/v1/payments/${innbucks.body.payment.id}/cancel`)
+      .set('Authorization', `Bearer ${userOneAccessToken}`)
+      .expect(httpStatus.OK);
+
+    const noPhone = await createPayment(userOneAccessToken, booking.body.booking.id, {
+      provider: 'paynow',
+      method: 'ecocash',
+    }).expect(httpStatus.BAD_REQUEST);
+    expect(noPhone.body.errorCode).toBe('PAYMENT_PHONE_REQUIRED');
   });
 
   test('records a Paynow refund as pending and completes it manually', async () => {

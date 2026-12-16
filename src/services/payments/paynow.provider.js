@@ -6,6 +6,12 @@ const config = require('../../config/config');
 const ApiError = require('../../utils/ApiError');
 
 const REQUEST_TIMEOUT_MS = 15000;
+const MOBILE_MONEY_METHODS = ['ecocash', 'onemoney'];
+const EXPRESS_METHODS = [...MOBILE_MONEY_METHODS, 'innbucks'];
+
+const isExpressMethod = (method) => EXPRESS_METHODS.includes(method);
+const isMobileMoneyMethod = (method) => MOBILE_MONEY_METHODS.includes(method);
+const endpointForMethod = (method) => (isExpressMethod(method) ? '/remotetransaction' : '/initiatetransaction');
 
 const sha512 = (value) => crypto.createHash('sha512').update(value).digest('hex').toUpperCase();
 
@@ -118,7 +124,9 @@ const parseResponse = async (response) => {
   if (pairs.length === 0) {
     throw new ApiError(httpStatus.BAD_GATEWAY, 'Paynow returned an empty response', true, '', 'PAYMENT_PROVIDER_ERROR');
   }
-  if (!verifyHashPairs(pairs)) {
+  const data = toObject(pairs);
+  const hasHash = pairs.some(([name]) => name.toLowerCase() === 'hash');
+  if (hasHash && !verifyHashPairs(pairs)) {
     throw new ApiError(
       httpStatus.BAD_GATEWAY,
       'Paynow response hash could not be verified',
@@ -127,7 +135,19 @@ const parseResponse = async (response) => {
       'PAYMENT_PROVIDER_INVALID_RESPONSE'
     );
   }
-  return toObject(pairs);
+  // Paynow's validation errors (missing fields, duplicate reference, test-mode
+  // restrictions) come back as status=Error with no hash. Surface the provider
+  // message instead of disguising it as a hash failure.
+  if (!hasHash && String(data.status || '').toLowerCase() !== 'error') {
+    throw new ApiError(
+      httpStatus.BAD_GATEWAY,
+      'Paynow response hash could not be verified',
+      true,
+      '',
+      'PAYMENT_PROVIDER_INVALID_RESPONSE'
+    );
+  }
+  return data;
 };
 
 const post = async (path, fields) => {
@@ -178,9 +198,12 @@ const initiateFields = ({ payment, user, method, phone, returnUrl }) => {
     { name: 'authemail', value: user && user.email ? user.email : '' },
     { name: 'status', value: 'Message' },
   ];
-  if (method === 'ecocash' || method === 'innbucks') {
+  if (isExpressMethod(method)) {
+    const subscriberPhone = phone || (user && user.phone) || '';
+    if (isMobileMoneyMethod(method) || subscriberPhone) {
+      fields.push({ name: 'phone', value: subscriberPhone });
+    }
     fields.push({ name: 'method', value: method });
-    fields.push({ name: 'phone', value: phone || (user && user.phone) || '' });
   }
   return fields;
 };
@@ -195,7 +218,7 @@ const createPayment = async ({ payment, user, method, phone, returnUrl }) => {
     return result;
   }, {});
 
-  const data = await post('/initiatetransaction', body);
+  const data = await post(endpointForMethod(method), body);
   const status = String(data.status || '').toLowerCase();
   if (status !== 'ok') {
     throw new ApiError(
@@ -207,6 +230,16 @@ const createPayment = async ({ payment, user, method, phone, returnUrl }) => {
     );
   }
 
+  const authorizationCode = data.authorizationcode || null;
+  const authorizationExpires = data.authorizationexpires || null;
+  let instructions = data.instructions || null;
+  if (!instructions && isMobileMoneyMethod(method)) {
+    instructions = 'Approve the payment prompt on the phone number provided.';
+  }
+  if (!instructions && method === 'innbucks' && authorizationCode) {
+    instructions = `Open the InnBucks app and use authorization code ${authorizationCode}.`;
+  }
+
   return {
     providerPaymentId: data.paynowreference || payment.reference,
     providerReference: payment.reference,
@@ -214,7 +247,9 @@ const createPayment = async ({ payment, user, method, phone, returnUrl }) => {
     status: 'requires_action',
     pollUrl: data.pollurl || null,
     redirectUrl: data.browserurl || data.redirecturl || null,
-    instructions: 'Complete the payment prompt on your phone, or open the Paynow checkout page.',
+    instructions,
+    authorizationCode,
+    authorizationExpires,
     raw: data,
   };
 };
@@ -233,8 +268,17 @@ const retrievePayment = async (payment) => {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    const response = await fetch(payment.pollUrl, { signal: controller.signal });
+    const response = await fetch(payment.pollUrl, { method: 'POST', signal: controller.signal });
     const data = await parseResponse(response);
+    if (String(data.status || '').toLowerCase() === 'error') {
+      throw new ApiError(
+        httpStatus.BAD_GATEWAY,
+        data.error || 'Paynow could not return the transaction status',
+        true,
+        '',
+        'PAYMENT_PROVIDER_ERROR'
+      );
+    }
     const status = mapStatus(data.status);
     const amountMinor = majorToMinor(data.amount);
     return {
@@ -315,6 +359,9 @@ module.exports = {
   parseWebhook,
   verifyHash,
   buildHash,
+  isExpressMethod,
+  isMobileMoneyMethod,
+  endpointForMethod,
   parseOrderedForm,
   mapStatus,
   amountToMajor,

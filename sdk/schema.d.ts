@@ -5,8 +5,8 @@
 export interface PaymentInput {
   booking: string;
   provider: "stripe" | "paynow";
-  method?: "card" | "ecocash" | "innbucks" | "paynow" | "mobile_money" | "other";
-  /** Required for ecocash and innbucks mobile-money prompts */
+  method?: "card" | "ecocash" | "onemoney" | "innbucks" | "paynow" | "other";
+  /** Required for ecocash and onemoney mobile-money prompts */
   phone?: string;
   returnUrl?: string;
 }
@@ -17,7 +17,7 @@ export interface Payment {
   booking?: (string | Booking);
   user?: string;
   provider?: "stripe" | "paynow";
-  method?: "card" | "ecocash" | "innbucks" | "paynow" | "mobile_money" | "other";
+  method?: "card" | "ecocash" | "onemoney" | "innbucks" | "paynow" | "other";
   currency?: "USD" | "ZiG";
   amountMinor?: number;
   receivedAmountMinor?: number;
@@ -33,6 +33,10 @@ export interface Payment {
   pollUrl?: string | null;
   redirectUrl?: string | null;
   instructions?: string | null;
+  /** InnBucks authorization code returned by Paynow express checkout */
+  authorizationCode?: string | null;
+  /** Expiry of the InnBucks authorization code, in Paynow's display format */
+  authorizationExpires?: string | null;
   failureCode?: string | null;
   failureMessage?: string | null;
   lastSyncedAt?: string | null;

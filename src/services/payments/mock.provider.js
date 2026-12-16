@@ -41,12 +41,22 @@ const createPayment = async ({ payment }) => {
   intents.set(keyForPayment(payment), entry);
 
   if (payment.provider === 'paynow') {
+    const isExpress = ['ecocash', 'onemoney', 'innbucks'].includes(payment.method);
+    const isInnbucks = payment.method === 'innbucks';
+    let instructions = null;
+    if (isExpress) {
+      instructions = isInnbucks
+        ? 'Open the mock InnBucks app with the authorization code.'
+        : 'Approve the mock payment prompt on your phone.';
+    }
     return {
       ...normalize(entry),
       clientSecret: null,
       pollUrl: `https://mock.paynow.local/poll/${payment._id}`,
-      redirectUrl: `https://mock.paynow.local/pay/${payment._id}`,
-      instructions: 'Mock Paynow payment: complete it with the webhook test helper.',
+      redirectUrl: isExpress ? null : `https://mock.paynow.local/pay/${payment._id}`,
+      instructions,
+      authorizationCode: isInnbucks ? `MOCKINN${payment._id}` : null,
+      authorizationExpires: isInnbucks ? '31-Dec-2026 23:59' : null,
     };
   }
 

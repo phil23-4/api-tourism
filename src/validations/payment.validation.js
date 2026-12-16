@@ -25,7 +25,7 @@ const createPayment = {
   body: Joi.object().keys({
     booking: Joi.string().custom(objectId).required(),
     provider: Joi.string().valid('stripe', 'paynow').required(),
-    method: Joi.string().valid('card', 'ecocash', 'innbucks', 'paynow', 'mobile_money', 'other'),
+    method: Joi.string().valid('card', 'ecocash', 'onemoney', 'innbucks', 'paynow', 'other'),
     phone: Joi.string()
       .trim()
       .pattern(/^\+?[0-9]{7,15}$/),

@@ -216,9 +216,20 @@ set in the environment.
 3. Paynow signs status updates with a SHA-512 hash over the URL-decoded values in
    message order. The receiver rejects mismatches; do not terminate TLS with a
    body-rewriting proxy in front of the API.
+   - `method: "paynow"` uses web checkout (`initiatetransaction`) and returns a
+     `redirectUrl`.
+   - `ecocash` and `onemoney` use Paynow's mobile endpoint
+     (`remotetransaction`) and return `instructions` plus a poll URL.
+   - `innbucks` uses express checkout and returns `authorizationCode` and
+     `authorizationExpires` for the customer to complete in the InnBucks app.
+   - Status polling sends an empty POST to the poll URL, as Paynow documents.
 4. Paynow has no refund API. Refunds created for Paynow payments return
    `status: pending`, `manual: true`; settle the customer out of band and call
    `POST /v1/refunds/<refundId>/complete` so the ledger and booking totals update.
+5. Paynow test-mode integration IDs reject an `authemail` value that differs from
+   the merchant's registered email address. The API sends the booking user's
+   email as `authemail`, so use live credentials for customer traffic or test
+   with a user whose email is the registered merchant email.
 
 **Operational checks**
 

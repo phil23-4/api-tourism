@@ -135,7 +135,7 @@ describe('paynow.provider network calls', () => {
     Object.assign(config.payments.paynow, originalPaynow);
   });
 
-  test('initiates a transaction and verifies the response hash', async () => {
+  test('initiates a web checkout and verifies the response hash', async () => {
     const rawResponse = signedForm([
       ['status', 'Ok'],
       ['browserurl', 'https://paynow.test/browser'],
@@ -147,8 +147,7 @@ describe('paynow.provider network calls', () => {
     const result = await paynowProvider.createPayment({
       payment,
       user: { email: 'traveller@example.com' },
-      method: 'ecocash',
-      phone: '+263771234567',
+      method: 'paynow',
     });
 
     expect(result).toMatchObject({
@@ -163,9 +162,61 @@ describe('paynow.provider network calls', () => {
     const body = new URLSearchParams(request[1].body);
     expect(body.get('id')).toBe('12345');
     expect(body.get('amount')).toBe('200.00');
-    expect(body.get('method')).toBe('ecocash');
-    expect(body.get('phone')).toBe('+263771234567');
+    expect(body.get('method')).toBeNull();
+    expect(body.get('phone')).toBeNull();
     expect(body.get('hash')).toMatch(/^[0-9A-F]{128}$/);
+  });
+
+  test('initiates an EcoCash express checkout through the remote endpoint', async () => {
+    const rawResponse = signedForm([
+      ['status', 'Ok'],
+      ['instructions', 'Dial *151*2*2# and enter your PIN'],
+      ['pollurl', 'https://paynow.test/poll'],
+    ]);
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, text: async () => rawResponse });
+
+    const result = await paynowProvider.createPayment({
+      payment,
+      user: { email: 'traveller@example.com' },
+      method: 'ecocash',
+      phone: '0771111111',
+    });
+
+    expect(result).toMatchObject({
+      status: 'requires_action',
+      pollUrl: 'https://paynow.test/poll',
+      redirectUrl: null,
+      instructions: 'Dial *151*2*2# and enter your PIN',
+    });
+    const request = global.fetch.mock.calls[0];
+    expect(request[0]).toBe('https://paynow.test/interface/remotetransaction');
+    const body = new URLSearchParams(request[1].body);
+    expect(body.get('method')).toBe('ecocash');
+    expect(body.get('phone')).toBe('0771111111');
+  });
+
+  test('returns InnBucks authorization fields from express checkout', async () => {
+    const rawResponse = signedForm([
+      ['status', 'Ok'],
+      ['authorizationcode', 'ABC123'],
+      ['authorizationexpires', '31-Dec-2026 23:59'],
+      ['pollurl', 'https://paynow.test/poll'],
+    ]);
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, text: async () => rawResponse });
+
+    const result = await paynowProvider.createPayment({
+      payment,
+      user: { email: 'traveller@example.com' },
+      method: 'innbucks',
+      phone: '0771111111',
+    });
+
+    expect(result).toMatchObject({
+      authorizationCode: 'ABC123',
+      authorizationExpires: '31-Dec-2026 23:59',
+    });
+    expect(result.instructions).toContain('ABC123');
+    expect(global.fetch.mock.calls[0][0]).toBe('https://paynow.test/interface/remotetransaction');
   });
 
   test('rejects a Paynow response with an invalid hash', async () => {
@@ -173,6 +224,17 @@ describe('paynow.provider network calls', () => {
 
     await expect(paynowProvider.createPayment({ payment, user: { email: 'a@b.com' } })).rejects.toThrow(
       'Paynow response hash could not be verified'
+    );
+  });
+
+  test('surfaces an unhashed Paynow validation error', async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      text: async () => 'status=Error&error=The+following+fields+are+missing%3A+reference%2C+amount',
+    });
+
+    await expect(paynowProvider.createPayment({ payment, user: { email: 'a@b.com' } })).rejects.toThrow(
+      'The following fields are missing: reference, amount'
     );
   });
 
@@ -191,6 +253,7 @@ describe('paynow.provider network calls', () => {
     });
 
     expect(result).toMatchObject({ status: 'succeeded', amountMinor: 20000, providerPaymentId: '999' });
+    expect(global.fetch.mock.calls[0][1].method).toBe('POST');
   });
 
   test('surfaces HTTP failures from Paynow', async () => {

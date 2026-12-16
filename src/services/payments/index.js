@@ -45,12 +45,13 @@ const isConfigured = (name) => {
 
 const DEFAULT_METHODS = {
   stripe: ['card', 'other'],
-  paynow: ['ecocash', 'innbucks', 'paynow', 'mobile_money'],
+  paynow: ['ecocash', 'onemoney', 'innbucks', 'paynow'],
 };
 
 const defaultMethod = (provider) => (provider === 'stripe' ? 'card' : 'paynow');
 
 const isValidMethod = (provider, method) => DEFAULT_METHODS[provider].includes(method);
+const isMobileMoneyMethod = (provider, method) => provider === 'paynow' && paynowProvider.isMobileMoneyMethod(method);
 
 module.exports = {
   PROVIDERS,
@@ -60,6 +61,7 @@ module.exports = {
   isConfigured,
   defaultMethod,
   isValidMethod,
+  isMobileMoneyMethod,
   methods: DEFAULT_METHODS,
   stripeProvider,
   paynowProvider,
