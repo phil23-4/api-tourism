@@ -144,7 +144,7 @@ const createPayment = async (actor, payload, requestId, idempotencyKey) => {
   assertCurrencySupported(provider, booking.currency);
   assertMethodSupported(provider, method);
 
-  if ((method === 'ecocash' || method === 'innbucks') && !payload.phone) {
+  if (providers.isMobileMoneyMethod(provider, method) && !payload.phone) {
     throw new ApiError(
       httpStatus.BAD_REQUEST,
       'A phone number is required for mobile money payments',
@@ -234,6 +234,8 @@ const createPayment = async (actor, payload, requestId, idempotencyKey) => {
   payment.pollUrl = result.pollUrl || null;
   payment.redirectUrl = result.redirectUrl || null;
   payment.instructions = result.instructions || null;
+  payment.authorizationCode = result.authorizationCode || null;
+  payment.authorizationExpires = result.authorizationExpires || null;
   payment.lastSyncedAt = new Date();
   await payment.save();
 

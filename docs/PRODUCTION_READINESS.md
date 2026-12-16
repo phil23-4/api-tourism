@@ -54,8 +54,8 @@ Last reviewed: 2026-12-12.
   minor-unit pricing, hold-expiry job, and booking OpenAPI/docs. Result: 41
   suites / 307 tests pass.
 - **2026-12-12 — P1-02 (PR #17, `feat/p1-02-payments`):** Stripe
-  PaymentIntents with automatic or manual capture, Paynow/EcoCash/InnBucks
-  initiation and polling, raw-body Stripe signature and Paynow SHA-512 webhook
+  PaymentIntents with automatic or manual capture, Paynow web checkout plus EcoCash/OneMoney/InnBucks
+  express initiation and polling, raw-body Stripe signature and Paynow SHA-512 webhook
   verification, a unique `webhook_events` replay log, idempotent payment/refund/
   payout creation, partial and full refunds with cancellation-policy caps,
   Stripe Connect/manual/operator payouts, an immutable payment ledger with
@@ -297,7 +297,7 @@ All of these must be true before calling the API production-ready:
 ### P1-02 — Payments
 
 - [x] Stripe PaymentIntent/capture/refund for international cards.
-- [x] Paynow/EcoCash/InnBucks integration for Zimbabwean rails.
+- [x] Paynow/EcoCash/OneMoney/InnBucks integration for Zimbabwean rails.
 - [x] Raw-body webhook verification, replay protection, and idempotent
       handlers.
 - [x] `Idempotency-Key` on booking/payment creation.

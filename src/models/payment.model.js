@@ -13,7 +13,7 @@ const paymentSchema = new Schema(
     provider: { type: String, enum: ['stripe', 'paynow'], required: true, index: true },
     method: {
       type: String,
-      enum: ['card', 'ecocash', 'innbucks', 'paynow', 'mobile_money', 'other'],
+      enum: ['card', 'ecocash', 'onemoney', 'innbucks', 'paynow', 'other'],
       default: 'card',
     },
     currency: { type: String, enum: ['USD', 'ZiG'], required: true },
@@ -48,6 +48,8 @@ const paymentSchema = new Schema(
     pollUrl: { type: String, default: null },
     redirectUrl: { type: String, default: null },
     instructions: { type: String, default: null },
+    authorizationCode: { type: String, default: null },
+    authorizationExpires: { type: String, default: null },
     failureCode: { type: String, default: null },
     failureMessage: { type: String, default: null },
     idempotencyKey: { type: String, default: null, private: true },
