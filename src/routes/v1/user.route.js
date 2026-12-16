@@ -58,10 +58,14 @@ module.exports = router;
  *             properties:
  *               username:
  *                 type: string
+ *                 minLength: 3
+ *                 maxLength: 30
+ *                 description: trimmed
  *               email:
  *                 type: string
  *                 format: email
- *                 description: must be unique
+ *                 maxLength: 254
+ *                 description: trimmed and lowercased; must be unique
  *               password:
  *                 type: string
  *                 format: password
@@ -217,10 +221,14 @@ module.exports = router;
  *             properties:
  *               username:
  *                 type: string
+ *                 minLength: 3
+ *                 maxLength: 30
+ *                 description: trimmed
  *               email:
  *                 type: string
  *                 format: email
- *                 description: must be unique
+ *                 maxLength: 254
+ *                 description: trimmed and lowercased; must be unique
  *             example:
  *               username: fake name
  *               email: fake@example.com

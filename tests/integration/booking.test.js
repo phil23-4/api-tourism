@@ -70,6 +70,21 @@ describe('Booking routes', () => {
     expect(res.body.errorCode).toBe('INVALID_DEPARTURE');
   });
 
+  test('rejects departure dates that are not exact YYYY-MM-DD calendar dates', async () => {
+    await insertUsers([userOne]);
+    const tour = await createTour();
+
+    await Promise.all(
+      ['2027-02-01T00:00:00.000Z', '2027-2-1', '2027-02-30', 'not-a-date'].map(async (departureDate) => {
+        const res = await book(userOneAccessToken, tour._id.toHexString(), { departureDate }).expect(httpStatus.BAD_REQUEST);
+
+        expect(res.body.errorCode).toBe('VALIDATION_ERROR');
+      })
+    );
+
+    expect(await Booking.countDocuments({ tour: tour._id })).toBe(0);
+  });
+
   test('rejects a party larger than the tour maximum', async () => {
     await insertUsers([userOne]);
     const tour = await createTour();
@@ -116,6 +131,21 @@ describe('Booking routes', () => {
       .expect(httpStatus.OK);
 
     expect(res.body.availability[0]).toMatchObject({ capacity: 4, remaining: 2, booked: 2, currency: 'USD' });
+  });
+
+  test('rejects an availability date that is not an exact YYYY-MM-DD calendar date', async () => {
+    const tour = await createTour();
+
+    await Promise.all(
+      ['2027-02-01T00:00:00.000Z', '2027-2-1', '2027-02-30', 'not-a-date'].map(async (date) => {
+        const res = await request(app)
+          .get(`/v1/bookings/availability/${tour._id.toHexString()}`)
+          .query({ date })
+          .expect(httpStatus.BAD_REQUEST);
+
+        expect(res.body.errorCode).toBe('VALIDATION_ERROR');
+      })
+    );
   });
 
   test('cancels a booking and releases capacity', async () => {

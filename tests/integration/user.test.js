@@ -5,7 +5,7 @@ const app = require('../../src/app');
 const setupTestDB = require('../utils/setupTestDB');
 const { User, Profile, Token } = require('../../src/models');
 const { tokenTypes } = require('../../src/config/tokens');
-const { userOne, userTwo, admin, insertUsers } = require('../fixtures/user.fixture');
+const { userOne, userTwo, admin, insertUsers, generateUsername } = require('../fixtures/user.fixture');
 const { userOneAccessToken, adminAccessToken } = require('../fixtures/token.fixture');
 
 setupTestDB();
@@ -24,7 +24,7 @@ describe('User routes', () => {
 
     beforeEach(() => {
       newUser = {
-        username: faker.name.findName(),
+        username: generateUsername(),
         email: faker.internet.email().toLowerCase(),
         password: 'password1',
         role: 'user',
@@ -109,6 +109,47 @@ describe('User routes', () => {
         .set('Authorization', `Bearer ${adminAccessToken}`)
         .send(newUser)
         .expect(httpStatus.BAD_REQUEST);
+    });
+
+    test('should return 400 if the email exceeds 254 characters', async () => {
+      await insertUsers([admin]);
+      newUser.email = `${'a'.repeat(64)}@${'b'.repeat(63)}.${'b'.repeat(63)}.${'b'.repeat(63)}.com`;
+      expect(newUser.email.length).toBeGreaterThan(254);
+
+      await request(app)
+        .post('/v1/users')
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .send(newUser)
+        .expect(httpStatus.BAD_REQUEST);
+    });
+
+    test('should return 400 if the username is shorter than 3 or longer than 30 characters', async () => {
+      await insertUsers([admin]);
+
+      await request(app)
+        .post('/v1/users')
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .send({ ...newUser, username: 'ab' })
+        .expect(httpStatus.BAD_REQUEST);
+
+      await request(app)
+        .post('/v1/users')
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .send({ ...newUser, username: 'a'.repeat(31) })
+        .expect(httpStatus.BAD_REQUEST);
+    });
+
+    test('should trim the username and lowercase the email before creating a user', async () => {
+      await insertUsers([admin]);
+      const { email } = newUser;
+
+      const res = await request(app)
+        .post('/v1/users')
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .send({ ...newUser, username: `  ${newUser.username}  `, email: `  ${email.toUpperCase()}  ` })
+        .expect(httpStatus.CREATED);
+
+      expect(res.body.user).toMatchObject({ username: newUser.username, email });
     });
 
     test('should return 409 with EMAIL_TAKEN if email is already used', async () => {
@@ -345,7 +386,7 @@ describe('User routes', () => {
     test('should return 200 and update the caller', async () => {
       await insertUsers([userOne]);
       const updateBody = {
-        username: faker.name.findName(),
+        username: generateUsername(),
         email: faker.internet.email().toLowerCase(),
       };
 
@@ -427,12 +468,52 @@ describe('User routes', () => {
         .expect(httpStatus.BAD_REQUEST);
     });
 
+    test('should return 400 if the username is shorter than 3 or longer than 30 characters', async () => {
+      await insertUsers([userOne]);
+
+      await request(app)
+        .patch(`/v1/users/${userOne._id}`)
+        .set('Authorization', `Bearer ${userOneAccessToken}`)
+        .send({ username: 'ab' })
+        .expect(httpStatus.BAD_REQUEST);
+
+      await request(app)
+        .patch(`/v1/users/${userOne._id}`)
+        .set('Authorization', `Bearer ${userOneAccessToken}`)
+        .send({ username: 'a'.repeat(31) })
+        .expect(httpStatus.BAD_REQUEST);
+    });
+
+    test('should return 400 if the email exceeds 254 characters', async () => {
+      await insertUsers([userOne]);
+
+      await request(app)
+        .patch(`/v1/users/${userOne._id}`)
+        .set('Authorization', `Bearer ${userOneAccessToken}`)
+        .send({ email: `${'a'.repeat(64)}@${'b'.repeat(63)}.${'b'.repeat(63)}.${'b'.repeat(63)}.com` })
+        .expect(httpStatus.BAD_REQUEST);
+    });
+
+    test('should trim the username and lowercase the email on update', async () => {
+      await insertUsers([userOne]);
+      const username = generateUsername();
+      const email = faker.internet.email().toLowerCase();
+
+      const res = await request(app)
+        .patch(`/v1/users/${userOne._id}`)
+        .set('Authorization', `Bearer ${userOneAccessToken}`)
+        .send({ username: `  ${username}  `, email: `  ${email.toUpperCase()}  ` })
+        .expect(httpStatus.OK);
+
+      expect(res.body).toMatchObject({ username, email });
+    });
+
     test('should return 401 if access token is missing', async () => {
       await insertUsers([userOne]);
 
       await request(app)
         .patch(`/v1/users/${userOne._id}`)
-        .send({ username: faker.name.findName() })
+        .send({ username: generateUsername() })
         .expect(httpStatus.UNAUTHORIZED);
     });
 
@@ -442,13 +523,13 @@ describe('User routes', () => {
       await request(app)
         .patch(`/v1/users/${userTwo._id}`)
         .set('Authorization', `Bearer ${userOneAccessToken}`)
-        .send({ username: faker.name.findName() })
+        .send({ username: generateUsername() })
         .expect(httpStatus.FORBIDDEN);
     });
 
     test('should allow an admin to update another user', async () => {
       await insertUsers([userOne, admin]);
-      const username = faker.name.findName();
+      const username = generateUsername();
 
       const res = await request(app)
         .patch(`/v1/users/${userOne._id}`)
@@ -465,7 +546,7 @@ describe('User routes', () => {
       await request(app)
         .patch(`/v1/users/${userOne._id}`)
         .set('Authorization', `Bearer ${adminAccessToken}`)
-        .send({ username: faker.name.findName() })
+        .send({ username: generateUsername() })
         .expect(httpStatus.NOT_FOUND);
     });
 
@@ -475,7 +556,7 @@ describe('User routes', () => {
       await request(app)
         .patch('/v1/users/invalidId')
         .set('Authorization', `Bearer ${adminAccessToken}`)
-        .send({ username: faker.name.findName() })
+        .send({ username: generateUsername() })
         .expect(httpStatus.BAD_REQUEST);
     });
 

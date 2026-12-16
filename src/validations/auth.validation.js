@@ -1,11 +1,12 @@
 const Joi = require('joi');
 const { password } = require('./custom.validation');
+const { username, email } = require('./common.validation');
 
 const register = {
   body: Joi.object().keys({
-    email: Joi.string().required().email(),
+    email: email.required(),
     password: Joi.string().required().custom(password),
-    username: Joi.string().required(),
+    username: username.required(),
   }),
 };
 
@@ -30,7 +31,7 @@ const refreshTokens = {
 
 const forgotPassword = {
   body: Joi.object().keys({
-    email: Joi.string().email().required(),
+    email: email.required(),
   }),
 };
 
@@ -55,7 +56,7 @@ const verifyEmail = {
 
 const accountRestoreRequest = {
   body: Joi.object().keys({
-    email: Joi.string().email().required(),
+    email: email.required(),
   }),
 };
 

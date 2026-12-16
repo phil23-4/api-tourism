@@ -166,7 +166,9 @@ export interface Profile {
       work?: string;
     };
     email?: {
+      /** trimmed and lowercased */
       personal?: string;
+      /** trimmed and lowercased */
       work?: string;
     };
     social_media?: {
@@ -175,7 +177,7 @@ export interface Profile {
     };
   };
   emergency_contacts?: {
-    name?: string;
+    name: string;
     relationship?: string;
     phone?: string;
     notes?: string;
@@ -254,6 +256,7 @@ export interface Tour {
 
 export interface Review {
   id?: string;
+  /** trimmed before length checks */
   review?: string;
   rating?: number;
   tour?: string | null;
@@ -303,6 +306,7 @@ export interface Error {
 
 export interface BookingInput {
   tour: string;
+  /** Exact YYYY-MM-DD calendar date (full ISO datetimes are rejected) */
   departureDate: string;
   partySize: number;
   notes?: string;

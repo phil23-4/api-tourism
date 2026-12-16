@@ -265,7 +265,7 @@ curl "http://localhost:3000/v1/attractions/attractions-within/50/center/-17.8252
 | Tour | `images` | 3 | 2000×1333 cover |
 | Profile | `photo` | 1 | 500×500 face crop |
 
-Limits: 5 MB per file, 9 files per request. Allowed MIME types are `image/jpeg`,
+Limits: 5 MB per file (4 MB for profile photos), 9 files per request. Allowed MIME types are `image/jpeg`,
 `image/png`, `image/gif`, `image/webp`; files are also validated by decoding them
 with Sharp and are rejected above 50 megapixels. Uploads go to Cloudinary under
 `tourism/destinations`, `tourism/attractions`, `tourism/tours`, or
@@ -318,7 +318,7 @@ clients should branch on it rather than on `message`.
 | `403` | `FORBIDDEN`, `REVIEW_BOOKING_REQUIRED`, `REVIEW_ACTIVITY_NOT_COMPLETED` | Authenticated but missing right or ownership, no completed booking for the review target, or the booked activity has not ended yet |
 | `404` | `NOT_FOUND`, `PROFILE_NOT_FOUND` | Document, route, or caller profile not found |
 | `409` | `CONFLICT`, `DUPLICATE_KEY`, `EMAIL_TAKEN`, `USERNAME_TAKEN`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS` | Duplicate review target, duplicate key, taken email or username, idempotency conflict, restore conflict |
-| `413` | `REQUEST_ERROR` | Upload exceeds 5 MB or file count |
+| `413` | `REQUEST_ERROR` | Upload exceeds the size limit (5 MB; 4 MB for profile photos) or file count |
 | `415` | `REQUEST_ERROR` | Unsupported or undecodable uploaded image |
 | `429` | `RATE_LIMITED` | Rate limit exceeded (production only) |
 | `503` | `SERVICE_UNAVAILABLE` | Readiness probe: MongoDB not connected or not answering `ping` |
@@ -490,8 +490,8 @@ No tokens are issued here; call `POST /v1/auth/login` afterwards.
 
 | Body field | Type | Rules |
 | --- | --- | --- |
-| `username` | string | Required, unique |
-| `email` | string | Required, valid email, unique, lowercased |
+| `username` | string | Required, trimmed, 3–30 characters, unique |
+| `email` | string | Required, valid email, ≤ 254 characters, trimmed and lowercased, unique |
 | `password` | string | Required, ≥ 8 characters, at least one letter and one digit |
 
 Response `202` with a fixed body:
@@ -525,7 +525,9 @@ Public.
 | `password` | string | Required |
 
 Response `200` with `{ user, tokens }`. Invalid credentials or a deactivated
-account return `401 Incorrect email or password`.
+account return `401 Incorrect email or password`. The `email` field is a plain
+required string: malformed addresses are treated as invalid credentials (`401`),
+not validation errors (`400`).
 
 ### `POST /v1/auth/logout`
 
@@ -555,7 +557,7 @@ Public. Sends a reset email if the account exists.
 
 | Body field | Type | Rules |
 | --- | --- | --- |
-| `email` | string | Required, valid email |
+| `email` | string | Required, valid email, ≤ 254 characters, trimmed and lowercased |
 
 Always returns `204`, whether or not the account exists (anti-enumeration).
 
@@ -607,7 +609,7 @@ per hour per IP in production.
 
 | Body field | Type | Rules |
 | --- | --- | --- |
-| `email` | string | Required, valid email |
+| `email` | string | Required, valid email, ≤ 254 characters, trimmed and lowercased |
 
 ### `POST /v1/auth/restore-account/confirm`
 
@@ -664,8 +666,8 @@ Admin (`manageUsers`). Creates a user directly.
 
 | Body field | Type | Rules |
 | --- | --- | --- |
-| `username` | string | Required |
-| `email` | string | Required, unique |
+| `username` | string | Required, trimmed, 3–30 characters |
+| `email` | string | Required, valid email, ≤ 254 characters, trimmed and lowercased, unique |
 | `password` | string | Required, password rules |
 | `role` | string | Required, one of `user`, `guide`, `leadGuide`, `admin` |
 
@@ -686,7 +688,9 @@ Admin, or the caller's own ID. Returns the user with `profile` populated.
 
 Admin, or self. Updates `username` and/or `email`; at least one field is required.
 Password changes are rejected (`400`) — use `PATCH /v1/auth/change-password`.
-Email addresses are normalised (trimmed, lowercased) before comparison. Changing
+`username` is trimmed and must be 3–30 characters; `email` is trimmed and
+lowercased and must be a valid address of at most 254 characters. Email addresses
+are normalised (trimmed, lowercased) before comparison. Changing
 the address clears `isEmailVerified` and revokes the user's outstanding
 `VERIFY_EMAIL` tokens, plus any password-reset tokens sent to the old address;
 the response includes the updated `isEmailVerified` state. An address that only
@@ -710,6 +714,24 @@ Profiles contain `personal_info`, `contact_details`, `emergency_contacts`, and a
 `photo`. The owning user is always derived from the token, never from the body.
 `GET`/`PATCH`/`DELETE` on `/v1/profiles` and `/v1/profiles/me` resolve the
 caller's profile; `/v1/profiles/:profileId` remains owner-checked.
+
+All profile strings are trimmed. Field limits:
+
+| Field | Rules |
+| --- | --- |
+| `personal_info.firstName` / `lastName` | ≤ 80 characters |
+| `personal_info.age` | integer 0–150 |
+| `contact_details.phone.mobile` / `.work` | ≤ 40 characters |
+| `contact_details.email.personal` / `.work` | valid email, ≤ 254 characters, lowercased |
+| `contact_details.social_media.x` / `.linkedin` | ≤ 300 characters (plain text, not required to be a URL) |
+| `emergency_contacts` | at most 5 entries |
+| emergency contact `name` | required when an entry is present, ≤ 80 characters |
+| emergency contact `relationship` | ≤ 80 characters |
+| emergency contact `phone` | ≤ 40 characters |
+| emergency contact `notes` | ≤ 500 characters, may be empty |
+
+Profile `POST`/`PATCH` bodies may contain no profile fields (for example, a
+photo-only create or update). Profile photos are limited to 4 MB.
 
 ### `POST /v1/profiles`
 
@@ -986,7 +1008,8 @@ departure.
 ### `POST /v1/bookings`
 
 Authenticated. Body: `tour` (ObjectId), `departureDate` (`YYYY-MM-DD`, must be one
-of the tour's `startDates`), `partySize` (1–`maxGroupSize`), optional `notes`.
+of the tour's `startDates`; full ISO datetimes and non-calendar dates are
+rejected), `partySize` (1–`maxGroupSize`), optional `notes`.
 Send an `Idempotency-Key` to make retries safe. Returns `201 { status, booking }`
 with `status: "pending"`, `paymentStatus: "unpaid"`, the price snapshot, and the
 cancellation policy snapshot.
@@ -1032,7 +1055,7 @@ Admin. `confirmed -> no-show`.
 ### `GET /v1/bookings/availability/:tourId`
 
 Public. Returns capacity, remaining places, and booked count for each start date;
-pass `?date=YYYY-MM-DD` to select one departure.
+pass `?date=YYYY-MM-DD` (exact calendar date only) to select one departure.
 
 ## Payment endpoints
 
@@ -1252,7 +1275,7 @@ It returns a small HTML confirmation page. Invalid or malformed tokens return
 
 ## Review endpoints
 
-A review has `review` (10–500 characters), `rating` (1–5, one decimal), `user`,
+A review has `review` (trimmed, then 10–500 characters), `rating` (1–5, one decimal), `user`,
 exactly one of `tour` or `attraction`, `authorSnapshot.username`, and timestamps.
 Creating, updating, or deleting a review recalculates the target's
 `ratingsAverage` and `ratingsQuantity`.
@@ -1281,7 +1304,7 @@ Rules:
 
 | Body field | Type | Rules |
 | --- | --- | --- |
-| `review` | string | Required, 10–500 chars |
+| `review` | string | Required, trimmed, 10–500 chars after trimming |
 | `rating` | number | Required, 1–5 |
 | `tour` | ObjectId | Flat route only; mutually exclusive with `attraction` |
 | `attraction` | ObjectId | Flat route only; mutually exclusive with `tour` |

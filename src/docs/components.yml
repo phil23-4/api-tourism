@@ -35,10 +35,14 @@ components:
           properties:
             firstName:
               type: string
+              maxLength: 80
             lastName:
               type: string
+              maxLength: 80
             age:
-              type: number
+              type: integer
+              minimum: 0
+              maximum: 150
         contact_details:
           type: object
           properties:
@@ -47,37 +51,51 @@ components:
               properties:
                 mobile:
                   type: string
+                  maxLength: 40
                 work:
                   type: string
+                  maxLength: 40
             email:
               type: object
               properties:
                 personal:
                   type: string
                   format: email
+                  maxLength: 254
+                  description: trimmed and lowercased
                 work:
                   type: string
                   format: email
+                  maxLength: 254
+                  description: trimmed and lowercased
             social_media:
               type: object
               properties:
                 x:
                   type: string
+                  maxLength: 300
                 linkedin:
                   type: string
+                  maxLength: 300
         emergency_contacts:
           type: array
+          maxItems: 5
           items:
             type: object
+            required: [name]
             properties:
               name:
                 type: string
+                maxLength: 80
               relationship:
                 type: string
+                maxLength: 80
               phone:
                 type: string
+                maxLength: 40
               notes:
                 type: string
+                maxLength: 500
         photo:
           $ref: '#/components/schemas/Image'
 
@@ -242,6 +260,7 @@ components:
           type: string
           minLength: 10
           maxLength: 500
+          description: trimmed before length checks
         rating:
           type: number
           minimum: 1

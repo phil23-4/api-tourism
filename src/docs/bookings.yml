@@ -90,6 +90,8 @@ paths:
           schema:
             type: string
             format: date
+            pattern: '^\d{4}-\d{2}-\d{2}$'
+            description: Exact YYYY-MM-DD calendar date
       responses:
         '200':
           description: Capacity and remaining places by departure date
@@ -200,6 +202,8 @@ components:
         departureDate:
           type: string
           format: date
+          pattern: '^\d{4}-\d{2}-\d{2}$'
+          description: Exact YYYY-MM-DD calendar date (full ISO datetimes are rejected)
         partySize:
           type: integer
           minimum: 1

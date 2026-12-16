@@ -109,7 +109,9 @@ paths:
       description: >
         Multipart form. `personal_info`, `contact_details`, and
         `emergency_contacts` must be JSON-encoded strings. A user may have only
-        one profile.
+        one profile. Profile fields may be omitted (a photo-only request is
+        valid); strings are trimmed and the Profile schema lists the length
+        limits. Photos are limited to 4 MB.
       tags: [Profiles]
       security:
         - bearerAuth: []
@@ -133,6 +135,7 @@ paths:
                 photo:
                   type: string
                   format: binary
+                  description: Profile photo, up to 4 MB
       responses:
         '201':
           description: Profile created
@@ -205,6 +208,7 @@ paths:
                 photo:
                   type: string
                   format: binary
+                  description: Profile photo, up to 4 MB
       responses:
         '200':
           description: Updated profile
@@ -908,6 +912,7 @@ paths:
                   type: string
                   minLength: 10
                   maxLength: 500
+                  description: trimmed before length checks
                 rating:
                   type: number
                   minimum: 1
@@ -1320,6 +1325,7 @@ paths:
                   type: string
                   minLength: 10
                   maxLength: 500
+                  description: trimmed before length checks
                 rating:
                   type: number
                   minimum: 1
@@ -1452,6 +1458,7 @@ paths:
                   type: string
                   minLength: 10
                   maxLength: 500
+                  description: trimmed before length checks
                 rating:
                   type: number
                   minimum: 1

@@ -96,7 +96,9 @@
                 "properties": {
                   "email": {
                     "type": "string",
-                    "format": "email"
+                    "format": "email",
+                    "maxLength": 254,
+                    "description": "trimmed and lowercased"
                   }
                 }
               }
@@ -1747,7 +1749,7 @@
     "/profiles": {
       "post": {
         "summary": "Create the authenticated user's profile",
-        "description": "Multipart form. `personal_info`, `contact_details`, and `emergency_contacts` must be JSON-encoded strings. A user may have only one profile.\n",
+        "description": "Multipart form. `personal_info`, `contact_details`, and `emergency_contacts` must be JSON-encoded strings. A user may have only one profile. Profile fields may be omitted (a photo-only request is valid); strings are trimmed and the Profile schema lists the length limits. Photos are limited to 4 MB.\n",
         "tags": [
           "Profiles"
         ],
@@ -1778,7 +1780,8 @@
                   },
                   "photo": {
                     "type": "string",
-                    "format": "binary"
+                    "format": "binary",
+                    "description": "Profile photo, up to 4 MB"
                   }
                 }
               }
@@ -1897,7 +1900,8 @@
                   },
                   "photo": {
                     "type": "string",
-                    "format": "binary"
+                    "format": "binary",
+                    "description": "Profile photo, up to 4 MB"
                   }
                 }
               }
@@ -3049,7 +3053,8 @@
                   "review": {
                     "type": "string",
                     "minLength": 10,
-                    "maxLength": 500
+                    "maxLength": 500,
+                    "description": "trimmed before length checks"
                   },
                   "rating": {
                     "type": "number",
@@ -3731,7 +3736,8 @@
                   "review": {
                     "type": "string",
                     "minLength": 10,
-                    "maxLength": 500
+                    "maxLength": 500,
+                    "description": "trimmed before length checks"
                   },
                   "rating": {
                     "type": "number",
@@ -3955,7 +3961,8 @@
                   "review": {
                     "type": "string",
                     "minLength": 10,
-                    "maxLength": 500
+                    "maxLength": 500,
+                    "description": "trimmed before length checks"
                   },
                   "rating": {
                     "type": "number",
@@ -4174,7 +4181,9 @@
             "name": "date",
             "schema": {
               "type": "string",
-              "format": "date"
+              "format": "date",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "Exact YYYY-MM-DD calendar date"
             }
           }
         ],
@@ -4370,12 +4379,16 @@
                 ],
                 "properties": {
                   "username": {
-                    "type": "string"
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 30,
+                    "description": "trimmed"
                   },
                   "email": {
                     "type": "string",
                     "format": "email",
-                    "description": "must be unique"
+                    "maxLength": 254,
+                    "description": "trimmed and lowercased; must be unique"
                   },
                   "password": {
                     "type": "string",
@@ -4622,12 +4635,16 @@
                 "description": "Password changes are rejected here; use PATCH /auth/change-password.",
                 "properties": {
                   "username": {
-                    "type": "string"
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 30,
+                    "description": "trimmed"
                   },
                   "email": {
                     "type": "string",
                     "format": "email",
-                    "description": "must be unique"
+                    "maxLength": 254,
+                    "description": "trimmed and lowercased; must be unique"
                   }
                 },
                 "example": {
@@ -4723,12 +4740,16 @@
                 ],
                 "properties": {
                   "username": {
-                    "type": "string"
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 30,
+                    "description": "trimmed"
                   },
                   "email": {
                     "type": "string",
                     "format": "email",
-                    "description": "must be unique"
+                    "maxLength": 254,
+                    "description": "trimmed and lowercased; must be unique"
                   },
                   "password": {
                     "type": "string",
@@ -4810,7 +4831,7 @@
                 "properties": {
                   "email": {
                     "type": "string",
-                    "format": "email"
+                    "description": "Plain required string; malformed addresses are not rejected here."
                   },
                   "password": {
                     "type": "string",
@@ -4961,7 +4982,9 @@
                 "properties": {
                   "email": {
                     "type": "string",
-                    "format": "email"
+                    "format": "email",
+                    "maxLength": 254,
+                    "description": "trimmed and lowercased"
                   }
                 },
                 "example": {
@@ -5773,13 +5796,17 @@
             "type": "object",
             "properties": {
               "firstName": {
-                "type": "string"
+                "type": "string",
+                "maxLength": 80
               },
               "lastName": {
-                "type": "string"
+                "type": "string",
+                "maxLength": 80
               },
               "age": {
-                "type": "number"
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 150
               }
             }
           },
@@ -5790,10 +5817,12 @@
                 "type": "object",
                 "properties": {
                   "mobile": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 40
                   },
                   "work": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 40
                   }
                 }
               },
@@ -5802,11 +5831,15 @@
                 "properties": {
                   "personal": {
                     "type": "string",
-                    "format": "email"
+                    "format": "email",
+                    "maxLength": 254,
+                    "description": "trimmed and lowercased"
                   },
                   "work": {
                     "type": "string",
-                    "format": "email"
+                    "format": "email",
+                    "maxLength": 254,
+                    "description": "trimmed and lowercased"
                   }
                 }
               },
@@ -5814,10 +5847,12 @@
                 "type": "object",
                 "properties": {
                   "x": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 300
                   },
                   "linkedin": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 300
                   }
                 }
               }
@@ -5825,20 +5860,28 @@
           },
           "emergency_contacts": {
             "type": "array",
+            "maxItems": 5,
             "items": {
               "type": "object",
+              "required": [
+                "name"
+              ],
               "properties": {
                 "name": {
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 80
                 },
                 "relationship": {
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 80
                 },
                 "phone": {
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 40
                 },
                 "notes": {
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 500
                 }
               }
             }
@@ -6084,7 +6127,8 @@
           "review": {
             "type": "string",
             "minLength": 10,
-            "maxLength": 500
+            "maxLength": 500,
+            "description": "trimmed before length checks"
           },
           "rating": {
             "type": "number",
@@ -6247,7 +6291,9 @@
           },
           "departureDate": {
             "type": "string",
-            "format": "date"
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Exact YYYY-MM-DD calendar date (full ISO datetimes are rejected)"
           },
           "partySize": {
             "type": "integer",
