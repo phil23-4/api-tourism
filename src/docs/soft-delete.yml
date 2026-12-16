@@ -20,6 +20,8 @@ paths:
                 email:
                   type: string
                   format: email
+                  maxLength: 254
+                  description: trimmed and lowercased
       responses:
         '204':
           description: Accepted; the response is identical whether or not the account exists

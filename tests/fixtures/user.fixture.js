@@ -7,9 +7,11 @@ const password = 'password1';
 const salt = bcrypt.genSaltSync(8);
 const hashedPassword = bcrypt.hashSync(password, salt);
 
+const generateUsername = () => faker.name.findName().trim().slice(0, 30).trim().padEnd(3, 'x');
+
 const userOne = {
   _id: new mongoose.Types.ObjectId(),
-  username: faker.name.findName(),
+  username: generateUsername(),
   email: faker.internet.email().toLowerCase(),
   password,
   role: 'user',
@@ -18,7 +20,7 @@ const userOne = {
 
 const userTwo = {
   _id: new mongoose.Types.ObjectId(),
-  username: faker.name.findName(),
+  username: generateUsername(),
   email: faker.internet.email().toLowerCase(),
   password,
   role: 'user',
@@ -27,7 +29,7 @@ const userTwo = {
 
 const admin = {
   _id: new mongoose.Types.ObjectId(),
-  username: faker.name.findName(),
+  username: generateUsername(),
   email: faker.internet.email().toLowerCase(),
   password,
   role: 'admin',
@@ -36,7 +38,7 @@ const admin = {
 
 const adminTwo = {
   _id: new mongoose.Types.ObjectId(),
-  username: faker.name.findName(),
+  username: generateUsername(),
   email: faker.internet.email().toLowerCase(),
   password,
   role: 'admin',
@@ -53,4 +55,5 @@ module.exports = {
   admin,
   adminTwo,
   insertUsers,
+  generateUsername,
 };

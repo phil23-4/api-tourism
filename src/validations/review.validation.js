@@ -15,7 +15,7 @@ const createReview = {
   body: Joi.object().keys({
     tour: Joi.string().custom(objectId),
     attraction: Joi.string().custom(objectId),
-    review: Joi.string().required().min(10).max(500).messages({
+    review: Joi.string().trim().required().min(10).max(500).messages({
       'string.base': 'Review must be a text',
       'string.empty': 'Review cannot be empty',
       'string.min': 'Review must be at least 10 characters long',
@@ -79,7 +79,7 @@ const updateReview = {
   }),
   body: Joi.object()
     .keys({
-      review: Joi.string().min(10).max(500),
+      review: Joi.string().trim().min(10).max(500),
       rating: Joi.number().min(1).max(5),
     })
     .or('review', 'rating')

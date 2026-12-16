@@ -87,6 +87,113 @@ describe('Profile routes', () => {
 
       await createProfile(userOneAccessToken, { personal_info: { age: -1 } }).expect(httpStatus.BAD_REQUEST);
     });
+
+    test('should enforce the personal, phone, and social media length limits', async () => {
+      await insertUsers([userOne]);
+
+      await createProfile(userOneAccessToken, { personal_info: { firstName: 'a'.repeat(81) } }).expect(
+        httpStatus.BAD_REQUEST
+      );
+      await createProfile(userOneAccessToken, { personal_info: { lastName: 'a'.repeat(81) } }).expect(
+        httpStatus.BAD_REQUEST
+      );
+      await createProfile(userOneAccessToken, { contact_details: { phone: { mobile: '1'.repeat(41) } } }).expect(
+        httpStatus.BAD_REQUEST
+      );
+      await createProfile(userOneAccessToken, { contact_details: { phone: { work: '1'.repeat(41) } } }).expect(
+        httpStatus.BAD_REQUEST
+      );
+      await createProfile(userOneAccessToken, { contact_details: { social_media: { x: 'a'.repeat(301) } } }).expect(
+        httpStatus.BAD_REQUEST
+      );
+      await createProfile(userOneAccessToken, {
+        contact_details: { social_media: { linkedin: 'a'.repeat(301) } },
+      }).expect(httpStatus.BAD_REQUEST);
+    });
+
+    test('should trim profile strings, lowercase emails, and accept non-URL social links', async () => {
+      await insertUsers([userOne]);
+
+      const res = await createProfile(userOneAccessToken, {
+        personal_info: { firstName: '  Tendai  ', lastName: '  Moyo  ' },
+        contact_details: {
+          phone: { mobile: '  +263771234567  ' },
+          email: { personal: '  Person@Example.COM  ', work: '  Work@Example.COM  ' },
+          social_media: { x: '@tendai', linkedin: 'tendai-moyo' },
+        },
+      }).expect(httpStatus.CREATED);
+
+      expect(res.body.newProfile.personal_info).toMatchObject({ firstName: 'Tendai', lastName: 'Moyo' });
+      expect(res.body.newProfile.contact_details.phone.mobile).toBe('+263771234567');
+      expect(res.body.newProfile.contact_details.email).toMatchObject({
+        personal: 'person@example.com',
+        work: 'work@example.com',
+      });
+      expect(res.body.newProfile.contact_details.social_media).toMatchObject({
+        x: '@tendai',
+        linkedin: 'tendai-moyo',
+      });
+    });
+
+    test('should enforce the profile email rules', async () => {
+      await insertUsers([userOne]);
+      const tooLong = `${'a'.repeat(64)}@${'b'.repeat(63)}.${'b'.repeat(63)}.${'b'.repeat(63)}.com`;
+
+      await createProfile(userOneAccessToken, { contact_details: { email: { personal: tooLong } } }).expect(
+        httpStatus.BAD_REQUEST
+      );
+      await createProfile(userOneAccessToken, { contact_details: { email: { work: tooLong } } }).expect(
+        httpStatus.BAD_REQUEST
+      );
+      await createProfile(userOneAccessToken, { contact_details: { email: { personal: 'invalid' } } }).expect(
+        httpStatus.BAD_REQUEST
+      );
+    });
+
+    test('should cap emergency contacts at five and enforce their field limits', async () => {
+      await insertUsers([userOne]);
+
+      const sixContacts = Array.from({ length: 6 }, (_, index) => ({ name: `Contact ${index}` }));
+      await createProfile(userOneAccessToken, { emergency_contacts: sixContacts }).expect(httpStatus.BAD_REQUEST);
+      await createProfile(userOneAccessToken, { emergency_contacts: [{ name: 'a'.repeat(81) }] }).expect(
+        httpStatus.BAD_REQUEST
+      );
+      await createProfile(userOneAccessToken, {
+        emergency_contacts: [{ name: 'Valid', relationship: 'a'.repeat(81) }],
+      }).expect(httpStatus.BAD_REQUEST);
+      await createProfile(userOneAccessToken, { emergency_contacts: [{ name: 'Valid', phone: '1'.repeat(41) }] }).expect(
+        httpStatus.BAD_REQUEST
+      );
+      await createProfile(userOneAccessToken, { emergency_contacts: [{ name: 'Valid', notes: 'a'.repeat(501) }] }).expect(
+        httpStatus.BAD_REQUEST
+      );
+      await createProfile(userOneAccessToken, {
+        emergency_contacts: [{ relationship: 'Missing name' }],
+      }).expect(httpStatus.BAD_REQUEST);
+    });
+
+    test('should accept five emergency contacts and empty notes', async () => {
+      await insertUsers([userOne]);
+      const contacts = Array.from({ length: 5 }, (_, index) => ({ name: `Contact ${index}`, notes: '' }));
+
+      const res = await createProfile(userOneAccessToken, { emergency_contacts: contacts }).expect(httpStatus.CREATED);
+
+      expect(res.body.newProfile.emergency_contacts).toHaveLength(5);
+      expect(res.body.newProfile.emergency_contacts[0].notes).toBe('');
+    });
+
+    test('should reject a profile photo larger than 4 MB', async () => {
+      await insertUsers([userOne]);
+      const tooLarge = Buffer.alloc(4 * 1024 * 1024 + 1, 1);
+
+      const res = await request(app)
+        .post('/v1/profiles')
+        .set('Authorization', `Bearer ${userOneAccessToken}`)
+        .attach('photo', tooLarge, { filename: 'photo.png', contentType: 'image/png' })
+        .expect(httpStatus.REQUEST_ENTITY_TOO_LARGE);
+
+      expect(res.body.message).toContain('4MB');
+    });
   });
 
   describe('GET/PATCH/DELETE /v1/users/:profileId/profile', () => {
@@ -204,6 +311,21 @@ describe('GET/PATCH /v1/profiles and /v1/profiles/me', () => {
       .expect(httpStatus.OK);
 
     expect(res.body.data.personal_info.firstName).toBe('Me update');
+  });
+
+  test('should enforce the same validation limits when updating', async () => {
+    await request(app)
+      .patch('/v1/profiles')
+      .set('Authorization', `Bearer ${userOneAccessToken}`)
+      .send({ personal_info: { firstName: 'a'.repeat(81) } })
+      .expect(httpStatus.BAD_REQUEST);
+
+    const sixContacts = Array.from({ length: 6 }, (_, index) => ({ name: `Contact ${index}` }));
+    await request(app)
+      .patch('/v1/profiles')
+      .set('Authorization', `Bearer ${userOneAccessToken}`)
+      .send({ emergency_contacts: sixContacts })
+      .expect(httpStatus.BAD_REQUEST);
   });
 
   test('should return a coded 404 when the caller has no profile', async () => {

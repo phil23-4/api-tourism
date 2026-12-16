@@ -112,6 +112,28 @@ describe('Review routes', () => {
       expect(updatedTour.ratingsQuantity).toBe(1);
       expect(updatedTour.ratingsAverage).toBe(5);
     });
+
+    test('should trim the review text before enforcing the length bounds', async () => {
+      await insertUsers([userOne]);
+      const tour = await createTour();
+      await createBooking(userOne._id, tour._id);
+
+      await request(app)
+        .post(`/v1/tours/${tour._id}/reviews`)
+        .set('Authorization', `Bearer ${userOneAccessToken}`)
+        .send({ review: '   Short    ', rating: 5 })
+        .expect(httpStatus.BAD_REQUEST);
+
+      const res = await request(app)
+        .post(`/v1/tours/${tour._id}/reviews`)
+        .set('Authorization', `Bearer ${userOneAccessToken}`)
+        .send({ review: '   A valid review   ', rating: 5 })
+        .expect(httpStatus.CREATED);
+
+      expect(res.body.review.review).toBe('A valid review');
+      const dbReview = await Review.findById(res.body.review.id);
+      expect(dbReview.review).toBe('A valid review');
+    });
   });
 
   describe('review uniqueness', () => {
@@ -302,6 +324,32 @@ describe('Review routes', () => {
       const updatedTour = await Tour.findById(tour._id);
       expect(updatedTour.ratingsQuantity).toBe(1);
       expect(updatedTour.ratingsAverage).toBe(4);
+    });
+
+    test('should trim the review text on update before enforcing the length bounds', async () => {
+      await insertUsers([userOne]);
+      const tour = await createTour();
+      const review = await Review.create({
+        review: 'A genuinely excellent experience',
+        rating: 5,
+        tour: tour._id,
+        user: userOne._id,
+      });
+
+      await request(app)
+        .patch(`/v1/tours/${tour._id}/reviews/${review._id}`)
+        .set('Authorization', `Bearer ${userOneAccessToken}`)
+        .send({ review: '   Short    ' })
+        .expect(httpStatus.BAD_REQUEST);
+
+      const res = await request(app)
+        .patch(`/v1/tours/${tour._id}/reviews/${review._id}`)
+        .set('Authorization', `Bearer ${userOneAccessToken}`)
+        .send({ review: '   Updated review text   ' })
+        .expect(httpStatus.OK);
+
+      expect(res.body.review.review).toBe('Updated review text');
+      expect((await Review.findById(review._id)).review).toBe('Updated review text');
     });
   });
 

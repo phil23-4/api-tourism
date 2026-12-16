@@ -3,23 +3,23 @@ const { objectId } = require('./custom.validation');
 const { deleteReason } = require('./common.validation');
 
 const phone = Joi.object().keys({
-  mobile: Joi.string(),
-  work: Joi.string(),
+  mobile: Joi.string().trim().max(40),
+  work: Joi.string().trim().max(40),
 });
 
 const email = Joi.object().keys({
-  personal: Joi.string().email(),
-  work: Joi.string().email(),
+  personal: Joi.string().trim().lowercase().max(254).email(),
+  work: Joi.string().trim().lowercase().max(254).email(),
 });
 
 const socialMedia = Joi.object().keys({
-  x: Joi.string(),
-  linkedin: Joi.string(),
+  x: Joi.string().trim().max(300),
+  linkedin: Joi.string().trim().max(300),
 });
 
 const personalInfo = Joi.object().keys({
-  firstName: Joi.string(),
-  lastName: Joi.string(),
+  firstName: Joi.string().trim().max(80),
+  lastName: Joi.string().trim().max(80),
   age: Joi.number().integer().min(0).max(150),
 });
 
@@ -30,17 +30,17 @@ const contactDetails = Joi.object().keys({
 });
 
 const emergencyContact = Joi.object().keys({
-  name: Joi.string(),
-  relationship: Joi.string(),
-  phone: Joi.string(),
-  notes: Joi.string().allow(''),
+  name: Joi.string().trim().max(80).required(),
+  relationship: Joi.string().trim().max(80),
+  phone: Joi.string().trim().max(40),
+  notes: Joi.string().trim().max(500).allow(''),
 });
 
 const createProfile = {
   body: Joi.object().keys({
     personal_info: personalInfo,
     contact_details: contactDetails,
-    emergency_contacts: Joi.array().items(emergencyContact),
+    emergency_contacts: Joi.array().items(emergencyContact).max(5),
   }),
 };
 
@@ -57,7 +57,7 @@ const updateProfile = {
   body: Joi.object().keys({
     personal_info: personalInfo,
     contact_details: contactDetails,
-    emergency_contacts: Joi.array().items(emergencyContact),
+    emergency_contacts: Joi.array().items(emergencyContact).max(5),
   }),
 };
 

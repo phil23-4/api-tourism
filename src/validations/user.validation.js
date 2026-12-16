@@ -1,12 +1,12 @@
 const Joi = require('joi');
 const { password, objectId } = require('./custom.validation');
 const { roles } = require('../config/roles');
-const { deleteReason } = require('./common.validation');
+const { deleteReason, username, email } = require('./common.validation');
 
 const createUser = {
   body: Joi.object().keys({
-    username: Joi.string().required(),
-    email: Joi.string().required().email(),
+    username: username.required(),
+    email: email.required(),
     password: Joi.string().required().custom(password),
     role: Joi.string()
       .required()
@@ -53,8 +53,8 @@ const updateUser = {
   }),
   body: Joi.object()
     .keys({
-      username: Joi.string(),
-      email: Joi.string().email(),
+      username,
+      email,
       password: Joi.string().custom(password),
     })
     .min(1),

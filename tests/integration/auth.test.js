@@ -13,7 +13,7 @@ const setupTestDB = require('../utils/setupTestDB');
 const { User, Token } = require('../../src/models');
 const { roleRights } = require('../../src/config/roles');
 const { tokenTypes } = require('../../src/config/tokens');
-const { userOne, admin, insertUsers } = require('../fixtures/user.fixture');
+const { userOne, admin, insertUsers, generateUsername } = require('../fixtures/user.fixture');
 const { userOneAccessToken, adminAccessToken } = require('../fixtures/token.fixture');
 
 setupTestDB();
@@ -28,7 +28,7 @@ describe('Auth routes', () => {
     let newUser;
     beforeEach(() => {
       newUser = {
-        username: faker.name.findName(),
+        username: generateUsername(),
         email: faker.internet.email().toLowerCase(),
         password: 'password1',
       };
@@ -60,6 +60,56 @@ describe('Auth routes', () => {
       newUser.email = 'invalidEmail';
 
       await request(app).post('/v1/auth/register').send(newUser).expect(httpStatus.BAD_REQUEST);
+    });
+
+    test('should return 400 if the email exceeds 254 characters', async () => {
+      newUser.email = `${'a'.repeat(64)}@${'b'.repeat(63)}.${'b'.repeat(63)}.${'b'.repeat(63)}.com`;
+      expect(newUser.email.length).toBeGreaterThan(254);
+
+      await request(app).post('/v1/auth/register').send(newUser).expect(httpStatus.BAD_REQUEST);
+    });
+
+    test('should return 400 if the username is shorter than 3 or longer than 30 characters', async () => {
+      await request(app)
+        .post('/v1/auth/register')
+        .send({ ...newUser, username: 'ab' })
+        .expect(httpStatus.BAD_REQUEST);
+
+      await request(app)
+        .post('/v1/auth/register')
+        .send({ ...newUser, username: 'a'.repeat(31) })
+        .expect(httpStatus.BAD_REQUEST);
+    });
+
+    test('should accept the username at the 3 and 30 character bounds', async () => {
+      jest.spyOn(emailService.transport, 'sendMail').mockResolvedValue();
+
+      await request(app)
+        .post('/v1/auth/register')
+        .send({ ...newUser, username: 'abc', email: 'min-bound@example.com' })
+        .expect(httpStatus.ACCEPTED);
+
+      await request(app)
+        .post('/v1/auth/register')
+        .send({ ...newUser, username: 'a'.repeat(30), email: 'max-bound@example.com' })
+        .expect(httpStatus.ACCEPTED);
+    });
+
+    test('should trim the username and lowercase the email before saving', async () => {
+      jest.spyOn(emailService.transport, 'sendMail').mockResolvedValue();
+      const { email } = newUser;
+
+      await request(app)
+        .post('/v1/auth/register')
+        .send({
+          ...newUser,
+          username: `  ${newUser.username}  `,
+          email: `  ${email.toUpperCase()}  `,
+        })
+        .expect(httpStatus.ACCEPTED);
+
+      const dbUser = await User.findOne({ email });
+      expect(dbUser).toMatchObject({ username: newUser.username, email });
     });
 
     test('should answer a taken email with the same 202 and email the owner', async () => {
@@ -135,6 +185,15 @@ describe('Auth routes', () => {
   });
 
   describe('POST /v1/auth/login', () => {
+    test('should treat a malformed email as invalid credentials and return 401', async () => {
+      const res = await request(app)
+        .post('/v1/auth/login')
+        .send({ email: 'not-an-email', password: 'password1' })
+        .expect(httpStatus.UNAUTHORIZED);
+
+      expect(res.body).toMatchObject({ message: 'Incorrect email or password' });
+    });
+
     test('should return 200 and login user if email and password match', async () => {
       await insertUsers([userOne]);
       const loginCredentials = {
@@ -327,12 +386,55 @@ describe('Auth routes', () => {
       await request(app).post('/v1/auth/forgot-password').send().expect(httpStatus.BAD_REQUEST);
     });
 
+    test('should return 400 if the email exceeds 254 characters', async () => {
+      await request(app)
+        .post('/v1/auth/forgot-password')
+        .send({ email: `${'a'.repeat(64)}@${'b'.repeat(63)}.${'b'.repeat(63)}.${'b'.repeat(63)}.com` })
+        .expect(httpStatus.BAD_REQUEST);
+    });
+
+    test('should trim and lowercase the email before looking it up', async () => {
+      await insertUsers([userOne]);
+      const sendResetPasswordEmailSpy = jest.spyOn(emailService, 'sendResetPasswordEmail');
+
+      await request(app)
+        .post('/v1/auth/forgot-password')
+        .send({ email: `  ${userOne.email.toUpperCase()}  ` })
+        .expect(httpStatus.NO_CONTENT);
+
+      expect(sendResetPasswordEmailSpy).toHaveBeenCalledWith(userOne.email, expect.any(String));
+    });
+
     test('should return 204 and send no email if the account does not exist', async () => {
       const sendResetPasswordEmailSpy = jest.spyOn(emailService, 'sendResetPasswordEmail');
 
       await request(app).post('/v1/auth/forgot-password').send({ email: userOne.email }).expect(httpStatus.NO_CONTENT);
 
       expect(sendResetPasswordEmailSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('POST /v1/auth/restore-account', () => {
+    test('should return 400 if the email is invalid or exceeds 254 characters', async () => {
+      await request(app).post('/v1/auth/restore-account').send({ email: 'invalidEmail' }).expect(httpStatus.BAD_REQUEST);
+
+      await request(app)
+        .post('/v1/auth/restore-account')
+        .send({ email: `${'a'.repeat(64)}@${'b'.repeat(63)}.${'b'.repeat(63)}.${'b'.repeat(63)}.com` })
+        .expect(httpStatus.BAD_REQUEST);
+    });
+
+    test('should trim and lowercase the email before looking up a deleted account', async () => {
+      await insertUsers([userOne]);
+      await User.updateOne({ _id: userOne._id }, { $set: { deletedAt: new Date(), active: false } });
+      const sendAccountRestoreEmailSpy = jest.spyOn(emailService, 'sendAccountRestoreEmail').mockResolvedValue();
+
+      await request(app)
+        .post('/v1/auth/restore-account')
+        .send({ email: `  ${userOne.email.toUpperCase()}  ` })
+        .expect(httpStatus.NO_CONTENT);
+
+      expect(sendAccountRestoreEmailSpy).toHaveBeenCalledWith(userOne.email, expect.any(String));
     });
   });
 

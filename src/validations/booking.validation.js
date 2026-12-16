@@ -1,6 +1,19 @@
 const Joi = require('joi');
 const { objectId } = require('./custom.validation');
 
+const dateOnly = (value, helpers) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return helpers.message('"{{#label}}" must be a YYYY-MM-DD date');
+  }
+  const date = new Date(`${value}T00:00:00.000Z`);
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
+    return helpers.message('"{{#label}}" must be a valid calendar date');
+  }
+  return value;
+};
+
+const isoDate = Joi.string().custom(dateOnly);
+
 const bookingIdParams = Joi.object().keys({
   bookingId: Joi.string().custom(objectId).required(),
 });
@@ -8,7 +21,7 @@ const bookingIdParams = Joi.object().keys({
 const createBooking = {
   body: Joi.object().keys({
     tour: Joi.string().custom(objectId).required(),
-    departureDate: Joi.date().iso().required(),
+    departureDate: isoDate.required(),
     partySize: Joi.number().integer().min(1).max(100).required(),
     notes: Joi.string().trim().max(1000).allow(''),
   }),
@@ -47,7 +60,7 @@ const availability = {
     tourId: Joi.string().custom(objectId).required(),
   }),
   query: Joi.object().keys({
-    date: Joi.date().iso(),
+    date: isoDate,
   }),
 };
 

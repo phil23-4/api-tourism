@@ -17,9 +17,9 @@ const fileFilter = (req, file, cb) => {
   return cb(new ApiError(httpStatus.UNSUPPORTED_MEDIA_TYPE, `Unsupported file type: ${file.mimetype}`));
 };
 
-const mapMulterError = (err) => {
+const mapMulterError = (err, { maxBytes = uploadConfig.limits.fileSize } = {}) => {
   const messages = {
-    LIMIT_FILE_SIZE: `File too large. Maximum size is ${uploadConfig.limits.fileSize / 1024 / 1024}MB`,
+    LIMIT_FILE_SIZE: `File too large. Maximum size is ${maxBytes / 1024 / 1024}MB`,
     LIMIT_FILE_COUNT: `Maximum ${uploadConfig.limits.files} files allowed`,
     LIMIT_UNEXPECTED_FILE: `Unexpected file field: ${err.field || 'unknown'}`,
   };
@@ -28,24 +28,26 @@ const mapMulterError = (err) => {
   return new ApiError(statusCode, messages[err.code] || 'File upload error');
 };
 
-const handleUpload = (upload, req, res, next) =>
+const handleUpload = (upload, req, res, next, options) =>
   upload(req, res, (err) => {
     if (!err) return next();
-    if (err instanceof multer.MulterError) return next(mapMulterError(err));
+    if (err instanceof multer.MulterError) return next(mapMulterError(err, options));
     if (err instanceof ApiError) return next(err);
     return next(new ApiError(httpStatus.BAD_REQUEST, err.message || 'File upload error'));
   });
 
-const singleFile = (folder, fieldName) => (req, res, next) => {
-  req.uploadFolder = folder;
-  const upload = multer({
-    storage: multer.memoryStorage(),
-    limits: { fileSize: uploadConfig.limits.fileSize, files: 1 },
-    fileFilter,
-  }).single(fieldName);
+const singleFile =
+  (folder, fieldName, { maxBytes = uploadConfig.limits.fileSize } = {}) =>
+  (req, res, next) => {
+    req.uploadFolder = folder;
+    const upload = multer({
+      storage: multer.memoryStorage(),
+      limits: { fileSize: maxBytes, files: 1 },
+      fileFilter,
+    }).single(fieldName);
 
-  return handleUpload(upload, req, res, next);
-};
+    return handleUpload(upload, req, res, next, { maxBytes });
+  };
 
 const multipleFiles = (folder, fields) => (req, res, next) => {
   req.uploadFolder = folder;

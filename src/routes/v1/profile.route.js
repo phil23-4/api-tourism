@@ -10,6 +10,8 @@ const { uploadLimiter } = require('../../middlewares/rateLimiter');
 const { TRANSFORMATIONS } = require('../../services/upload.service');
 const ApiError = require('../../utils/ApiError');
 
+const PROFILE_PHOTO_MAX_BYTES = 4 * 1024 * 1024;
+
 // Resolve the authenticated user's profile so the collection root routes and
 // /me work without requiring the caller to know the profile id.
 const resolveMyProfile = (req, res, next) => {
@@ -29,7 +31,7 @@ router
   .post(
     auth('manageUser'),
     uploadLimiter,
-    singleFile('tourism/users', 'photo'),
+    singleFile('tourism/users', 'photo', { maxBytes: PROFILE_PHOTO_MAX_BYTES }),
     parseJsonFields(['personal_info', 'contact_details', 'emergency_contacts']),
     validate(profileValidation.createProfile),
     uploadFiles({ transformation: TRANSFORMATIONS.userPhoto }),
@@ -39,7 +41,7 @@ router
     auth('manageUser'),
     resolveMyProfile,
     uploadLimiter,
-    singleFile('tourism/users', 'photo'),
+    singleFile('tourism/users', 'photo', { maxBytes: PROFILE_PHOTO_MAX_BYTES }),
     parseJsonFields(['personal_info', 'contact_details', 'emergency_contacts']),
     validate(profileValidation.updateProfile),
     uploadFiles({ transformation: TRANSFORMATIONS.userPhoto }),
@@ -54,7 +56,7 @@ router
     auth('manageUser'),
     resolveMyProfile,
     uploadLimiter,
-    singleFile('tourism/users', 'photo'),
+    singleFile('tourism/users', 'photo', { maxBytes: PROFILE_PHOTO_MAX_BYTES }),
     parseJsonFields(['personal_info', 'contact_details', 'emergency_contacts']),
     validate(profileValidation.updateProfile),
     uploadFiles({ transformation: TRANSFORMATIONS.userPhoto }),
@@ -70,7 +72,7 @@ router
   .patch(
     auth('manageUser'),
     uploadLimiter,
-    singleFile('tourism/users', 'photo'),
+    singleFile('tourism/users', 'photo', { maxBytes: PROFILE_PHOTO_MAX_BYTES }),
     parseJsonFields(['personal_info', 'contact_details', 'emergency_contacts']),
     validate(profileValidation.updateProfile),
     uploadFiles({ transformation: TRANSFORMATIONS.userPhoto }),
