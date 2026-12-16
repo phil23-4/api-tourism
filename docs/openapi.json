@@ -4281,6 +4281,9 @@
         "responses": {
           "200": {
             "description": "Confirmed booking"
+          },
+          "409": {
+            "description": "Booking cannot be confirmed from its current status, or the pending hold has expired (BOOKING_HOLD_EXPIRED). Paid pending bookings may still be confirmed."
           }
         }
       }

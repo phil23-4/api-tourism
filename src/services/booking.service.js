@@ -9,6 +9,7 @@ const paymentService = require('./payment.service');
 const notificationService = require('./notification.service');
 
 const HOLD_MS = config.booking.holdMinutes * 60 * 1000;
+const PAID_PAYMENT_STATUSES = ['paid', 'partially_refunded', 'refunded'];
 
 const normalizeDate = (value) => {
   const date = new Date(value);
@@ -224,6 +225,21 @@ const confirmBooking = async (actor, bookingId, requestId) => {
   }
   if (booking.status === 'confirmed') return populateBooking(Booking.findById(booking._id));
 
+  if (
+    booking.status === 'pending' &&
+    booking.holdExpiresAt &&
+    new Date(booking.holdExpiresAt).getTime() <= Date.now() &&
+    !PAID_PAYMENT_STATUSES.includes(booking.paymentStatus)
+  ) {
+    throw new ApiError(
+      httpStatus.CONFLICT,
+      'The booking hold has expired; create a new booking',
+      true,
+      '',
+      'BOOKING_HOLD_EXPIRED'
+    );
+  }
+
   booking.status = 'confirmed';
   booking.confirmedAt = new Date();
   booking.holdExpiresAt = null;
@@ -287,7 +303,7 @@ const expireHolds = async (limit = 100) => {
             _id: booking._id,
             status: 'pending',
             holdExpiresAt: { $lte: now },
-            paymentStatus: { $nin: ['paid', 'partially_refunded', 'refunded'] },
+            paymentStatus: { $nin: PAID_PAYMENT_STATUSES },
           },
           {
             $set: {
