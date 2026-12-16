@@ -888,6 +888,11 @@ paths:
           $ref: '#/components/responses/Forbidden'
     post:
       summary: Review an attraction
+      description: >-
+        Requires a completed booking (with `completedAt`) for a tour whose
+        `attraction` is this attraction, and the booked activity must have ended
+        (`departureDate + tour.duration` days). Otherwise responds `403` with
+        `REVIEW_BOOKING_REQUIRED` or `REVIEW_ACTIVITY_NOT_COMPLETED`.
       tags: [Attractions, Reviews]
       security:
         - bearerAuth: []
@@ -914,6 +919,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '409':
           $ref: '#/components/responses/Conflict'
 
@@ -1292,7 +1299,12 @@ paths:
           $ref: '#/components/responses/Forbidden'
     post:
       summary: Review a tour
-      description: Use this nested path (or the attraction equivalent) to create a review.
+      description: >-
+        Use this nested path (or the attraction equivalent) to create a review.
+        Requires a completed booking (with `completedAt`) for this tour, and the
+        booked activity must have ended (`departureDate + tour.duration` days).
+        Otherwise responds `403` with `REVIEW_BOOKING_REQUIRED` or
+        `REVIEW_ACTIVITY_NOT_COMPLETED`.
       tags: [Tours, Reviews]
       security:
         - bearerAuth: []
@@ -1319,6 +1331,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '409':
           $ref: '#/components/responses/Conflict'
 
