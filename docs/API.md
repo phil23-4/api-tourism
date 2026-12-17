@@ -20,10 +20,12 @@ generated from `src/routes/v1/*.js` and `src/docs/*.yml`.
 - [Payment endpoints](#payment-endpoints)
 - [Refund endpoints](#refund-endpoints)
 - [Payout endpoints](#payout-endpoints)
+- [Payout account endpoints](#payout-account-endpoints)
 - [Webhook endpoints](#webhook-endpoints)
 - [Review endpoints](#review-endpoints)
 - [Restore request endpoints](#restore-request-endpoints)
 - [Audit event endpoints](#audit-event-endpoints)
+- [Admin endpoints](#admin-endpoints)
 - [Route mounting and aliases](#route-mounting-and-aliases)
 - [Known quirks](#known-quirks)
 
@@ -87,6 +89,13 @@ are set, both claims are required and validated.
    tokens issued before the change are rejected because every token carries a
    `pwdAt` claim compared with `passwordChangedAt`.
 
+Each login creates a refresh-token-backed **session**. Access and refresh tokens
+carry the same `sid` claim, so revoking a session invalidates its access token
+immediately. `GET /v1/auth/sessions` lists the caller's active sessions with
+device/user-agent metadata, and `DELETE /v1/auth/sessions/:sessionId` revokes one.
+Refreshing rotates the token within the same session. Reusing a rotated refresh
+token is treated as token theft and revokes the remaining sessions for that user.
+
 Default lifetimes: access token 30 minutes (`JWT_ACCESS_EXPIRATION_MINUTES`),
 refresh token 30 days (`JWT_REFRESH_EXPIRATION_DAYS`). Expired token documents are
 removed by a MongoDB TTL index.
@@ -138,8 +147,11 @@ Notes:
   `manageReviews` and `deleteReview`); they can only create them. Users can read
   all reviews and update/delete their own.
 - Ownership checks are enforced in the service/controller layer in addition to
-  rights: reviews require the original author (or admin for delete), profiles
-  require the owner, restore requests require the owner or an admin.
+  rights: reviews require the original author (or admin for delete/moderation),
+  profiles require the owner or an admin, restore requests require the owner or
+  an admin. Admin-only per-user actions (role changes, password resets, session
+  management) re-check the admin role explicitly because the auth middleware
+  lets callers through on their own `:userId`.
 
 ## Conventions
 
@@ -363,6 +375,9 @@ refer to the matrix above.
 | POST | `/v1/auth/verify-email` | Public | — |
 | POST | `/v1/auth/send-verification-email` | Auth | — |
 | PATCH | `/v1/auth/change-password` | Auth | — |
+| GET | `/v1/auth/sessions` | Auth | — |
+| DELETE | `/v1/auth/sessions` | Auth | — |
+| DELETE | `/v1/auth/sessions/:sessionId` | Auth | — |
 | GET | `/v1/users/me` | Auth | `manageUser` |
 | GET | `/v1/users/me/reviews` | Auth | `manageReviews` |
 | POST | `/v1/users/deactivate` | Auth | `manageUser` |
@@ -371,10 +386,15 @@ refer to the matrix above.
 | GET | `/v1/users/:userId` | Auth | `getUsers` or self |
 | PATCH | `/v1/users/:userId` | Auth | `manageUsers` or self |
 | DELETE | `/v1/users/:userId` | Auth | `manageUsers` or self |
+| PATCH | `/v1/users/:userId/role` | Auth | `manageUsers` (admin) |
+| POST | `/v1/users/:userId/reset-password` | Auth | `manageUsers` (admin) |
+| GET | `/v1/users/:userId/sessions` | Auth | `manageUsers` (admin) |
+| DELETE | `/v1/users/:userId/sessions` | Auth | `manageUsers` (admin) |
+| DELETE | `/v1/users/:userId/sessions/:sessionId` | Auth | `manageUsers` (admin) |
 | POST | `/v1/profiles` | Auth | `manageUser` |
-| GET | `/v1/profiles/:profileId` | Auth | `manageUser` (owner only) |
-| PATCH | `/v1/profiles/:profileId` | Auth | `manageUser` (owner only) |
-| DELETE | `/v1/profiles/:profileId` | Auth | `manageUser` (owner only) |
+| GET | `/v1/profiles/:profileId` | Auth | `manageUser` (owner or admin) |
+| PATCH | `/v1/profiles/:profileId` | Auth | `manageUser` (owner or admin) |
+| DELETE | `/v1/profiles/:profileId` | Auth | `manageUser` (owner or admin) |
 | GET | `/v1/destinations` | Public | — |
 | POST | `/v1/destinations` | Auth | `manageDestinations` |
 | GET | `/v1/destinations/:destinationId` | Public | — |
@@ -423,6 +443,12 @@ refer to the matrix above.
 | GET | `/v1/payouts/:payoutId` | Auth | Recipient or admin |
 | POST | `/v1/payouts/:payoutId/mark-paid` | Auth | `managePayments` |
 | POST | `/v1/payouts/:payoutId/fail` | Auth | `managePayments` |
+| POST | `/v1/payout-accounts/onboarding` | Auth | Self or `managePayments` for another user |
+| GET | `/v1/payout-accounts/me` | Auth | — |
+| GET | `/v1/payout-accounts` | Auth | `managePayments` |
+| GET | `/v1/payout-accounts/:accountId` | Auth | Owner or admin |
+| POST | `/v1/payout-accounts/:accountId/onboarding-link` | Auth | Owner or admin |
+| POST | `/v1/payout-accounts/:accountId/sync` | Auth | Owner or admin |
 | POST | `/v1/webhooks/stripe` | Public | Signature verified |
 | POST | `/v1/webhooks/paynow` | Public | Hash verified |
 | POST | `/v1/tours/:tourId/reviews` | Auth | `createReview` |
@@ -435,6 +461,10 @@ refer to the matrix above.
 | GET | `/v1/reviews/:reviewId` | Auth | `manageReviews` |
 | PATCH | `/v1/reviews/:reviewId` | Auth | `manageReviews` (author) |
 | DELETE | `/v1/reviews/:reviewId` | Auth | `deleteReview` |
+| POST | `/v1/reviews/:reviewId/report` | Auth | — |
+| GET | `/v1/reviews/reports` | Auth | `manageUsers` (admin) |
+| PATCH | `/v1/reviews/reports/:reportId` | Auth | `manageUsers` (admin) |
+| PATCH | `/v1/reviews/:reviewId/status` | Auth | `manageUsers` (admin) |
 | POST | `/v1/restore-requests` | Auth | — |
 | GET | `/v1/restore-requests` | Auth | `manageUsers` |
 | GET | `/v1/restore-requests/mine` | Auth | — |
@@ -444,6 +474,8 @@ refer to the matrix above.
 | GET | `/v1/restore-requests/deleted/:resourceType/:id` | Auth | `manageUsers` |
 | DELETE | `/v1/restore-requests/purge/:resourceType/:id` | Auth | `manageUsers` |
 | GET | `/v1/audit-events` | Auth | `manageUsers` |
+| GET | `/v1/admin/summary` | Auth | `manageUsers` (admin) |
+| GET | `/v1/admin/notifications` | Auth | `manageUsers` (admin) |
 
 Geo endpoints are listed in their resource sections; nested tours/reviews share
 the same handlers as their flat counterparts.
@@ -586,6 +618,42 @@ Authenticated. Changes the current user's password.
 password or invalid new password → `400`. Existing refresh tokens are revoked and
 access tokens become stale.
 
+### `GET /v1/auth/sessions`
+
+Authenticated. Returns the caller's active refresh-token sessions, newest first:
+
+```json
+{
+  "status": "success",
+  "sessions": [
+    {
+      "id": "65f...",
+      "userAgent": "Mozilla/5.0 ...",
+      "ipAddress": "203.0.113.10",
+      "createdAt": "2026-12-17T09:00:00.000Z",
+      "lastUsedAt": "2026-12-17T09:30:00.000Z",
+      "expiresAt": "2027-01-16T09:00:00.000Z",
+      "current": true
+    }
+  ]
+}
+```
+
+Token material is never returned. `current` marks the session tied to the
+access token used for the request.
+
+### `DELETE /v1/auth/sessions/:sessionId`
+
+Authenticated. Revokes one of the caller's sessions (`204`); the associated
+access token stops working immediately. Another user's session id returns
+`404 SESSION_NOT_FOUND`.
+
+### `DELETE /v1/auth/sessions`
+
+Authenticated. Revokes the caller's other sessions and keeps the current one by
+default. Pass `?keepCurrent=false` to revoke every session including the current
+one. Returns `{"status":"success","revoked":1}`.
+
 ### `POST /v1/auth/send-verification-email`
 
 Authenticated. Sends a verification email. `204`; already-verified users also get
@@ -697,6 +765,39 @@ the response includes the updated `isEmailVerified` state. An address that only
 differs by case or surrounding whitespace is not a change. Returns the raw user
 document (no wrapper). `409 EMAIL_TAKEN` for a duplicate email.
 
+### `PATCH /v1/users/:userId/role`
+
+Admin (`manageUsers`; the admin role is re-checked so a user cannot change their
+own role). Body `{ "role": "user" | "guide" | "leadGuide" | "admin" }`.
+Returns `{"status":"success","user":{…}}`. Changing the role revokes the target's
+refresh sessions, and the last active admin cannot be demoted
+(`409 LAST_ADMIN`). Role is accepted only at creation via `POST /v1/users` and
+through this endpoint; the general user update endpoint does not accept it.
+
+### `POST /v1/users/:userId/reset-password`
+
+Admin (`manageUsers`). Generates a single-use reset-password token for the
+target user, emails the reset link, and revokes the user's refresh sessions.
+Returns `202 {"status":"success","message":"Password reset email sent"}`. The
+admin never sees or chooses the new password. `404` if the active user is
+missing.
+
+### `GET /v1/users/:userId/sessions`
+
+Admin (`manageUsers`). Lists the target user's active sessions using the same
+shape as `GET /v1/auth/sessions` (without a `current` session).
+
+### `DELETE /v1/users/:userId/sessions/:sessionId`
+
+Admin (`manageUsers`). Revokes one target session (`204`; `404
+SESSION_NOT_FOUND` if it does not belong to that user). The target's associated
+access token is invalidated immediately.
+
+### `DELETE /v1/users/:userId/sessions`
+
+Admin (`manageUsers`). Revokes every session for the target user. Returns
+`{"status":"success","revoked":N}`.
+
 ### `DELETE /v1/users/:userId`
 
 Admin, or self. Soft deletes the user, their profile, and cascade records.
@@ -713,7 +814,9 @@ profile routes below. Prefer `/v1/profiles`.
 Profiles contain `personal_info`, `contact_details`, `emergency_contacts`, and a
 `photo`. The owning user is always derived from the token, never from the body.
 `GET`/`PATCH`/`DELETE` on `/v1/profiles` and `/v1/profiles/me` resolve the
-caller's profile; `/v1/profiles/:profileId` remains owner-checked.
+caller's profile; `/v1/profiles/:profileId` is owner-checked with an admin override.
+Admins may also read, update, and delete another user's profile through the
+`:profileId` routes.
 
 All profile strings are trimmed. Field limits:
 
@@ -743,19 +846,20 @@ a second request returns `403`.
 
 ### `GET /v1/profiles/:profileId`
 
-Authenticated (`manageUser`), owner only. Returns
-`{"status":"success","data":{…}}`. Non-owners (including admins) get `403`.
+Authenticated (`manageUser`), owner or admin. Returns
+`{"status":"success","data":{…}}`. Other non-admin users get `403`.
 
 ### `PATCH /v1/profiles/:profileId`
 
-Authenticated (`manageUser`), owner only. Same fields as create; `user` cannot be
-reassigned. Replaced photos are deleted from Cloudinary. Returns
+Authenticated (`manageUser`), owner or admin. Same fields as create; `user`
+cannot be reassigned. Replaced photos are deleted from Cloudinary. Admin edits of
+another user's profile are audited as `profile.updated`. Returns
 `{"status":"success","data":{…}}`.
 
 ### `DELETE /v1/profiles/:profileId`
 
-Authenticated (`manageUser`), owner only. Soft deletes the profile; `204` with
-`X-Deletion-Batch-Id`.
+Authenticated (`manageUser`), owner or admin. Soft deletes the profile; `204`
+with `X-Deletion-Batch-Id`.
 
 ## Destination endpoints
 
@@ -1184,13 +1288,14 @@ Admin (`managePayments`). Body:
 | `amountMinor` | integer | Required, ≥ 1 |
 | `currency` | string | `USD` or `ZiG` |
 | `provider` | string | `stripe_connect`, `paynow`, or `manual` |
-| `providerAccountId` | string | Required for `stripe_connect` |
+| `providerAccountId` | string | Required for `stripe_connect` unless the recipient has an active onboarded payout account, which is used automatically |
 | `booking` | ObjectId | Optional booking this payout relates to |
 | `reference` / `notes` | string | Optional operator notes |
 
 Send an `Idempotency-Key` to make retries safe. Returns
 `201 { status, payout }`. Errors: `409 PAYOUT_INSUFFICIENT_BALANCE`,
-`400 PAYOUT_ACCOUNT_REQUIRED`, `503 PAYMENT_PROVIDER_NOT_CONFIGURED`.
+`400 PAYOUT_ACCOUNT_REQUIRED`, `409 PAYOUT_ACCOUNT_NOT_READY`,
+`503 PAYMENT_PROVIDER_NOT_CONFIGURED`.
 
 ### `GET /v1/payouts` and `GET /v1/payouts/:payoutId`
 
@@ -1206,6 +1311,55 @@ ledger entry, and accepts an optional `reference` note.
 
 Admin. Marks a pending/processing payout failed with an optional `reason`.
 
+## Payout account endpoints
+
+Guide and operator payout accounts are Stripe Connect Express accounts. The user
+starts hosted onboarding, then operators can pay them through
+`POST /v1/payouts` with `provider: "stripe_connect"` (the stored account is used
+when `providerAccountId` is omitted). Onboarding state is refreshed by
+`account.updated` Stripe webhooks and on demand with `/sync`.
+
+### `POST /v1/payout-accounts/onboarding`
+
+Authenticated. Creates or reuses the caller's Connect Express account and
+returns a fresh hosted onboarding link:
+
+```json
+{
+  "status": "success",
+  "account": { "id": "65f...", "provider": "stripe_connect", "status": "onboarding", "providerAccountId": "acct_..." },
+  "onboardingUrl": "https://connect.stripe.com/...",
+  "expiresAt": "2026-12-17T10:00:00.000Z"
+}
+```
+
+Admins (`managePayments`) may pass `{"user":"<userId>"}` to onboard another user.
+Account status is one of `pending`, `onboarding`, `active`, `restricted`, or
+`disabled`.
+
+### `GET /v1/payout-accounts/me`
+
+Authenticated. Returns the caller's payout account, or `404
+PAYOUT_ACCOUNT_NOT_FOUND` before onboarding starts.
+
+### `GET /v1/payout-accounts`
+
+Admin (`managePayments`). Paginated list. Filters: `status`, `provider`, `user`;
+also `page`, `limit` (≤ 100), `sortBy`.
+
+### `GET /v1/payout-accounts/:accountId`
+
+Owner or admin. Returns the account and its onboarding/requirements state.
+
+### `POST /v1/payout-accounts/:accountId/onboarding-link`
+
+Owner or admin. Reissues a fresh hosted onboarding link for an existing account.
+
+### `POST /v1/payout-accounts/:accountId/sync`
+
+Owner or admin. Retrieves the latest account state from Stripe and updates the
+stored status, enabled flags, and requirement lists.
+
 ## Webhook endpoints
 
 Both webhook routes are mounted **before** the JSON parser and receive the raw
@@ -1220,7 +1374,8 @@ Requires `Stripe-Signature`. Verifies the raw body with
 `STRIPE_WEBHOOK_SECRET`, then handles `payment_intent.succeeded`,
 `payment_intent.payment_failed`, `payment_intent.amount_capturable_updated`,
 `payment_intent.canceled`, `charge.refunded`, `charge.refund.updated`,
-`refund.updated`, and `transfer.*` events. Unknown event types are recorded as
+`refund.updated`, `transfer.*`, and `account.updated` (Stripe Connect payout
+account status) events. Unknown event types are recorded as
 `ignored` and acknowledged. Invalid signatures return `400
 PAYMENT_WEBHOOK_INVALID_SIGNATURE`; handler failures return `5xx` so Stripe
 retries.
@@ -1277,6 +1432,9 @@ It returns a small HTML confirmation page. Invalid or malformed tokens return
 
 A review has `review` (trimmed, then 10–500 characters), `rating` (1–5, one decimal), `user`,
 exactly one of `tour` or `attraction`, `authorSnapshot.username`, and timestamps.
+Reviews also carry a moderation `status`: `published` (default), `flagged`
+(reported, still visible), or `hidden` (moderator-hidden; excluded from public
+listings and rating calculations).
 Creating, updating, or deleting a review recalculates the target's
 `ratingsAverage` and `ratingsQuantity`.
 
@@ -1296,6 +1454,8 @@ Rules:
   is deleted remain readable; the author falls back to
   `authorSnapshot.username`, then `"Deleted user"`.
 - Admins cannot create reviews and cannot edit other users' reviews.
+- Reporting is available to any authenticated non-author. Moderating (hiding or
+  restoring) a review is admin-only.
 
 ### `POST /v1/tours/:tourId/reviews`, `POST /v1/attractions/:attractionId/reviews`, or `POST /v1/reviews`
 
@@ -1324,7 +1484,9 @@ overrides query filters. Returns `{ status, review: { results, … } }`.
 ### `GET /v1/reviews`
 
 `manageReviews`. Filters: `rating` (number or `{gte,lte}`), `user`, `attraction`,
-`tour`, `sortBy`, `limit` (≤ 100), `page`. Returns `{ status, review: { … } }`.
+`tour`, `sortBy`, `limit` (≤ 100), `page`. Hidden reviews are excluded by
+default; admins may pass `includeHidden=true` or `status=published|flagged|hidden`.
+Returns `{ status, review: { … } }`.
 
 ### `GET /v1/reviews/:reviewId`
 
@@ -1344,6 +1506,46 @@ with `X-Deletion-Batch-Id`.
 
 Nested variants (`/v1/tours/:tourId/reviews/:reviewId`) behave identically; the
 `tourId` is copied onto the update body when present.
+
+### `POST /v1/reviews/:reviewId/report`
+
+Any authenticated non-author. Body:
+
+| Field | Rules |
+| --- | --- |
+| `reason` | Required, one of `spam`, `abuse`, `off_topic`, `false_information`, `other` |
+| `details` | Optional, ≤ 1000 characters |
+
+`201 { status, report }`. The first report moves a published review to
+`flagged` and increments `reportedCount`. Reporting your own review returns
+`403 CANNOT_REPORT_OWN_REVIEW`; a duplicate report returns
+`409 REVIEW_ALREADY_REPORTED`.
+
+### `GET /v1/reviews/reports`
+
+Admin (`manageUsers`). Moderation queue. Filters: `status` (`pending` default
+if supplied), `reason`, `review`, `reporter`; paginated with `page`, `limit`
+(≤ 100). Returns `{ status, reports: { results, … } }`, newest first.
+
+### `PATCH /v1/reviews/reports/:reportId`
+
+Admin (`manageUsers`). Body:
+
+| Field | Rules |
+| --- | --- |
+| `status` | Required: `resolved` or `dismissed` |
+| `action` | Optional: `hide` (default for resolved), `restore`, or `none` |
+| `resolution` | Optional, ≤ 1000 characters |
+
+Returns `{ status, report, review }`. Resolving as `hide` sets the review to
+`hidden` and recalculates the target's rating cache. An already-resolved report
+returns `409 REVIEW_REPORT_ALREADY_RESOLVED`.
+
+### `PATCH /v1/reviews/:reviewId/status`
+
+Admin (`manageUsers`). Body `{ "status": "published" | "hidden", "reason": "…" }`.
+Directly hides or restores a review and recalculates ratings. Returns
+`{ status, review }`.
 
 ## Restore request endpoints
 
@@ -1445,9 +1647,48 @@ Admin (`manageUsers`). Query: `action`, `resourceType`, `resourceId`, `batchId`,
 
 Audit actions include `content.deleted`, `content.restored`, `content.purged`,
 `restore.requested`, `restore.approved`, `restore.rejected`, `restore.cancelled`,
-`user.deleted`, `user.anonymized`, `booking.*`, `payment.*`, `refund.*`, and
-`payout.*`. Records expire after `AUDIT_RETENTION_DAYS`
+`user.deleted`, `user.anonymized`, `user.created`, `user.updated`,
+`user.role_changed`, `user.password_reset_requested`, `user.deactivated`,
+`user.session_revoked`, `user.sessions_revoked`, `profile.updated`,
+`review.reported`, `review.report_resolved`, `review.moderated`,
+`auth.registered`, `auth.registration_attempted`, `auth.login_succeeded`,
+`auth.login_failed`, `auth.logged_out`, `auth.token_refreshed`,
+`auth.refresh_token_reuse_detected`, `auth.password_reset_requested`,
+`auth.password_reset_completed`, `auth.password_changed`,
+`auth.verification_email_sent`, `auth.email_verified`,
+`auth.account_restore_requested`, `auth.account_restore_confirmed`,
+`auth.session_revoked`, `auth.sessions_revoked`, `booking.*`, `payment.*`,
+`refund.*`, `payout.*`, and `payout_account.*`.
+Records expire after `AUDIT_RETENTION_DAYS`
 (default 365) via a TTL index.
+
+## Admin endpoints
+
+### `GET /v1/admin/summary`
+
+Admin (`manageUsers`). Returns dashboard counters:
+
+```json
+{
+  "status": "success",
+  "summary": {
+    "users": { "total": 12, "byRole": { "user": 9, "guide": 2, "leadGuide": 0, "admin": 1 } },
+    "reviews": { "total": 40, "pendingReports": 1, "flagged": 2, "hidden": 1 },
+    "restoreRequests": { "pending": 1 },
+    "bookings": { "total": 8, "byStatus": { "confirmed": 5, "pending": 3 } },
+    "payments": { "total": 6, "byStatus": { "succeeded": 6 } },
+    "payouts": { "total": 2, "byStatus": { "paid": 2 }, "accounts": { "total": 3, "active": 2, "restricted": 0 } },
+    "notifications": { "pending": 0, "failed": 0, "processing": 0 },
+    "recentActivity": []
+  }
+}
+```
+
+### `GET /v1/admin/notifications`
+
+Admin (`manageUsers`). Admin activity/notification feed from the audit trail,
+newest first. Query `page`, `limit` (≤ 100, default 20). Returns
+`{ status, notifications: { results, page, limit, totalPages, totalResults } }`.
 
 ## Route mounting and aliases
 
@@ -1466,10 +1707,12 @@ The routers are mounted in `src/routes/v1/index.js`:
 | `/v1/payments` | `payment.route.js` |
 | `/v1/refunds` | `refund.route.js` |
 | `/v1/payouts` | `payout.route.js` |
+| `/v1/payout-accounts` | `payoutAccount.route.js` |
 | `/v1/webhooks` | `webhooks.route.js` — raw body, mounted before JSON parsing |
 | `/v1/reviews` | `review.route.js` |
 | `/v1/restore-requests` | `restoreRequest.route.js` |
 | `/v1/audit-events` | `auditEvent.route.js` |
+| `/v1/admin` | `admin.route.js` |
 | `/v1/openapi.json` | `openapi.route.js` — static generated spec |
 | `/v1/docs` | `docs.route.js` — **development only** |
 
@@ -1490,12 +1733,14 @@ These are current behaviors worth knowing before integrating:
    `POST /v1/reviews` with `tour`/`attraction` in the body.
 2. **Profile routes resolve the caller.** `GET`/`PATCH`/`DELETE` on
    `/v1/profiles` and `/v1/profiles/me` operate on the authenticated user's
-   profile; `/:profileId` remains owner-checked.
+   profile; `/:profileId` is owner-checked with an admin override.
 3. **Admins cannot create reviews or edit others' reviews.** Only the author can
-   update a review; admins can delete any review.
+   update a review; admins can delete or moderate (hide/restore) any review.
 4. **Self-service user routes.** For routes with a `:userId` parameter, the auth
    middleware allows the caller's own ID through even without the admin right.
-   Profile routes are stricter: access is owner-only, including for admins.
+   Admin-only per-user actions (role changes, password resets, session
+   management) re-check the admin role explicitly; profile access allows the
+   owner or an admin.
 5. **Response shapes are not fully uniform.** Some endpoints return a raw
    document, some return `{ status, resource }`, and updates on attractions/tours
    return `{ message, data }`. Check each endpoint above.

@@ -16,6 +16,13 @@ jest.mock('stripe', () =>
     transfers: {
       create: jest.fn(),
     },
+    accounts: {
+      create: jest.fn(),
+      retrieve: jest.fn(),
+    },
+    accountLinks: {
+      create: jest.fn(),
+    },
     webhooks: {
       constructEvent: jest.fn(),
     },
@@ -167,6 +174,78 @@ describe('stripe.provider', () => {
       expect.objectContaining({ amount: 5000, currency: 'usd', destination: 'acct_1' }),
       { idempotencyKey: 'transfer:payout-1' }
     );
+  });
+
+  test('creates a Connect Express account, onboarding link, and maps account state', async () => {
+    client.accounts.create.mockResolvedValue({
+      id: 'acct_new',
+      payouts_enabled: false,
+      charges_enabled: false,
+      details_submitted: false,
+      requirements: { currently_due: ['external_account'], past_due: [], disabled_reason: null },
+    });
+    const account = await stripeProvider.createConnectAccount({
+      user: { id: 'user-1' },
+      email: 'guide@example.com',
+      country: 'ZW',
+    });
+    expect(account).toMatchObject({
+      providerAccountId: 'acct_new',
+      status: 'onboarding',
+      onboardingComplete: false,
+    });
+    expect(client.accounts.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'express',
+        country: 'ZW',
+        email: 'guide@example.com',
+        capabilities: { transfers: { requested: true } },
+      }),
+      { idempotencyKey: 'connect-account:user-1' }
+    );
+
+    client.accountLinks.create.mockResolvedValue({
+      url: 'https://connect.stripe.com/setup/e/acct_new',
+      expires_at: 1797500000,
+    });
+    const link = await stripeProvider.createConnectAccountLink({
+      providerAccountId: 'acct_new',
+      refreshUrl: 'https://app.example.com/refresh',
+      returnUrl: 'https://app.example.com/return',
+    });
+    expect(link.url).toBe('https://connect.stripe.com/setup/e/acct_new');
+    expect(link.expiresAt).toBeInstanceOf(Date);
+    expect(client.accountLinks.create).toHaveBeenCalledWith({
+      account: 'acct_new',
+      refresh_url: 'https://app.example.com/refresh',
+      return_url: 'https://app.example.com/return',
+      type: 'account_onboarding',
+    });
+
+    client.accounts.retrieve.mockResolvedValue({
+      id: 'acct_new',
+      payouts_enabled: true,
+      charges_enabled: true,
+      details_submitted: true,
+      requirements: { currently_due: [], past_due: [], disabled_reason: null },
+    });
+    const retrieved = await stripeProvider.retrieveConnectAccount('acct_new');
+    expect(retrieved).toMatchObject({
+      status: 'active',
+      onboardingComplete: true,
+      payoutsEnabled: true,
+      chargesEnabled: true,
+    });
+
+    expect(
+      stripeProvider.mapConnectAccount({
+        id: 'acct_restricted',
+        payouts_enabled: false,
+        charges_enabled: true,
+        details_submitted: true,
+        requirements: { currently_due: [], past_due: ['bank_account'], disabled_reason: null },
+      })
+    ).toMatchObject({ status: 'restricted', requirementsPastDue: ['bank_account'] });
   });
 
   test('verifies a webhook signature and rejects an invalid one', () => {

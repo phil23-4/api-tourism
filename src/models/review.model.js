@@ -38,6 +38,20 @@ const reviewSchema = Schema(
     authorSnapshot: {
       username: { type: String, trim: true },
     },
+    status: {
+      type: String,
+      enum: ['published', 'flagged', 'hidden'],
+      default: 'published',
+      index: true,
+    },
+    reportedCount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    moderatedAt: { type: Date, default: null },
+    moderatedBy: { type: mongoose.Schema.ObjectId, ref: 'User', default: null },
+    moderationReason: { type: String, default: null },
     createdAt: {
       type: Date,
       default: Date.now,
@@ -72,7 +86,9 @@ reviewSchema.statics.calcAverageRatings = async function (tourId, attractionId) 
 
   const stats = await this.aggregate([
     {
-      $match: { [tourId ? 'tour' : 'attraction']: id, deletedAt: null },
+      // Moderation-hidden reviews stay in the database but do not count toward
+      // the public rating cache until a moderator restores them.
+      $match: { [tourId ? 'tour' : 'attraction']: id, deletedAt: null, status: { $ne: 'hidden' } },
     },
     {
       $group: {

@@ -9,6 +9,10 @@ describe('OpenAPI artifact', () => {
     expect(res.body.openapi).toBe('3.0.0');
     expect(res.body.info.title).toBe('Zim Tourism API');
     expect(res.body.paths['/auth/login']).toBeDefined();
+    expect(res.body.paths['/admin/summary']).toBeDefined();
+    expect(res.body.paths['/reviews/reports']).toBeDefined();
+    expect(res.body.paths['/payout-accounts/onboarding']).toBeDefined();
+    expect(res.body.paths['/auth/sessions']).toBeDefined();
     expect(res.body.components.schemas.Error.properties.errorCode).toBeDefined();
   });
 });

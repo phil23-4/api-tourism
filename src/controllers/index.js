@@ -10,3 +10,6 @@ module.exports.paymentController = require('./payment.controller');
 module.exports.payoutController = require('./payout.controller');
 module.exports.webhookController = require('./webhook.controller');
 module.exports.notificationController = require('./notification.controller');
+module.exports.sessionController = require('./session.controller');
+module.exports.adminController = require('./admin.controller');
+module.exports.payoutAccountController = require('./payoutAccount.controller');

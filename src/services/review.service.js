@@ -3,7 +3,7 @@ const httpStatus = require('http-status');
 const ApiError = require('../utils/ApiError');
 
 // Models
-const { Review, Tour, Attraction, Booking } = require('../models');
+const { Review, ReviewReport, Tour, Attraction, Booking } = require('../models');
 
 const ensureTargetExists = async ({ tour, attraction }) => {
   if (tour && attraction) {
@@ -137,4 +137,130 @@ const updateReview = async (userId, reviewId, updateBody) => {
   return review;
 };
 
-module.exports = { createReview, updateReview };
+const reviewAuthorId = (review) => (review.user && review.user._id ? review.user._id : review.user);
+
+/**
+ * Report a review for moderation.
+ * @param {Object} reporter - Authenticated user
+ * @param {string} reviewId
+ * @param {Object} payload - reason and optional details
+ * @returns {Promise<{report: ReviewReport, review: Review}>}
+ */
+const reportReview = async (reporter, reviewId, payload) => {
+  const review = await Review.findById(reviewId);
+  if (!review) throw new ApiError(httpStatus.NOT_FOUND, 'Review not found');
+  if (reviewAuthorId(review).toString() === reporter.id.toString()) {
+    throw new ApiError(httpStatus.FORBIDDEN, 'You cannot report your own review', true, '', 'CANNOT_REPORT_OWN_REVIEW');
+  }
+  const existing = await ReviewReport.findOne({ review: review._id, reporter: reporter.id });
+  if (existing) {
+    throw new ApiError(httpStatus.CONFLICT, 'You have already reported this review', true, '', 'REVIEW_ALREADY_REPORTED');
+  }
+  let report;
+  try {
+    report = await ReviewReport.create({
+      review: review._id,
+      reporter: reporter.id,
+      reason: payload.reason,
+      details: payload.details || null,
+    });
+  } catch (error) {
+    if (error.code === 11000) {
+      throw new ApiError(httpStatus.CONFLICT, 'You have already reported this review', true, '', 'REVIEW_ALREADY_REPORTED');
+    }
+    throw error;
+  }
+  if (review.status === 'published') review.status = 'flagged';
+  review.reportedCount = (review.reportedCount || 0) + 1;
+  await review.save();
+  return { report, review };
+};
+
+const listReports = (filter, options) =>
+  ReviewReport.paginate(filter, {
+    ...options,
+    populate: 'review,reporter',
+  });
+
+/**
+ * Resolve or dismiss a moderation report and optionally hide/restore the review.
+ * @param {Object} actor - Admin user
+ * @param {string} reportId
+ * @param {Object} payload - status (resolved|dismissed), action (hide|restore|none), resolution
+ * @returns {Promise<Object>}
+ */
+const resolveReport = async (actor, reportId, payload) => {
+  const report = await ReviewReport.findById(reportId);
+  if (!report) {
+    throw new ApiError(httpStatus.NOT_FOUND, 'Review report not found', true, '', 'REVIEW_REPORT_NOT_FOUND');
+  }
+  if (report.status !== 'pending') {
+    throw new ApiError(
+      httpStatus.CONFLICT,
+      'Review report has already been resolved',
+      true,
+      '',
+      'REVIEW_REPORT_ALREADY_RESOLVED'
+    );
+  }
+  const action = payload.action || (payload.status === 'resolved' ? 'hide' : 'none');
+  const review = await Review.findById(report.review);
+  let previousStatus = null;
+  let statusChanged = false;
+  if (action === 'hide' || action === 'restore') {
+    if (!review) throw new ApiError(httpStatus.NOT_FOUND, 'Review not found');
+    const targetStatus = action === 'hide' ? 'hidden' : 'published';
+    previousStatus = review.status;
+    if (review.status !== targetStatus) {
+      review.status = targetStatus;
+      if (targetStatus === 'hidden') {
+        review.moderatedAt = new Date();
+        review.moderatedBy = actor.id;
+        review.moderationReason = payload.resolution || report.reason;
+      }
+      await review.save();
+      await Review.calcAverageRatings(review.tour, review.attraction);
+      statusChanged = true;
+    }
+  }
+  report.status = payload.status;
+  report.resolution = payload.resolution || null;
+  report.resolvedBy = actor.id;
+  report.resolvedAt = new Date();
+  await report.save();
+  return { report, review, previousStatus, statusChanged, action };
+};
+
+/**
+ * Directly moderate a review's visibility.
+ * @param {Object} actor - Admin user
+ * @param {string} reviewId
+ * @param {Object} payload - status (published|hidden) and optional reason
+ * @returns {Promise<Object>}
+ */
+const setReviewStatus = async (actor, reviewId, payload) => {
+  const review = await Review.findById(reviewId);
+  if (!review) throw new ApiError(httpStatus.NOT_FOUND, 'Review not found');
+  const previousStatus = review.status;
+  const changed = previousStatus !== payload.status;
+  if (changed) {
+    review.status = payload.status;
+    if (payload.status === 'hidden') {
+      review.moderatedAt = new Date();
+      review.moderatedBy = actor.id;
+      review.moderationReason = payload.reason || null;
+    }
+    await review.save();
+    await Review.calcAverageRatings(review.tour, review.attraction);
+  }
+  return { review, previousStatus, changed };
+};
+
+module.exports = {
+  createReview,
+  updateReview,
+  reportReview,
+  listReports,
+  resolveReport,
+  setReviewStatus,
+};

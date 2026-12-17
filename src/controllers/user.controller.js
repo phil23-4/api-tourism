@@ -3,7 +3,23 @@ const pick = require('../utils/pick');
 const ApiError = require('../utils/ApiError');
 const catchAsync = require('../utils/catchAsync');
 const { User, Profile, Review } = require('../models');
-const { userService, factoryService, softDeleteService } = require('../services');
+const {
+  userService,
+  factoryService,
+  softDeleteService,
+  sessionService,
+  tokenService,
+  emailService,
+  auditService,
+} = require('../services');
+
+// `auth()` lets a caller through when req.params.userId is their own id, so
+// admin-only per-user actions must re-check the role explicitly.
+const assertAdmin = (req) => {
+  if (!req.user || req.user.role !== 'admin') {
+    throw new ApiError(httpStatus.FORBIDDEN, 'Forbidden');
+  }
+};
 
 /**
  * Creates a new user.
@@ -15,6 +31,14 @@ const { userService, factoryService, softDeleteService } = require('../services'
  */
 const createUser = catchAsync(async (req, res) => {
   const user = await userService.createUser(req.body);
+  await auditService.recordAuditSafe({
+    action: 'user.created',
+    resourceType: 'user',
+    resourceId: user._id,
+    actor: req.user,
+    requestId: req.id,
+    metadata: { role: user.role },
+  });
   res.status(httpStatus.CREATED).json({ status: 'success', user });
 });
 
@@ -107,6 +131,14 @@ const updateUser = catchAsync(async (req, res) => {
     throw new ApiError(httpStatus.BAD_REQUEST, 'This route is not for password updates! Please use auth/reset-password');
   }
   const user = await userService.updateUserById(req.params.userId, req.body);
+  await auditService.recordAuditSafe({
+    action: 'user.updated',
+    resourceType: 'user',
+    resourceId: user._id,
+    actor: req.user,
+    requestId: req.id,
+    metadata: { fields: Object.keys(req.body) },
+  });
   res.send(user);
 });
 
@@ -150,7 +182,105 @@ const deleteMyAccount = catchAsync(async (req, res) => {
   if (profileId) {
     await factoryService.updateDoc(Profile, profileId, { profile_status: false });
   }
+  await auditService.recordAuditSafe({
+    action: 'user.deactivated',
+    resourceType: 'user',
+    resourceId: req.user._id,
+    actor: req.user,
+    requestId: req.id,
+  });
   res.status(httpStatus.NO_CONTENT).send();
+});
+
+/**
+ * Change another user's role (admin only).
+ */
+const updateUserRole = catchAsync(async (req, res) => {
+  assertAdmin(req);
+  const { user, previousRole, changed, sessionsRevoked } = await userService.updateUserRole(
+    req.params.userId,
+    req.body.role
+  );
+  if (changed) {
+    await auditService.recordAuditSafe({
+      action: 'user.role_changed',
+      resourceType: 'user',
+      resourceId: user._id,
+      actor: req.user,
+      requestId: req.id,
+      metadata: { fromRole: previousRole, toRole: user.role, sessionsRevoked },
+    });
+  }
+  res.status(httpStatus.OK).json({ status: 'success', user });
+});
+
+/**
+ * Trigger a password-reset email for another user (admin only) and revoke
+ * their existing refresh sessions.
+ */
+const resetUserPassword = catchAsync(async (req, res) => {
+  assertAdmin(req);
+  const user = await userService.getUserById(req.params.userId);
+  const resetPasswordToken = await tokenService.generateResetPasswordToken(user.email);
+  if (resetPasswordToken) {
+    await emailService.sendResetPasswordEmail(user.email, resetPasswordToken);
+  }
+  const sessionsRevoked = await sessionService.revokeAllSessions(user._id);
+  await auditService.recordAuditSafe({
+    action: 'user.password_reset_requested',
+    resourceType: 'user',
+    resourceId: user._id,
+    actor: req.user,
+    requestId: req.id,
+    metadata: { sessionsRevoked },
+  });
+  res.status(httpStatus.ACCEPTED).json({ status: 'success', message: 'Password reset email sent' });
+});
+
+/**
+ * List a target user's active sessions (admin only).
+ */
+const getUserSessions = catchAsync(async (req, res) => {
+  assertAdmin(req);
+  const user = await userService.getUserById(req.params.userId);
+  const sessions = await sessionService.listSessions(user._id);
+  res.status(httpStatus.OK).json({ status: 'success', sessions });
+});
+
+/**
+ * Revoke one target session (admin only).
+ */
+const revokeUserSession = catchAsync(async (req, res) => {
+  assertAdmin(req);
+  const user = await userService.getUserById(req.params.userId);
+  const session = await sessionService.revokeSession(user._id, req.params.sessionId);
+  await auditService.recordAuditSafe({
+    action: 'user.session_revoked',
+    resourceType: 'session',
+    resourceId: session._id,
+    actor: req.user,
+    requestId: req.id,
+    metadata: { userId: user._id },
+  });
+  res.status(httpStatus.NO_CONTENT).send();
+});
+
+/**
+ * Revoke all of a target user's sessions (admin only).
+ */
+const revokeUserSessions = catchAsync(async (req, res) => {
+  assertAdmin(req);
+  const user = await userService.getUserById(req.params.userId);
+  const revoked = await sessionService.revokeAllSessions(user._id);
+  await auditService.recordAuditSafe({
+    action: 'user.sessions_revoked',
+    resourceType: 'user',
+    resourceId: user._id,
+    actor: req.user,
+    requestId: req.id,
+    metadata: { revoked },
+  });
+  res.status(httpStatus.OK).json({ status: 'success', revoked });
 });
 
 module.exports = {
@@ -161,4 +291,9 @@ module.exports = {
   updateUser,
   deleteUser,
   deleteMyAccount,
+  updateUserRole,
+  resetUserPassword,
+  getUserSessions,
+  revokeUserSession,
+  revokeUserSessions,
 };

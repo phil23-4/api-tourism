@@ -186,11 +186,12 @@ erDiagram
 | --- | --- | --- |
 | `users` | Accounts and roles | `username` unique, `email` unique/indexed, `password` hashed (bcrypt, cost 8), `role` (`user`/`guide`/`leadGuide`/`admin`), `profile` ref, `isEmailVerified`, `active` (private), soft-delete fields |
 | `profiles` | Personal/contact data | `user` unique ref, `personal_info`, `contact_details`, `emergency_contacts`, `photo`, `profile_status` (private), soft-delete fields |
-| `tokens` | Refresh/reset/verify/restore tokens | `token` indexed, `type`, `expires` with TTL index, `blacklisted` |
+| `tokens` | Refresh sessions plus reset/verify/restore tokens | `token` indexed, `type`, `expires` with TTL index, `blacklisted`, session `userAgent`/`ipAddress`/`lastUsedAt` (the token `_id` is the `sid` claim on access and refresh JWTs) |
 | `destinations` | Top-level places | `name` unique, `slug` indexed, `location` 2dsphere, `cover`, `keywords`, soft-delete fields |
 | `attractions` | Places within destinations | `attractionName` unique, `slug` indexed, `location` 2dsphere, `highlightSpots`, images, `destination` ref |
 | `tours` | Guided experiences | `name` unique, `slug`, `price` + `ratingsAverage` compound index, `location` 2dsphere, `locations`, `guides` refs, `attraction` ref, `secretTour` (private/select false) |
-| `reviews` | Ratings | One per user/tour and user/attraction via partial unique indexes, `authorSnapshot`, soft-delete fields |
+| `reviews` | Ratings | One per user/tour and user/attraction via partial unique indexes, `authorSnapshot`, moderation `status` (`published`/`flagged`/`hidden`), `reportedCount`, soft-delete fields |
+| `review_reports` | Review moderation queue | unique `{review,reporter}`, `reason`, `status` (`pending`/`resolved`/`dismissed`), resolver fields |
 | `deletion_batches` | One row per delete operation | `batchId` unique, `status` (`in_progress`/`completed`/`failed`), root resource, actor |
 | `restore_requests` | Restore workflow | Partial unique index on pending (`resourceType`, `resourceId`), `status`, `requestedBy`, `decidedBy` |
 | `audit_events` | Append-only trail | `action`, `resourceType`, `resourceId`, `batchId`, `expireAt` TTL index |
@@ -203,6 +204,7 @@ erDiagram
 | `payments` | Booking payment attempts | provider/method/status, minor-unit amount, provider ids, poll/redirect URLs, one active payment per booking (partial unique index) |
 | `refunds` | Refund requests | payment/booking, amount, status, trigger, provider refund id |
 | `payouts` | Guide/operator payouts | recipient, amount, provider, transfer id, status |
+| `payout_accounts` | Stripe Connect Express onboarding | unique `{user,provider}`, `providerAccountId`, onboarding/requirements state |
 | `ledger_entries` | Immutable money movements | unique `dedupeKey`, `type`, `direction`, amount/currency, payment/refund/payout refs |
 | `webhook_events` | Provider callback log | unique `{provider,eventId}`, status, attempts, TTL `expireAt` |
 

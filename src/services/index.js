@@ -16,3 +16,7 @@ module.exports.paymentService = require('./payment.service');
 module.exports.payoutService = require('./payout.service');
 module.exports.ledgerService = require('./ledger.service');
 module.exports.webhookService = require('./webhook.service');
+module.exports.auditService = require('./audit.service');
+module.exports.sessionService = require('./session.service');
+module.exports.payoutAccountService = require('./payoutAccount.service');
+module.exports.adminService = require('./admin.service');

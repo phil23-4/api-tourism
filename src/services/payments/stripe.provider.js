@@ -195,6 +195,72 @@ const createTransfer = async ({ payout, providerAccountId }) => {
   };
 };
 
+const mapConnectAccount = (account) => {
+  const requirements = account.requirements || {};
+  const currentlyDue = requirements.currently_due || [];
+  const pastDue = requirements.past_due || [];
+  const disabledReason = requirements.disabled_reason || null;
+  const onboardingComplete = Boolean(account.payouts_enabled && account.charges_enabled && account.details_submitted);
+  let status = 'onboarding';
+  if (account.deleted) status = 'disabled';
+  else if (onboardingComplete && !disabledReason && !currentlyDue.length && !pastDue.length) {
+    status = 'active';
+  } else if (disabledReason || pastDue.length || (account.details_submitted && requirements.currently_due)) {
+    status = 'restricted';
+  } else if (!account.details_submitted) {
+    status = 'onboarding';
+  } else {
+    status = 'restricted';
+  }
+  return {
+    providerAccountId: account.id,
+    status,
+    onboardingComplete,
+    chargesEnabled: Boolean(account.charges_enabled),
+    payoutsEnabled: Boolean(account.payouts_enabled),
+    detailsSubmitted: Boolean(account.details_submitted),
+    requirementsDue: currentlyDue,
+    requirementsPastDue: pastDue,
+    disabledReason,
+  };
+};
+
+const createConnectAccount = async ({ user, email, country }) => {
+  const stripe = getClient();
+  const account = await stripe.accounts.create(
+    {
+      type: 'express',
+      country,
+      email,
+      capabilities: { transfers: { requested: true } },
+      metadata: { userId: user.id.toString() },
+    },
+    { idempotencyKey: `connect-account:${user.id}` }
+  );
+  return { ...mapConnectAccount(account), raw: account };
+};
+
+const createConnectAccountLink = async ({ providerAccountId, refreshUrl, returnUrl }) => {
+  const stripe = getClient();
+  const link = await stripe.accountLinks.create({
+    account: providerAccountId,
+    refresh_url: refreshUrl,
+    return_url: returnUrl,
+    type: 'account_onboarding',
+  });
+  return {
+    url: link.url,
+    expiresAt: link.expires_at ? new Date(link.expires_at * 1000) : null,
+    raw: link,
+  };
+};
+
+const retrieveConnectAccount = async (providerAccountId) => {
+  const stripe = getClient();
+  const account = await stripe.accounts.retrieve(providerAccountId);
+  return { ...mapConnectAccount(account), raw: account };
+};
+
 const constructEvent = (rawBody, signature) => {
   if (!config.payments.stripe.webhookSecret) {
     throw new ApiError(
@@ -234,6 +300,10 @@ module.exports = {
   refundPayment,
   retrieveRefund,
   createTransfer,
+  createConnectAccount,
+  createConnectAccountLink,
+  retrieveConnectAccount,
+  mapConnectAccount,
   constructEvent,
   mapIntentStatus,
   mapRefundStatus,

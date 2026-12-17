@@ -10,6 +10,7 @@ const paynowProvider = require('./paynow.provider');
 const intents = new Map();
 const refunds = new Map();
 const transfers = new Map();
+const connectAccounts = new Map();
 
 const keyForPayment = (payment) => payment._id.toString();
 
@@ -126,6 +127,42 @@ const createTransfer = async ({ payout, providerAccountId }) => {
   return { ...entry, raw: entry };
 };
 
+const createConnectAccount = async ({ user, email, country }) => {
+  const providerAccountId = `mock_acct_${user.id || user._id}`;
+  const entry = {
+    id: providerAccountId,
+    object: 'account',
+    type: 'express',
+    country,
+    email: email || null,
+    payouts_enabled: false,
+    charges_enabled: false,
+    details_submitted: false,
+    requirements: {
+      currently_due: ['external_account'],
+      past_due: [],
+      disabled_reason: null,
+    },
+    metadata: { userId: String(user.id || user._id) },
+  };
+  connectAccounts.set(providerAccountId, entry);
+  return { ...stripeProvider.mapConnectAccount(entry), raw: entry };
+};
+
+const createConnectAccountLink = async ({ providerAccountId }) => ({
+  url: `https://mock.stripe.local/connect/onboarding/${providerAccountId}`,
+  expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+  raw: { account: providerAccountId },
+});
+
+const retrieveConnectAccount = async (providerAccountId) => {
+  const entry = connectAccounts.get(providerAccountId);
+  if (!entry) {
+    throw new ApiError(httpStatus.NOT_FOUND, 'Mock Connect account not found', true, '', 'PAYOUT_ACCOUNT_NOT_FOUND');
+  }
+  return { ...stripeProvider.mapConnectAccount(entry), raw: entry };
+};
+
 /**
  * Test/development helper: move a mock intent to a terminal state so the
  * reconciliation path can be exercised without a live gateway.
@@ -140,6 +177,7 @@ const reset = () => {
   intents.clear();
   refunds.clear();
   transfers.clear();
+  connectAccounts.clear();
 };
 
 module.exports = {
@@ -150,6 +188,9 @@ module.exports = {
   refundPayment,
   retrieveRefund,
   createTransfer,
+  createConnectAccount,
+  createConnectAccountLink,
+  retrieveConnectAccount,
   constructEvent: stripeProvider.constructEvent,
   parseWebhook: paynowProvider.parseWebhook,
   setPaymentStatus,

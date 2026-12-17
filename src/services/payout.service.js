@@ -3,7 +3,7 @@ const httpStatus = require('http-status');
 const config = require('../config/config');
 const logger = require('../config/logger');
 const ApiError = require('../utils/ApiError');
-const { Booking, Payout, User } = require('../models');
+const { Booking, Payout, PayoutAccount, User } = require('../models');
 const softDeleteService = require('./softDelete.service');
 const ledgerService = require('./ledger.service');
 const providers = require('./payments');
@@ -73,6 +73,7 @@ const createPayout = async (actor, payload, requestId, idempotencyKey) => {
 
   await assertBalance(payload.currency, payload.amountMinor);
 
+  let providerAccountId = payload.providerAccountId || null;
   if (payload.provider === 'stripe_connect') {
     if (!config.payments.stripe.supportedCurrencies.includes(payload.currency)) {
       throw new ApiError(
@@ -92,14 +93,30 @@ const createPayout = async (actor, payload, requestId, idempotencyKey) => {
         'PAYMENT_PROVIDER_NOT_CONFIGURED'
       );
     }
-    if (!payload.providerAccountId) {
-      throw new ApiError(
-        httpStatus.BAD_REQUEST,
-        'providerAccountId is required for Stripe Connect payouts',
-        true,
-        '',
-        'PAYOUT_ACCOUNT_REQUIRED'
-      );
+    if (!providerAccountId) {
+      const payoutAccount = await PayoutAccount.findOne({
+        user: recipient._id,
+        provider: 'stripe_connect',
+      });
+      if (!payoutAccount) {
+        throw new ApiError(
+          httpStatus.BAD_REQUEST,
+          'providerAccountId is required for Stripe Connect payouts',
+          true,
+          '',
+          'PAYOUT_ACCOUNT_REQUIRED'
+        );
+      }
+      if (!payoutAccount.onboardingComplete || !payoutAccount.payoutsEnabled || payoutAccount.status !== 'active') {
+        throw new ApiError(
+          httpStatus.CONFLICT,
+          'The recipient must complete Stripe Connect onboarding before payouts',
+          true,
+          '',
+          'PAYOUT_ACCOUNT_NOT_READY'
+        );
+      }
+      providerAccountId = payoutAccount.providerAccountId;
     }
   }
 
@@ -112,7 +129,7 @@ const createPayout = async (actor, payload, requestId, idempotencyKey) => {
     amountMinor: payload.amountMinor,
     currency: payload.currency,
     provider: payload.provider,
-    providerAccountId: payload.providerAccountId || null,
+    providerAccountId,
     status: 'pending',
     referenceNote: payload.reference || null,
     notes: payload.notes || null,
@@ -124,7 +141,7 @@ const createPayout = async (actor, payload, requestId, idempotencyKey) => {
     try {
       const result = await providers.getProvider('stripe').createTransfer({
         payout,
-        providerAccountId: payload.providerAccountId,
+        providerAccountId,
       });
       payout.providerTransferId = result.providerTransferId || null;
       if (result.status === 'failed') {

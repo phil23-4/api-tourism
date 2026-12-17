@@ -1,6 +1,9 @@
 const httpStatus = require('http-status');
+const jwt = require('jsonwebtoken');
+const config = require('../config/config');
 const tokenService = require('./token.service');
 const userService = require('./user.service');
+const auditService = require('./audit.service');
 const { Token, User } = require('../models/index');
 const ApiError = require('../utils/ApiError');
 const { tokenTypes } = require('../config/tokens');
@@ -30,6 +33,40 @@ const logout = async (refreshToken) => {
     throw new ApiError(httpStatus.NOT_FOUND, 'Not found');
   }
   await refreshTokenDoc.deleteOne();
+  return refreshTokenDoc;
+};
+
+const refreshVerifyOptions = () => {
+  const options = { algorithms: ['HS256'] };
+  if (config.jwt.issuer) options.issuer = config.jwt.issuer;
+  if (config.jwt.audience) options.audience = config.jwt.audience;
+  return options;
+};
+
+/**
+ * A signed refresh token that no longer resolves to a stored session can mean
+ * the token was rotated or revoked. If it carries a session id it is safe to
+ * treat the reuse as suspicious and revoke the user's remaining sessions.
+ */
+const revokeOnRefreshReuse = async (refreshToken, requestId) => {
+  let payload;
+  try {
+    payload = jwt.verify(refreshToken, config.jwt.secret, refreshVerifyOptions());
+  } catch (error) {
+    return;
+  }
+  if (payload.type !== tokenTypes.REFRESH || !payload.sub || !payload.sid) return;
+  const user = await User.findById(payload.sub);
+  if (!user) return;
+  const result = await Token.deleteMany({ user: user._id, type: tokenTypes.REFRESH });
+  await auditService.recordAuditSafe({
+    action: 'auth.refresh_token_reuse_detected',
+    resourceType: 'user',
+    resourceId: user._id,
+    actor: user,
+    requestId,
+    metadata: { sessionsRevoked: result.deletedCount || 0, sessionId: payload.sid },
+  });
 };
 
 /**
@@ -37,7 +74,7 @@ const logout = async (refreshToken) => {
  * @param {string} refreshToken
  * @returns {Promise<Object>}
  */
-const refreshAuth = async (refreshToken) => {
+const refreshAuth = async (refreshToken, context = {}) => {
   try {
     const refreshTokenDoc = await tokenService.verifyToken(refreshToken, tokenTypes.REFRESH);
     const user = await userService.getUserById(refreshTokenDoc.user);
@@ -47,9 +84,13 @@ const refreshAuth = async (refreshToken) => {
     if (!tokenService.isTokenPasswordCurrent(refreshToken, user)) {
       throw new Error();
     }
-    await Token.findOneAndDelete({ _id: refreshTokenDoc._id });
-    return tokenService.generateAuthTokens(user);
+    const tokens = await tokenService.generateAuthTokens(user, {
+      ...context,
+      sessionId: refreshTokenDoc._id,
+    });
+    return { tokens, user, sessionId: refreshTokenDoc._id };
   } catch (error) {
+    await revokeOnRefreshReuse(refreshToken, context.requestId).catch(() => {});
     throw new ApiError(httpStatus.UNAUTHORIZED, 'Please authenticate');
   }
 };
@@ -74,6 +115,7 @@ const resetPassword = async (resetPasswordToken, newPassword) => {
       type: { $in: [tokenTypes.REFRESH, tokenTypes.RESET_PASSWORD] },
     });
     await userService.updateUserById(user.id, { password: newPassword });
+    return await userService.getUserById(user.id);
   } catch (error) {
     throw new ApiError(httpStatus.UNAUTHORIZED, 'Password reset failed');
   }
@@ -133,6 +175,7 @@ const verifyEmail = async (verifyEmailToken) => {
     }
     await Token.deleteMany({ user: user.id, type: tokenTypes.VERIFY_EMAIL });
     await userService.updateUserById(user.id, { isEmailVerified: true });
+    return await userService.getUserById(user.id);
   } catch (error) {
     throw new ApiError(httpStatus.UNAUTHORIZED, 'Email verification failed');
   }

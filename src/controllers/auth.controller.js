@@ -2,7 +2,7 @@ const httpStatus = require('http-status');
 const catchAsync = require('../utils/catchAsync');
 const ApiError = require('../utils/ApiError');
 const logger = require('../config/logger');
-const { authService, userService, tokenService, emailService, softDeleteService } = require('../services');
+const { authService, userService, tokenService, emailService, softDeleteService, auditService } = require('../services');
 const { Token } = require('../models');
 const { tokenTypes } = require('../config/tokens');
 
@@ -11,6 +11,11 @@ const { tokenTypes } = require('../config/tokens');
 const REGISTER_ACCEPTED = Object.freeze({
   status: 'success',
   message: 'Check your inbox for the next steps.',
+});
+
+const sessionContext = (req) => ({
+  userAgent: (req.get && req.get('user-agent') ? String(req.get('user-agent')).slice(0, 512) : null) || null,
+  ipAddress: (req.ip ? String(req.ip).slice(0, 64) : null) || null,
 });
 
 const isDuplicateEmailError = (error) =>
@@ -68,10 +73,25 @@ const register = catchAsync(async (req, res) => {
   const existing = await userService.getUserByEmailIncludingDeleted(req.body.email);
 
   if (existing) {
+    await auditService.recordAuditSafe({
+      action: 'auth.registration_attempted',
+      resourceType: 'user',
+      resourceId: existing._id,
+      requestId: req.id,
+      metadata: { emailExists: true },
+    });
     await notifyRegistration(existing);
   } else {
     try {
       const user = await userService.createUser(req.body);
+      await auditService.recordAuditSafe({
+        action: 'auth.registered',
+        resourceType: 'user',
+        resourceId: user._id,
+        actor: user,
+        requestId: req.id,
+        metadata: { role: user.role },
+      });
       await notifyRegistration(user);
     } catch (error) {
       if (!isDuplicateEmailError(error)) throw error;
@@ -85,18 +105,62 @@ const register = catchAsync(async (req, res) => {
 
 const login = catchAsync(async (req, res) => {
   const { email, password } = req.body;
-  const user = await authService.loginUserWithEmailAndPassword(email, password);
-  const tokens = await tokenService.generateAuthTokens(user);
+  let user;
+  try {
+    user = await authService.loginUserWithEmailAndPassword(email, password);
+  } catch (error) {
+    if (error.statusCode === httpStatus.UNAUTHORIZED) {
+      const existing = await userService.getUserByEmail(email);
+      if (existing) {
+        await auditService.recordAuditSafe({
+          action: 'auth.login_failed',
+          resourceType: 'user',
+          resourceId: existing._id,
+          requestId: req.id,
+          metadata: sessionContext(req),
+        });
+      }
+    }
+    throw error;
+  }
+  const tokens = await tokenService.generateAuthTokens(user, sessionContext(req));
+  await auditService.recordAuditSafe({
+    action: 'auth.login_succeeded',
+    resourceType: 'user',
+    resourceId: user._id,
+    actor: user,
+    requestId: req.id,
+    metadata: sessionContext(req),
+  });
   res.send({ user, tokens });
 });
 
 const logout = catchAsync(async (req, res) => {
-  await authService.logout(req.body.refreshToken);
+  const session = await authService.logout(req.body.refreshToken);
+  await auditService.recordAuditSafe({
+    action: 'auth.logged_out',
+    resourceType: 'session',
+    resourceId: session._id,
+    actor: { id: session.user },
+    requestId: req.id,
+    metadata: { userId: session.user },
+  });
   res.status(httpStatus.NO_CONTENT).send();
 });
 
 const refreshTokens = catchAsync(async (req, res) => {
-  const tokens = await authService.refreshAuth(req.body.refreshToken);
+  const { tokens, user, sessionId } = await authService.refreshAuth(req.body.refreshToken, {
+    ...sessionContext(req),
+    requestId: req.id,
+  });
+  await auditService.recordAuditSafe({
+    action: 'auth.token_refreshed',
+    resourceType: 'session',
+    resourceId: sessionId,
+    actor: user,
+    requestId: req.id,
+    metadata: sessionContext(req),
+  });
   res.send({ ...tokens });
 });
 
@@ -105,6 +169,16 @@ const forgotPassword = catchAsync(async (req, res) => {
   // Always return 204: revealing whether the email exists enables account enumeration.
   if (resetPasswordToken) {
     await emailService.sendResetPasswordEmail(req.body.email, resetPasswordToken);
+    const user = await userService.getUserByEmail(req.body.email);
+    if (user) {
+      await auditService.recordAuditSafe({
+        action: 'auth.password_reset_requested',
+        resourceType: 'user',
+        resourceId: user._id,
+        requestId: req.id,
+        metadata: sessionContext(req),
+      });
+    }
   }
   res.status(httpStatus.NO_CONTENT).send();
 });
@@ -114,7 +188,14 @@ const resetPassword = catchAsync(async (req, res) => {
   if (!token) {
     throw new ApiError(httpStatus.BAD_REQUEST, 'A reset password token is required');
   }
-  await authService.resetPassword(token, req.body.password);
+  const user = await authService.resetPassword(token, req.body.password);
+  await auditService.recordAuditSafe({
+    action: 'auth.password_reset_completed',
+    resourceType: 'user',
+    resourceId: user._id,
+    actor: user,
+    requestId: req.id,
+  });
   res.status(httpStatus.NO_CONTENT).send();
 });
 
@@ -122,6 +203,15 @@ const requestAccountRestore = catchAsync(async (req, res) => {
   const token = await tokenService.generateAccountRestoreToken(req.body.email);
   if (token) {
     await emailService.sendAccountRestoreEmail(req.body.email, token);
+    const user = await userService.getUserByEmailIncludingDeleted(req.body.email);
+    if (user) {
+      await auditService.recordAuditSafe({
+        action: 'auth.account_restore_requested',
+        resourceType: 'user',
+        resourceId: user._id,
+        requestId: req.id,
+      });
+    }
   }
   // Always 204 to avoid revealing whether an account exists and is deleted.
   res.status(httpStatus.NO_CONTENT).send();
@@ -139,6 +229,13 @@ const confirmAccountRestore = catchAsync(async (req, res) => {
     requestId: req.id,
   });
   await Token.deleteMany({ token, type: tokenTypes.RESTORE_ACCOUNT });
+  await auditService.recordAuditSafe({
+    action: 'auth.account_restore_confirmed',
+    resourceType: 'user',
+    resourceId: user._id,
+    actor: user,
+    requestId: req.id,
+  });
   res.status(httpStatus.CREATED).json({ status: 'success', request: restoreRequest });
 });
 
@@ -148,6 +245,13 @@ const sendVerificationEmail = catchAsync(async (req, res) => {
   }
   const verifyEmailToken = await tokenService.generateVerifyEmailToken(req.user);
   await emailService.sendVerificationEmail(req.user.email, verifyEmailToken);
+  await auditService.recordAuditSafe({
+    action: 'auth.verification_email_sent',
+    resourceType: 'user',
+    resourceId: req.user._id,
+    actor: req.user,
+    requestId: req.id,
+  });
   return res.status(httpStatus.NO_CONTENT).send();
 });
 
@@ -156,7 +260,14 @@ const verifyEmail = catchAsync(async (req, res) => {
   if (!token) {
     throw new ApiError(httpStatus.BAD_REQUEST, 'A verification token is required');
   }
-  await authService.verifyEmail(token);
+  const user = await authService.verifyEmail(token);
+  await auditService.recordAuditSafe({
+    action: 'auth.email_verified',
+    resourceType: 'user',
+    resourceId: user._id,
+    actor: user,
+    requestId: req.id,
+  });
   res.status(httpStatus.NO_CONTENT).send();
 });
 
@@ -173,6 +284,13 @@ const changePassword = catchAsync(async (req, res) => {
   const { currentPassword, password } = req.body;
   // 1) Calling reset password service
   await authService.passwordChange(currentPassword, password, req.user.id);
+  await auditService.recordAuditSafe({
+    action: 'auth.password_changed',
+    resourceType: 'user',
+    resourceId: req.user._id,
+    actor: req.user,
+    requestId: req.id,
+  });
 
   // 2) If everything is OK, send data
   res.status(httpStatus.OK).json({ status: 'Ok', message: 'Password changed successfully' });

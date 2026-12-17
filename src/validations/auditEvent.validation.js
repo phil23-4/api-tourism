@@ -11,10 +11,13 @@ const list = {
       'tour',
       'destination',
       'review',
+      'review_report',
       'booking',
       'payment',
       'refund',
-      'payout'
+      'payout',
+      'payout_account',
+      'session'
     ),
     resourceId: Joi.string().custom(objectId),
     batchId: Joi.string(),

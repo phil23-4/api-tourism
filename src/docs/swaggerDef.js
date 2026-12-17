@@ -48,6 +48,7 @@ const swaggerDef = {
     { name: 'Webhooks', description: 'Raw-body, signature-verified provider callbacks' },
     { name: 'Restore', description: 'Owner-initiated, admin-approved restoration of deleted records' },
     { name: 'Audit', description: 'Append-only administrative audit trail' },
+    { name: 'Admin', description: 'Admin dashboard summary and activity feed' },
   ],
 };
 

@@ -72,6 +72,21 @@ const envVarsSchema = Joi.object()
       .empty('')
       .default('USD')
       .description('Comma-separated ISO currencies accepted by the Stripe integration'),
+    STRIPE_CONNECT_COUNTRY: Joi.string()
+      .length(2)
+      .uppercase()
+      .default('ZW')
+      .description('ISO country for Stripe Connect Express payout accounts'),
+    STRIPE_CONNECT_REFRESH_URL: Joi.string()
+      .uri()
+      .empty('')
+      .optional()
+      .description('Frontend URL Stripe redirects to when an onboarding link expires'),
+    STRIPE_CONNECT_RETURN_URL: Joi.string()
+      .uri()
+      .empty('')
+      .optional()
+      .description('Frontend URL Stripe redirects to after Connect onboarding completes'),
     PAYNOW_INTEGRATION_ID: Joi.string().empty('').optional().description('Paynow integration id'),
     PAYNOW_INTEGRATION_KEY: Joi.string().empty('').optional().description('Paynow integration key'),
     PAYNOW_RESULT_URL: Joi.string()
@@ -295,6 +310,11 @@ module.exports = {
       webhookSecret: stripeWebhookSecret,
       captureMethod: envVars.STRIPE_CAPTURE_METHOD,
       supportedCurrencies: parseCurrencies(envVars.STRIPE_SUPPORTED_CURRENCIES),
+      connect: {
+        country: envVars.STRIPE_CONNECT_COUNTRY,
+        refreshUrl: envVars.STRIPE_CONNECT_REFRESH_URL || `${clientUrl}/payouts/onboarding/refresh`,
+        returnUrl: envVars.STRIPE_CONNECT_RETURN_URL || `${clientUrl}/payouts/onboarding/complete`,
+      },
     },
     paynow: {
       integrationId: envVars.PAYNOW_INTEGRATION_ID,

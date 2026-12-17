@@ -10,3 +10,5 @@ module.exports.bookingValidation = require('./booking.validation');
 module.exports.paymentValidation = require('./payment.validation');
 module.exports.payoutValidation = require('./payout.validation');
 module.exports.notificationValidation = require('./notification.validation');
+module.exports.payoutAccountValidation = require('./payoutAccount.validation');
+module.exports.adminValidation = require('./admin.validation');

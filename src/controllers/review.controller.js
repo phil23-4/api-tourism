@@ -3,7 +3,7 @@ const pick = require('../utils/pick');
 const ApiError = require('../utils/ApiError');
 const catchAsync = require('../utils/catchAsync');
 const { Review } = require('../models');
-const { factoryService, reviewService, softDeleteService } = require('../services');
+const { factoryService, reviewService, softDeleteService, auditService } = require('../services');
 
 /**
  * Create a new review.
@@ -68,6 +68,14 @@ const getReviews = catchAsync(async (req, res) => {
   } else {
     filter = pick(req.query, ['rating', 'user', 'attraction', 'tour']);
   }
+  const isAdmin = req.user && req.user.role === 'admin';
+  if (isAdmin && req.query.includeHidden) {
+    // Admins may opt into seeing hidden reviews for moderation.
+  } else if (req.query.status && (isAdmin || req.query.status !== 'hidden')) {
+    filter.status = req.query.status;
+  } else {
+    filter.status = { $ne: 'hidden' };
+  }
   const options = pick(req.query, ['sortBy', 'limit', 'page']);
   const review = await factoryService.queryAll(Review, filter, options);
   res.status(httpStatus.OK).json({ status: 'success', review });
@@ -86,6 +94,9 @@ const getReviews = catchAsync(async (req, res) => {
 const getReview = catchAsync(async (req, res) => {
   const review = await factoryService.getDocById(Review, req.params.reviewId);
   if (!review) {
+    throw new ApiError(httpStatus.NOT_FOUND, 'Review not found');
+  }
+  if (review.status === 'hidden' && req.user.role !== 'admin') {
     throw new ApiError(httpStatus.NOT_FOUND, 'Review not found');
   }
   res.status(httpStatus.OK).json({ status: 'success', review });
@@ -143,4 +154,96 @@ const deleteReview = catchAsync(async (req, res) => {
   res.set('X-Deletion-Batch-Id', result.batchId).status(httpStatus.OK).json({ message: 'review deleted successfully' });
 });
 
-module.exports = { createReview, getReviews, getReview, updateReview, deleteReview };
+/**
+ * Report a review for moderation.
+ */
+const reportReview = catchAsync(async (req, res) => {
+  const { report, review } = await reviewService.reportReview(req.user, req.params.reviewId, req.body);
+  await auditService.recordAuditSafe({
+    action: 'review.reported',
+    resourceType: 'review',
+    resourceId: review._id,
+    actor: req.user,
+    requestId: req.id,
+    metadata: { reportId: report._id, reason: report.reason },
+  });
+  res.status(httpStatus.CREATED).json({ status: 'success', report });
+});
+
+/**
+ * List review reports for the moderation queue (admin only).
+ */
+const listReports = catchAsync(async (req, res) => {
+  const filter = pick(req.query, ['status', 'reason', 'review', 'reporter']);
+  const options = pick(req.query, ['limit', 'page']);
+  options.sortBy = 'createdAt:desc';
+  const reports = await reviewService.listReports(filter, options);
+  res.status(httpStatus.OK).json({ status: 'success', reports });
+});
+
+/**
+ * Resolve or dismiss a review report (admin only).
+ */
+const resolveReport = catchAsync(async (req, res) => {
+  const result = await reviewService.resolveReport(req.user, req.params.reportId, req.body);
+  await auditService.recordAuditSafe({
+    action: 'review.report_resolved',
+    resourceType: 'review_report',
+    resourceId: result.report._id,
+    actor: req.user,
+    requestId: req.id,
+    metadata: {
+      reviewId: result.report.review,
+      status: result.report.status,
+      action: result.action,
+      resolution: result.report.resolution,
+    },
+  });
+  if (result.statusChanged) {
+    await auditService.recordAuditSafe({
+      action: 'review.moderated',
+      resourceType: 'review',
+      resourceId: result.review._id,
+      actor: req.user,
+      requestId: req.id,
+      reason: result.report.resolution || null,
+      metadata: {
+        fromStatus: result.previousStatus,
+        toStatus: result.review.status,
+        reportId: result.report._id,
+      },
+    });
+  }
+  res.status(httpStatus.OK).json({ status: 'success', report: result.report, review: result.review });
+});
+
+/**
+ * Directly change a review's visibility (admin only).
+ */
+const setReviewStatus = catchAsync(async (req, res) => {
+  const result = await reviewService.setReviewStatus(req.user, req.params.reviewId, req.body);
+  if (result.changed) {
+    await auditService.recordAuditSafe({
+      action: 'review.moderated',
+      resourceType: 'review',
+      resourceId: result.review._id,
+      actor: req.user,
+      requestId: req.id,
+      reason: req.body.reason || null,
+      metadata: { fromStatus: result.previousStatus, toStatus: result.review.status },
+    });
+  }
+  res.status(httpStatus.OK).json({ status: 'success', review: result.review });
+});
+
+module.exports = {
+  createReview,
+  getReviews,
+  getReview,
+  updateReview,
+  deleteReview,
+  reportReview,
+  listReports,
+  resolveReport,
+  setReviewStatus,
+};

@@ -82,6 +82,9 @@ const updateUserById = async (userId, updateBody) => {
     throw new ApiError(httpStatus.NOT_FOUND, 'User not found');
   }
   const updates = { ...updateBody };
+  // Role changes go through the dedicated admin role endpoint so the
+  // last-admin guard and audit record always run.
+  delete updates.role;
   if (updates.email) {
     updates.email = String(updates.email).trim().toLowerCase();
     if (await User.isEmailTaken(updates.email, userId)) {
@@ -107,6 +110,32 @@ const updateUserById = async (userId, updateBody) => {
   return user;
 };
 
+/**
+ * Change a user's role. The last active admin cannot be demoted, and the
+ * target's refresh-token sessions are revoked so they re-authenticate under
+ * the new role.
+ * @param {ObjectId} userId
+ * @param {string} role
+ * @returns {Promise<Object>}
+ */
+const updateUserRole = async (userId, role) => {
+  const user = await getUserById(userId);
+  const previousRole = user.role;
+  if (previousRole === role) {
+    return { user, previousRole, changed: false, sessionsRevoked: 0 };
+  }
+  if (previousRole === 'admin' && role !== 'admin') {
+    const otherAdmins = await User.countDocuments({ role: 'admin', _id: { $ne: user._id } });
+    if (otherAdmins === 0) {
+      throw new ApiError(httpStatus.CONFLICT, 'Cannot remove the last admin account', true, '', 'LAST_ADMIN');
+    }
+  }
+  user.role = role;
+  await user.save();
+  const result = await Token.deleteMany({ user: user._id, type: tokenTypes.REFRESH });
+  return { user, previousRole, changed: true, sessionsRevoked: result.deletedCount || 0 };
+};
+
 module.exports = {
   createUser,
   queryUsers,
@@ -115,4 +144,5 @@ module.exports = {
   getUserByEmailIncludingDeleted,
   isUsernameTaken,
   updateUserById,
+  updateUserRole,
 };
