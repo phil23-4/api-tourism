@@ -158,6 +158,10 @@ const envVarsSchema = Joi.object()
     SENTRY_ENVIRONMENT: Joi.string().empty('').optional().description('Sentry environment; defaults to NODE_ENV'),
     RELEASE: Joi.string().empty('').optional().description('Release identifier attached to Sentry events'),
     AUDIT_RETENTION_DAYS: Joi.number().integer().min(1).default(365),
+    BULK_OPERATION_MAX_ITEMS: Joi.number().integer().min(1).max(10000).default(1000),
+    APPROVAL_DEFAULT_TTL_HOURS: Joi.number().integer().min(1).max(720).default(24),
+    EXPORT_RETENTION_DAYS: Joi.number().integer().min(1).max(365).default(7),
+    EXPORT_MAX_ROWS: Joi.number().integer().min(1).max(10000000).default(100000),
     DB_PASSWORD: Joi.string().description('Database password'),
     JWT_SECRET: Joi.string()
       .required()
@@ -328,6 +332,16 @@ module.exports = {
   softDelete: {
     retentionDays: envVars.DELETED_RETENTION_DAYS,
     auditRetentionDays: envVars.AUDIT_RETENTION_DAYS,
+  },
+  operations: {
+    maxItems: envVars.BULK_OPERATION_MAX_ITEMS,
+  },
+  approvals: {
+    defaultTtlHours: envVars.APPROVAL_DEFAULT_TTL_HOURS,
+  },
+  exports: {
+    retentionDays: envVars.EXPORT_RETENTION_DAYS,
+    maxRows: envVars.EXPORT_MAX_ROWS,
   },
   clientUrl,
   publicApiUrl,

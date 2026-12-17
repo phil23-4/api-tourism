@@ -1,7 +1,7 @@
 const passport = require('passport');
 const httpStatus = require('http-status');
 const ApiError = require('../utils/ApiError');
-const { roleRights } = require('../config/roles');
+const roleService = require('../services/role.service');
 
 const verifyCallback = (req, resolve, reject, requiredRights) => async (err, user, info) => {
   if (err || info || !user) {
@@ -11,8 +11,14 @@ const verifyCallback = (req, resolve, reject, requiredRights) => async (err, use
   req.auth = { sessionId: user.$locals && user.$locals.sessionId ? user.$locals.sessionId : null };
 
   if (requiredRights.length) {
-    const userRights = roleRights.get(user.role);
-    const hasRequiredRights = requiredRights.every((requiredRight) => userRights.includes(requiredRight));
+    let userRights;
+    try {
+      userRights = await roleService.getUserPermissions(user);
+    } catch (error) {
+      return reject(error);
+    }
+    req.auth.permissions = [...userRights];
+    const hasRequiredRights = requiredRights.every((requiredRight) => userRights.has(requiredRight));
     if (!hasRequiredRights && req.params.userId !== user.id) {
       return reject(new ApiError(httpStatus.FORBIDDEN, 'Forbidden'));
     }

@@ -34,7 +34,9 @@
     "bookings:expire-holds": "node scripts/expire-booking-holds.js",
     "payments:reconcile": "node scripts/reconcile-payments.js",
     "notifications:send": "node scripts/send-notifications.js",
-    "notifications:schedule": "node scripts/schedule-booking-notifications.js"
+    "notifications:schedule": "node scripts/schedule-booking-notifications.js",
+    "operations:process": "node scripts/process-admin-operations.js",
+    "exports:process": "node scripts/process-exports.js"
   },
   "keywords": [
     "node",

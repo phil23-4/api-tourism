@@ -12,3 +12,6 @@ module.exports.payoutValidation = require('./payout.validation');
 module.exports.notificationValidation = require('./notification.validation');
 module.exports.payoutAccountValidation = require('./payoutAccount.validation');
 module.exports.adminValidation = require('./admin.validation');
+module.exports.bulkOperationValidation = require('./bulkOperation.validation');
+module.exports.approvalValidation = require('./approval.validation');
+module.exports.exportValidation = require('./export.validation');

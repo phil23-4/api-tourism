@@ -49,6 +49,7 @@ const swaggerDef = {
     { name: 'Restore', description: 'Owner-initiated, admin-approved restoration of deleted records' },
     { name: 'Audit', description: 'Append-only administrative audit trail' },
     { name: 'Admin', description: 'Admin dashboard summary and activity feed' },
+    { name: 'Operations', description: 'Bulk operations, four-eyes approvals, and asynchronous exports' },
   ],
 };
 

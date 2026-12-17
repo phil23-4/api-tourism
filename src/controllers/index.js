@@ -13,3 +13,6 @@ module.exports.notificationController = require('./notification.controller');
 module.exports.sessionController = require('./session.controller');
 module.exports.adminController = require('./admin.controller');
 module.exports.payoutAccountController = require('./payoutAccount.controller');
+module.exports.bulkOperationController = require('./bulkOperation.controller');
+module.exports.approvalController = require('./approval.controller');
+module.exports.exportController = require('./export.controller');
