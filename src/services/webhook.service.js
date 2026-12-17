@@ -8,6 +8,7 @@ const ApiError = require('../utils/ApiError');
 const { Payment, Refund, WebhookEvent } = require('../models');
 const paymentService = require('./payment.service');
 const payoutService = require('./payout.service');
+const payoutAccountService = require('./payoutAccount.service');
 const { stripeProvider, paynowProvider } = require('./payments');
 
 const STALE_PROCESSING_MS = 5 * 60 * 1000;
@@ -205,6 +206,10 @@ const processStripeEvent = async (event, requestId) => {
         failureReason: event.type === 'transfer.reversed' ? 'Transfer reversed' : undefined,
       });
       return { payoutId: payout && payout._id, ignored: !payout };
+    }
+    case 'account.updated': {
+      const account = await payoutAccountService.applyAccountUpdate(object, requestId);
+      return { payoutAccountId: account && account._id, ignored: !account };
     }
     default:
       return { ignored: true };

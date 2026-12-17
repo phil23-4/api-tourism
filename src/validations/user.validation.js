@@ -43,6 +43,8 @@ const getReviews = {
     attraction: Joi.string().custom(objectId),
     tour: Joi.string().custom(objectId),
     sortBy: Joi.string().valid('rating', '-rating', 'createdAt', '-createdAt', 'popularity'),
+    status: Joi.string().valid('published', 'flagged', 'hidden'),
+    includeHidden: Joi.boolean(),
     limit: Joi.number().integer().min(1).max(100),
     page: Joi.number().integer().min(1),
   }),
@@ -67,6 +69,42 @@ const deleteUser = {
   }),
 };
 
+const updateUserRole = {
+  params: Joi.object().keys({
+    userId: Joi.string().custom(objectId).required(),
+  }),
+  body: Joi.object().keys({
+    role: Joi.string()
+      .required()
+      .valid(...roles),
+  }),
+};
+
+const resetUserPassword = {
+  params: Joi.object().keys({
+    userId: Joi.string().custom(objectId).required(),
+  }),
+};
+
+const listUserSessions = {
+  params: Joi.object().keys({
+    userId: Joi.string().custom(objectId).required(),
+  }),
+};
+
+const revokeUserSession = {
+  params: Joi.object().keys({
+    userId: Joi.string().custom(objectId).required(),
+    sessionId: Joi.string().custom(objectId).required(),
+  }),
+};
+
+const revokeUserSessions = {
+  params: Joi.object().keys({
+    userId: Joi.string().custom(objectId).required(),
+  }),
+};
+
 module.exports = {
   createUser,
   getUsers,
@@ -74,4 +112,9 @@ module.exports = {
   getReviews,
   updateUser,
   deleteUser,
+  updateUserRole,
+  resetUserPassword,
+  listUserSessions,
+  revokeUserSession,
+  revokeUserSessions,
 };

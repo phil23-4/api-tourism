@@ -48,11 +48,16 @@ and an append-only audit trail.
 - Denormalized rating caches kept in sync whenever reviews change.
 
 **Identity and access**
-- JWT access tokens plus rotating, revocable refresh tokens.
+- JWT access tokens plus rotating, revocable refresh tokens with session listing,
+  per-session revocation, and refresh-token reuse detection.
 - Email verification, password reset, and change-password flows.
 - Role-based authorization (`user`, `guide`, `leadGuide`, `admin`) with
-  server-side ownership checks.
+  server-side ownership checks, admin role changes, and admin-triggered
+  password resets.
 - One profile per user with photo upload and nested contact/emergency details.
+- Review reporting and an admin moderation queue with hide/restore status.
+- Admin dashboard summary and activity feed backed by the audit trail.
+- Stripe Connect Express onboarding for guide/operator payout accounts.
 
 **Lifecycle**
 - `DELETE` soft deletes; records stay recoverable for 90 days by default.
@@ -60,7 +65,8 @@ and an append-only audit trail.
 - Owner-initiated, admin-approved restore of whole deletion batches.
 - Retention-based purge that removes Cloudinary assets, anonymizing users that
   have reviews so the reviews survive.
-- Append-only audit events for every delete, restore, purge, and anonymization.
+- Append-only audit events for content lifecycle, auth, admin, moderation, and
+  payout-account actions.
 
 **Operations and quality**
 - Joi validation on `params`, `query`, and `body`; unknown fields are stripped.
@@ -204,15 +210,17 @@ settings) is documented with defaults in
 
 | Group | Base path | Highlights |
 | --- | --- | --- |
-| Auth | `/v1/auth` | Register, login, logout, refresh, forgot/reset/change password, verify email, account restore |
-| Users | `/v1/users` | Admin CRUD, `/me`, own reviews, deactivation |
-| Profiles | `/v1/profiles` | One profile per user, owner-only access, photo upload |
+| Auth | `/v1/auth` | Register, login, logout, refresh, sessions, forgot/reset/change password, verify email, account restore |
+| Users | `/v1/users` | Admin CRUD, role changes, password resets, session review/revocation, `/me`, own reviews, deactivation |
+| Profiles | `/v1/profiles` | One profile per user, owner or admin access, photo upload |
 | Destinations | `/v1/destinations` | CRUD, radius and distance queries, cascading delete |
 | Attractions | `/v1/attractions` | CRUD, slug lookup, top-5, categories, stats, geo, nested tours/reviews |
 | Tours | `/v1/tours` | CRUD, slug lookup, top-5, stats, monthly plan, geo, nested reviews |
-| Reviews | `/v1/reviews` (+ nested) | One review per user per target, cached ratings |
+| Reviews | `/v1/reviews` (+ nested) | One review per user per target, cached ratings, reporting and admin moderation queue |
 | Restore requests | `/v1/restore-requests` | Owner requests, admin decisions, deleted listing, purge |
 | Audit events | `/v1/audit-events` | Admin-only append-only trail |
+| Admin | `/v1/admin` | Dashboard summary counters and activity/notification feed |
+| Payout accounts | `/v1/payout-accounts` | Stripe Connect Express onboarding and status sync |
 | Health | `/health`, `/ready` | Unversioned liveness and readiness probes |
 
 ### Roles at a glance
@@ -222,7 +230,7 @@ settings) is documented with defaults in
 | `user` | Browse public content, read all reviews, create/update/delete their own reviews, manage their profile, deactivate their account |
 | `guide` | Everything a user can do for their own profile, plus create tours and reviews — but not read, update, or delete reviews |
 | `leadGuide` | Guide capabilities plus the `manageGuides` right (reserved; no routes yet) |
-| `admin` | Full user/content management, restore decisions, audit log, purge. Cannot create reviews or edit others' reviews |
+| `admin` | Full user/content management, role changes, password resets, session revocation, review moderation, restore decisions, audit log, purge. Cannot create reviews or edit others' reviews |
 
 The full rights matrix and the self-service rules for `/users/:userId` are in
 [docs/API.md#authorization](docs/API.md#authorization).

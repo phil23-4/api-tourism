@@ -29,6 +29,12 @@ const tokenSchema = Schema(
       type: Boolean,
       default: false,
     },
+    // Session metadata for refresh-token-backed sessions. Access tokens carry
+    // the same session id in their `sid` claim so revocation takes effect
+    // immediately instead of waiting for the access token to expire.
+    userAgent: { type: String, default: null },
+    ipAddress: { type: String, default: null },
+    lastUsedAt: { type: Date, default: null },
   },
   {
     timestamps: true,

@@ -20,6 +20,32 @@ router
   .post(auth('manageUsers'), validate(userValidation.createUser), userController.createUser)
   .get(auth('getUsers'), validate(userValidation.getUsers), userController.getUsers);
 
+router.patch('/:userId/role', auth('manageUsers'), validate(userValidation.updateUserRole), userController.updateUserRole);
+router.post(
+  '/:userId/reset-password',
+  auth('manageUsers'),
+  validate(userValidation.resetUserPassword),
+  userController.resetUserPassword
+);
+router.get(
+  '/:userId/sessions',
+  auth('manageUsers'),
+  validate(userValidation.listUserSessions),
+  userController.getUserSessions
+);
+router.delete(
+  '/:userId/sessions',
+  auth('manageUsers'),
+  validate(userValidation.revokeUserSessions),
+  userController.revokeUserSessions
+);
+router.delete(
+  '/:userId/sessions/:sessionId',
+  auth('manageUsers'),
+  validate(userValidation.revokeUserSession),
+  userController.revokeUserSession
+);
+
 router
   .route('/:userId')
   .get(auth('getUsers'), validate(userValidation.getUser), userController.getUser)

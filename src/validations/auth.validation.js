@@ -1,5 +1,5 @@
 const Joi = require('joi');
-const { password } = require('./custom.validation');
+const { password, objectId } = require('./custom.validation');
 const { username, email } = require('./common.validation');
 
 const register = {
@@ -73,6 +73,18 @@ const changePassword = {
   }),
 };
 
+const revokeSession = {
+  params: Joi.object().keys({
+    sessionId: Joi.string().custom(objectId).required(),
+  }),
+};
+
+const revokeAllSessions = {
+  query: Joi.object().keys({
+    keepCurrent: Joi.boolean().default(true),
+  }),
+};
+
 module.exports = {
   register,
   login,
@@ -84,4 +96,6 @@ module.exports = {
   accountRestoreRequest,
   accountRestoreConfirm,
   changePassword,
+  revokeSession,
+  revokeAllSessions,
 };

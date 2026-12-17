@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const httpStatus = require('http-status');
 const jwt = require('jsonwebtoken');
 const moment = require('moment');
+const mongoose = require('mongoose');
 const config = require('../config/config');
 const ApiError = require('../utils/ApiError');
 const userService = require('./user.service');
@@ -29,9 +30,10 @@ const getVerifyOptions = () => {
  * @param {string} type
  * @param {string} [secret]
  * @param {Date} [passwordChangedAt]
+ * @param {Object} [extraClaims] - Additional JWT claims (for example the session id)
  * @returns {string}
  */
-const generateToken = (userId, expires, type, secret = config.jwt.secret, passwordChangedAt) => {
+const generateToken = (userId, expires, type, secret = config.jwt.secret, passwordChangedAt, extraClaims = {}) => {
   const payload = {
     sub: userId,
     iat: moment().unix(),
@@ -39,6 +41,7 @@ const generateToken = (userId, expires, type, secret = config.jwt.secret, passwo
     type,
     jti: crypto.randomUUID(),
     pwdAt: passwordChangedAt ? new Date(passwordChangedAt).getTime() : 0,
+    ...extraClaims,
   };
   return jwt.sign(payload, secret, getSignOptions());
 };
@@ -50,15 +53,17 @@ const generateToken = (userId, expires, type, secret = config.jwt.secret, passwo
  * @param {Moment} expires
  * @param {string} type
  * @param {boolean} [blacklisted]
+ * @param {Object} [extra] - Additional session fields (userAgent, ipAddress, lastUsedAt)
  * @returns {Promise<Token>}
  */
-const saveToken = async (token, userId, expires, type, blacklisted = false) => {
+const saveToken = async (token, userId, expires, type, blacklisted = false, extra = {}) => {
   const tokenDoc = await Token.create({
     token,
     user: userId,
     expires: expires.toDate(),
     type,
     blacklisted,
+    ...extra,
   });
   return tokenDoc;
 };
@@ -98,15 +103,39 @@ const isTokenPasswordCurrent = (token, user) => {
 /**
  * Generate auth tokens
  * @param {User} user
+ * @param {Object} [context] - Session context (sessionId, userAgent, ipAddress)
  * @returns {Promise<Object>}
  */
-const generateAuthTokens = async (user) => {
+const generateAuthTokens = async (user, context = {}) => {
   const accessTokenExpires = moment().add(config.jwt.accessExpirationMinutes, 'minutes');
-  const accessToken = generateToken(user.id, accessTokenExpires, tokenTypes.ACCESS, undefined, user.passwordChangedAt);
-
   const refreshTokenExpires = moment().add(config.jwt.refreshExpirationDays, 'days');
-  const refreshToken = generateToken(user.id, refreshTokenExpires, tokenTypes.REFRESH, undefined, user.passwordChangedAt);
-  await saveToken(refreshToken, user.id, refreshTokenExpires, tokenTypes.REFRESH);
+  const sessionId = context.sessionId || new mongoose.Types.ObjectId();
+  const sid = sessionId.toString();
+  const accessToken = generateToken(user.id, accessTokenExpires, tokenTypes.ACCESS, undefined, user.passwordChangedAt, {
+    sid,
+  });
+  const refreshToken = generateToken(user.id, refreshTokenExpires, tokenTypes.REFRESH, undefined, user.passwordChangedAt, {
+    sid,
+  });
+
+  // Refresh rotation reuses the same session document so the session list and
+  // access-token linkage stay stable across token refreshes.
+  await Token.findOneAndUpdate(
+    { _id: sessionId },
+    {
+      $set: {
+        token: refreshToken,
+        user: user.id,
+        expires: refreshTokenExpires.toDate(),
+        type: tokenTypes.REFRESH,
+        blacklisted: false,
+        userAgent: context.userAgent || null,
+        ipAddress: context.ipAddress || null,
+        lastUsedAt: new Date(),
+      },
+    },
+    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
+  );
 
   return {
     access: {

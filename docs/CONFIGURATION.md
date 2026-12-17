@@ -216,6 +216,9 @@ and an explicit `USD`/`ZiG` currency.
 | `STRIPE_WEBHOOK_SECRET` | For Stripe webhooks | — | Signing secret for `/v1/webhooks/stripe` |
 | `STRIPE_CAPTURE_METHOD` | No | `automatic` | `automatic` charges immediately; `manual` authorizes and requires `POST /v1/payments/:id/capture` |
 | `STRIPE_SUPPORTED_CURRENCIES` | No | `USD` | Comma-separated currencies offered by the Stripe adapter |
+| `STRIPE_CONNECT_COUNTRY` | No | `ZW` | ISO country for Stripe Connect Express payout accounts |
+| `STRIPE_CONNECT_REFRESH_URL` | No | `CLIENT_URL` + `/payouts/onboarding/refresh` | Where Stripe returns when an onboarding link expires |
+| `STRIPE_CONNECT_RETURN_URL` | No | `CLIENT_URL` + `/payouts/onboarding/complete` | Where Stripe returns after onboarding |
 | `PAYNOW_INTEGRATION_ID` | For Paynow | — | Paynow integration id |
 | `PAYNOW_INTEGRATION_KEY` | For Paynow | — | Paynow integration key used to sign and verify hashes |
 | `PAYNOW_RESULT_URL` | For Paynow | `PUBLIC_API_URL` + `/webhooks/paynow` | Public API URL Paynow posts status updates to; must be internet-reachable |

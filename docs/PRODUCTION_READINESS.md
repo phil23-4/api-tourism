@@ -10,10 +10,18 @@ production-readiness review into small, reviewable work items.
   and link the PR in the same change that completes it.
 - Keep PRs focused: one P0 theme per PR where possible.
 
-Last reviewed: 2026-12-12.
+Last reviewed: 2026-12-17.
 
 ## Progress log
 
+- **2026-12-17 — P2 trust/admin hardening:** review reporting plus an admin
+  moderation queue with review status (`published`/`flagged`/`hidden`), admin
+  role-change and password-reset endpoints, admin profile edit/delete, session
+  listing/revocation (self and admin) with access-token/session linkage and
+  refresh-token reuse detection, audit events across auth/admin/moderation/
+  payout-account actions, an admin dashboard summary plus audit-backed activity
+  feed, and Stripe Connect Express onboarding for payout accounts. Result: 50
+  suites / 443 tests pass. Admin MFA remains open.
 - **2026-12-11 — P0.1 (PR [#1](https://github.com/phil23-4/api-tourism/pull/1),
   `feat/p0-production-hardening`):** production config validation
   (JWT/CORS/trust proxy), `CLIENT_URL` email links, review-target and
@@ -326,13 +334,15 @@ All of these must be true before calling the API production-ready:
 - [ ] Full-text/Atlas Search across destinations, attractions, and tours,
       with filters for dates, price, duration, rating, and category.
 - [ ] Autocomplete and "similar tours" recommendations.
-- [ ] Reviews tied to completed bookings ("verified traveller"), reporting,
+- [x] Reviews tied to completed bookings ("verified traveller"), reporting,
       and an admin moderation queue.
 - [ ] Guide/operator verification: licence, languages, specialties,
       availability, and ratings.
 - [ ] Favourites/wishlists, itineraries, and recently viewed.
-- [ ] Admin MFA, session listing/revocation, and refresh-token reuse detection.
-- [ ] Audit events for auth and admin actions, not only content lifecycle.
+- [~] Admin MFA, session listing/revocation, and refresh-token reuse detection.
+      Session listing/revocation (self-service and admin) and refresh-token
+      reuse detection are implemented; admin MFA remains open.
+- [x] Audit events for auth and admin actions, not only content lifecycle.
 
 ## P3 — Platform and scale
 

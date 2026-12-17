@@ -2,6 +2,7 @@ const express = require('express');
 const validate = require('../../middlewares/validate');
 const authValidation = require('../../validations/auth.validation');
 const authController = require('../../controllers/auth.controller');
+const sessionController = require('../../controllers/session.controller');
 const auth = require('../../middlewares/auth');
 const { registerLimiter } = require('../../middlewares/rateLimiter');
 
@@ -22,6 +23,9 @@ router.post('/reset-password', validate(authValidation.resetPassword), authContr
 router.patch('/change-password', auth(), validate(authValidation.changePassword), authController.changePassword);
 router.post('/send-verification-email', auth(), authController.sendVerificationEmail);
 router.post('/verify-email', validate(authValidation.verifyEmail), authController.verifyEmail);
+router.get('/sessions', auth(), sessionController.getSessions);
+router.delete('/sessions', auth(), validate(authValidation.revokeAllSessions), sessionController.revokeAllSessions);
+router.delete('/sessions/:sessionId', auth(), validate(authValidation.revokeSession), sessionController.revokeSession);
 
 module.exports = router;
 
