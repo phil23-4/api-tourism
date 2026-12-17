@@ -13,6 +13,7 @@ const config = require('./config/config');
 const logger = require('./config/logger');
 const models = require('./models');
 const retry = require('./utils/retry');
+const roleService = require('./services/role.service');
 
 let server;
 let shuttingDown = false;
@@ -77,6 +78,8 @@ const start = async () => {
   // Build/verify indexes before accepting traffic (unique, TTL, and 2dsphere).
   await Promise.all(Object.values(models).map((model) => model.init()));
   logger.info('Database indexes ready');
+  await roleService.ensureBuiltInRoles();
+  logger.info('Built-in roles ready');
 
   server = app.listen(config.port, () => {
     logger.info(`Listening on port ${config.port}`);

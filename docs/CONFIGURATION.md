@@ -103,6 +103,10 @@ than the real proxy chain, or clients can spoof `X-Forwarded-For`.
 | `MONGODB_SERVER_SELECTION_TIMEOUT_MS` | No | `5000` | Server selection timeout per attempt |
 | `DELETED_RETENTION_DAYS` | No | `90` | How long soft-deleted records remain restorable before purge |
 | `AUDIT_RETENTION_DAYS` | No | `365` | Audit-event lifetime (TTL index) |
+| `BULK_OPERATION_MAX_ITEMS` | No | `1000` | Maximum targets resolved for one bulk action |
+| `APPROVAL_DEFAULT_TTL_HOURS` | No | `24` | Default lifetime of a four-eyes approval request |
+| `EXPORT_RETENTION_DAYS` | No | `7` | How long completed export files remain downloadable |
+| `EXPORT_MAX_ROWS` | No | `100000` | Default row cap for an export; exporters may set a lower cap |
 | `DB_PASSWORD` | No | — | Declared for legacy tooling; **not used by application code** |
 
 Runtime behavior:

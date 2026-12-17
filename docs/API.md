@@ -153,6 +153,19 @@ Notes:
   management) re-check the admin role explicitly because the auth middleware
   lets callers through on their own `:userId`.
 
+### Granular permissions
+
+New administrative routes use `authorize(...permissions)` instead of the
+legacy right names. Permissions are defined in `src/config/permissions.js`
+(for example `operations.read`, `operations.create`, `approvals.decide`,
+`exports.create`, and `audit.export`). A `Role` document stores a role's
+permissions, while the legacy rights above remain accepted during migration.
+The built-in roles are synchronized from code at application startup. Custom
+roles can be stored in the collection, but assigning them to users is a
+separate follow-up. Unlike `auth()`, `authorize()` never grants access because
+the caller's id matches a `:userId` parameter; ownership stays an explicit
+service-layer check.
+
 ## Conventions
 
 ### Content types
@@ -476,6 +489,19 @@ refer to the matrix above.
 | GET | `/v1/audit-events` | Auth | `manageUsers` |
 | GET | `/v1/admin/summary` | Auth | `manageUsers` (admin) |
 | GET | `/v1/admin/notifications` | Auth | `manageUsers` (admin) |
+| GET | `/v1/admin/bulk-operations` | Auth | `operations.read` |
+| POST | `/v1/admin/bulk-operations` | Auth | `operations.create` |
+| GET | `/v1/admin/bulk-operations/:operationId` | Auth | `operations.read` |
+| POST | `/v1/admin/bulk-operations/:operationId/retry` | Auth | `operations.create` |
+| POST | `/v1/admin/bulk-operations/:operationId/cancel` | Auth | `operations.cancel` |
+| GET | `/v1/admin/approvals` | Auth | `approvals.read` |
+| GET | `/v1/admin/approvals/:approvalId` | Auth | `approvals.read` |
+| POST | `/v1/admin/approvals/:approvalId/approve` | Auth | `approvals.decide` |
+| POST | `/v1/admin/approvals/:approvalId/reject` | Auth | `approvals.decide` |
+| GET | `/v1/admin/exports` | Auth | `exports.read` |
+| POST | `/v1/admin/exports` | Auth | `exports.create` |
+| GET | `/v1/admin/exports/:exportId` | Auth | `exports.read` |
+| GET | `/v1/admin/exports/:exportId/download` | Auth | `exports.download` |
 
 Geo endpoints are listed in their resource sections; nested tours/reviews share
 the same handlers as their flat counterparts.

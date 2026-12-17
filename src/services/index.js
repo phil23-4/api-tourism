@@ -20,3 +20,7 @@ module.exports.auditService = require('./audit.service');
 module.exports.sessionService = require('./session.service');
 module.exports.payoutAccountService = require('./payoutAccount.service');
 module.exports.adminService = require('./admin.service');
+module.exports.roleService = require('./role.service');
+module.exports.bulkOperationService = require('./bulkOperation.service');
+module.exports.approvalService = require('./approval.service');
+module.exports.exportService = require('./export.service');

@@ -161,6 +161,8 @@ data anywhere real. See [docs/OPERATIONS.md#seed-data](docs/OPERATIONS.md#seed-d
 | `NODE_ENV=production node scripts/expire-booking-holds.js` | Release expired pending booking holds |
 | `NODE_ENV=production node scripts/schedule-booking-notifications.js` | Enqueue due reminders and review requests |
 | `NODE_ENV=production node scripts/send-notifications.js` | Send pending notification-outbox emails |
+| `NODE_ENV=production node scripts/process-admin-operations.js` | Process queued bulk operations and expire approvals |
+| `NODE_ENV=production node scripts/process-exports.js` | Generate queued exports and remove expired files |
 | `NODE_ENV=production node scripts/reconcile-payments.js` | Poll stale payments and pending refunds (cron) |
 | `NODE_ENV=production node scripts/backfill-created-by.js <adminUserId>` | Assign legacy content ownership |
 | `NODE_ENV=production node scripts/backfill-author-snapshots.js` | Backfill review author snapshots |
@@ -219,7 +221,7 @@ settings) is documented with defaults in
 | Reviews | `/v1/reviews` (+ nested) | One review per user per target, cached ratings, reporting and admin moderation queue |
 | Restore requests | `/v1/restore-requests` | Owner requests, admin decisions, deleted listing, purge |
 | Audit events | `/v1/audit-events` | Admin-only append-only trail |
-| Admin | `/v1/admin` | Dashboard summary counters and activity/notification feed |
+| Admin | `/v1/admin` | Dashboard summary, activity feed, bulk operations, four-eyes approvals, and exports |
 | Payout accounts | `/v1/payout-accounts` | Stripe Connect Express onboarding and status sync |
 | Health | `/health`, `/ready` | Unversioned liveness and readiness probes |
 
@@ -234,6 +236,12 @@ settings) is documented with defaults in
 
 The full rights matrix and the self-service rules for `/users/:userId` are in
 [docs/API.md#authorization](docs/API.md#authorization).
+
+New administrative routes use granular permissions such as `operations.create`,
+`approvals.decide`, and `exports.download`. The permission catalogue lives in
+`src/config/permissions.js`; built-in roles are seeded into the `Role`
+collection at startup. The legacy rights above remain supported while routes
+migrate.
 
 ## Project structure
 

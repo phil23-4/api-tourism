@@ -153,6 +153,8 @@ MongoDB lock, so overlapping runs of those are safe.
 | Expire booking holds | `NODE_ENV=production node scripts/expire-booking-holds.js` | Every minute (or every 5 minutes) |
 | Send notification outbox | `NODE_ENV=production node scripts/send-notifications.js` | Every minute, or as a supervised worker |
 | Schedule booking reminders/reviews | `NODE_ENV=production node scripts/schedule-booking-notifications.js` | Every 5–15 minutes |
+| Process admin operations and expiry | `NODE_ENV=production node scripts/process-admin-operations.js` | Every minute, or as a supervised worker |
+| Process admin exports | `NODE_ENV=production node scripts/process-exports.js` | Every minute, or as a supervised worker |
 | Reconcile payments | `NODE_ENV=production node scripts/reconcile-payments.js` | Every 5–15 minutes |
 
 Example crontab:
@@ -166,12 +168,22 @@ Example crontab:
 * * * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/expire-booking-holds.js >> /var/log/api-tourism-booking-holds.log 2>&1
 */10 * * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/schedule-booking-notifications.js >> /var/log/api-tourism-notification-schedule.log 2>&1
 * * * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/send-notifications.js >> /var/log/api-tourism-notifications.log 2>&1
+* * * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/process-admin-operations.js >> /var/log/api-tourism-operations.log 2>&1
+* * * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/process-exports.js >> /var/log/api-tourism-exports.log 2>&1
 # every 5 minutes (after payments are enabled)
 */5 * * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/reconcile-payments.js >> /var/log/api-tourism-payments.log 2>&1
 ```
 
 Behavior to expect:
 
+- **Admin operations** claims queued `BulkOperation` rows, runs their
+  registered action handlers, records per-item success/failure, and expires
+  stale approval requests. It holds the `operations:process` lock and updates
+  the matching `JobHeartbeat`.
+- **Exports** claims queued `ExportJob` rows, writes the generated file to the
+  MongoDB GridFS `exports` bucket, records a SHA-256 checksum and row count,
+  and removes files after `EXPORT_RETENTION_DAYS`. It holds the
+  `exports:process` lock.
 - **Purge** only touches records whose `deletedAt` is older than
   `DELETED_RETENTION_DAYS`, skips records with pending restore requests, removes
   Cloudinary assets, anonymizes users with reviews (reviews are retained), and is

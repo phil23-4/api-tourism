@@ -8,6 +8,8 @@ const ApiError = require('../utils/ApiError');
 const emailService = require('./email.service');
 const smsProvider = require('./notifications/sms.provider');
 const whatsappProvider = require('./notifications/whatsapp.provider');
+const templateResolver = require('./notifications/templateResolver');
+const { renderCodeTemplate } = require('./notifications/templateRegistry');
 const { Booking, Notification, Profile, Refund, User } = require('../models');
 
 const PREFERENCE_BY_TYPE = {
@@ -110,8 +112,6 @@ const unsubscribeUrlFor = (userId, type) =>
     createUnsubscribeToken(userId, unsubscribeScopeForType(type))
   )}`;
 
-const money = (amountMinor, currency) => `${currency} ${(Number(amountMinor || 0) / 100).toFixed(2)}`;
-
 const formatDate = (value) => {
   if (!value) return 'the selected date';
   return new Date(value).toISOString().slice(0, 10);
@@ -135,65 +135,13 @@ const bookingPayload = (booking) => ({
   reviewUrl: booking.tour && booking.tour.slug ? `${config.clientUrl}/tours/${booking.tour.slug}#reviews` : config.clientUrl,
 });
 
-const render = (notification) => {
-  const payload = notification.payload || {};
-  const total = money(payload.totalPriceMinor, payload.currency);
-  const greeting = `Dear ${payload.customerName || 'traveller'},`;
-  const footer =
-    notification.channel === 'email' && (payload.preferencesUrl || payload.unsubscribeUrl)
-      ? `\n\nManage email preferences: ${payload.preferencesUrl || config.clientUrl}${
-          payload.unsubscribeUrl ? `\nUnsubscribe: ${payload.unsubscribeUrl}` : ''
-        }`
-      : '';
-  const common = `\n\nBooking reference: ${payload.reference}\nTour: ${payload.tourName}\nDeparture: ${payload.departureDate}\nTravellers: ${payload.partySize}\nTotal: ${total}${footer}`;
-
-  switch (notification.type) {
-    case 'booking.created':
-      return {
-        subject: `Booking received: ${payload.tourName}`,
-        text: `${greeting}\n\nYour booking has been received.${common}\n\nYour places are held until ${
-          payload.holdExpiresAt || 'the payment window closes'
-        }. Complete payment to confirm your booking.\n\nIf you did not make this booking, contact support.`,
-      };
-    case 'booking.confirmed':
-      return {
-        subject: `Booking confirmed: ${payload.tourName}`,
-        text: `${greeting}\n\nYour booking is confirmed.${common}\n\nWe look forward to seeing you.\n\nIf you did not make this booking, contact support.`,
-      };
-    case 'booking.cancelled':
-      return {
-        subject: `Booking cancelled: ${payload.tourName}`,
-        text: `${greeting}\n\nYour booking has been cancelled.${common}\n\nReason: ${
-          payload.cancellationReason || 'Not provided'
-        }\nRefund status: ${
-          payload.refundAmountMinor > 0 ? `${money(payload.refundAmountMinor, payload.currency)} eligible` : 'No refund due'
-        }\n\nIf you have questions, contact support.`,
-      };
-    case 'booking.reminder':
-      return {
-        subject: `Trip reminder: ${payload.tourName}`,
-        text: `${greeting}\n\nYour trip is coming up.${common}\n\nPlease have your booking reference ready when you meet your guide.\n\nIf you have questions, contact support.`,
-      };
-    case 'booking.review_request':
-      return {
-        subject: `How was your trip: ${payload.tourName}?`,
-        text: `${greeting}\n\nWe hope you enjoyed your trip.${common}\n\nLeave a review: ${payload.reviewUrl}\n\nYour feedback helps future travellers and the local guides.`,
-      };
-    case 'booking.refunded':
-      return {
-        subject: `Refund processed: ${payload.tourName}`,
-        text: `${greeting}\n\nA refund of ${money(
-          payload.refundAmountMinor,
-          payload.currency
-        )} has been processed.${common}\n\nIt may take several business days to appear on your statement.\n\nIf you have questions, contact support.`,
-      };
-    default:
-      return {
-        subject: 'Booking update',
-        text: `${greeting}\n\nThere is an update to your booking.${common}`,
-      };
-  }
-};
+// Synchronous compatibility helper for code-only rendering. Delivery uses the
+// async resolver so published NotificationTemplate records can override it.
+const render = (notification) =>
+  renderCodeTemplate(notification) || {
+    subject: 'Notification',
+    text: (notification.payload && (notification.payload.message || notification.payload.text)) || '',
+  };
 
 const enqueue = async (notification) => {
   const now = new Date();
@@ -203,7 +151,7 @@ const enqueue = async (notification) => {
       {
         $setOnInsert: {
           ...notification,
-          maxAttempts: config.notifications.maxAttempts,
+          maxAttempts: notification.maxAttempts || config.notifications.maxAttempts,
           status: 'pending',
           attempts: 0,
           nextAttemptAt: now,
@@ -215,6 +163,41 @@ const enqueue = async (notification) => {
     if (error.code === 11000) return Notification.findOne({ dedupeKey: notification.dedupeKey });
     throw error;
   }
+};
+
+/**
+ * Generic outbox entry point. Callers must provide a stable dedupe key so a
+ * retried request cannot enqueue the same message twice.
+ */
+const enqueueGenericNotification = async ({
+  type,
+  channel = 'email',
+  recipient,
+  template,
+  payload = {},
+  dedupeKey,
+  booking = null,
+  user = null,
+  locale = 'en',
+  respectPreferences = true,
+  maxAttempts,
+}) => {
+  if (!dedupeKey) {
+    throw new ApiError(httpStatus.BAD_REQUEST, 'A dedupeKey is required', true, '', 'NOTIFICATION_DEDUPE_KEY_REQUIRED');
+  }
+  return enqueue({
+    type,
+    channel,
+    recipient,
+    template: template || type,
+    payload,
+    dedupeKey,
+    booking,
+    user,
+    locale,
+    respectPreferences,
+    ...(maxAttempts ? { maxAttempts } : {}),
+  });
 };
 
 const CHANNELS = ['email', 'sms', 'whatsapp'];
@@ -426,7 +409,11 @@ const processOne = async () => {
   if (!notification) return null;
 
   try {
-    if (notification.user && !(await isNotificationAllowed(notification.user, notification.type))) {
+    if (
+      notification.respectPreferences !== false &&
+      notification.user &&
+      !(await isNotificationAllowed(notification.user, notification.type, notification.channel))
+    ) {
       await Notification.updateOne(
         { _id: notification._id, status: 'processing', lockId },
         { $set: { status: 'skipped', lockedAt: null, lockId: null, lastError: 'Recipient opted out' } }
@@ -434,13 +421,23 @@ const processOne = async () => {
       return 'skipped';
     }
 
-    const rendered = render(notification);
+    const rendered = await templateResolver.resolveTemplate({
+      templateKey: notification.template || notification.type,
+      channel: notification.channel,
+      locale: notification.locale,
+      payload: notification.payload || {},
+    });
     if (notification.channel === 'sms') {
       await smsProvider.sendSms(notification.recipient, rendered.text);
     } else if (notification.channel === 'whatsapp') {
       await whatsappProvider.sendWhatsApp(notification.recipient, rendered.text);
     } else {
-      await emailService.sendEmail(notification.recipient, rendered.subject, rendered.text);
+      await emailService.sendEmail(
+        notification.recipient,
+        rendered.subject || 'Notification',
+        rendered.text,
+        rendered.html || undefined
+      );
     }
     await Notification.updateOne(
       { _id: notification._id, status: 'processing', lockId },
@@ -481,6 +478,7 @@ const processPending = async (limit = config.notifications.batchSize) => {
 
 module.exports = {
   enqueue,
+  enqueueGenericNotification,
   enqueueBookingNotification,
   enqueueRefundNotification,
   enqueueRefundNotifications,

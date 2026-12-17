@@ -16,10 +16,12 @@ if (config.env !== 'test') {
  * @param {string} to
  * @param {string} subject
  * @param {string} text
+ * @param {string} [html]
  * @returns {Promise}
  */
-const sendEmail = async (to, subject, text) => {
+const sendEmail = async (to, subject, text, html) => {
   const msg = { from: config.email.from, to, subject, text };
+  if (html) msg.html = html;
   await transport.sendMail(msg);
 };
 
