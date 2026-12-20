@@ -23,4 +23,13 @@ const getNotification = {
   }),
 };
 
-module.exports = { listNotifications, getNotification };
+const retryNotification = {
+  ...getNotification,
+  body: Joi.object()
+    .keys({
+      reason: Joi.string().trim().max(1000).allow(null),
+    })
+    .default({}),
+};
+
+module.exports = { listNotifications, getNotification, retryNotification };

@@ -1,4 +1,4 @@
-/* eslint-disable no-param-reassign */
+/* eslint-disable no-param-reassign, no-use-before-define */
 const crypto = require('crypto');
 const mongoose = require('mongoose');
 const httpStatus = require('http-status');
@@ -9,6 +9,7 @@ const { Payment, Refund, WebhookEvent } = require('../models');
 const paymentService = require('./payment.service');
 const payoutService = require('./payout.service');
 const payoutAccountService = require('./payoutAccount.service');
+const auditService = require('./audit.service');
 const { stripeProvider, paynowProvider } = require('./payments');
 
 const STALE_PROCESSING_MS = 5 * 60 * 1000;
@@ -19,6 +20,7 @@ const eventExpiry = () => new Date(Date.now() + config.payments.webhookRetention
 
 const beginEvent = async ({ provider, eventId, type, rawBody }) => {
   const hash = payloadHash(rawBody);
+  const storedPayload = Buffer.isBuffer(rawBody) ? rawBody.toString('utf8') : String(rawBody || '');
   try {
     const event = await WebhookEvent.create({
       provider,
@@ -27,12 +29,13 @@ const beginEvent = async ({ provider, eventId, type, rawBody }) => {
       status: 'processing',
       attempts: 1,
       payloadHash: hash,
+      payload: storedPayload,
       expireAt: eventExpiry(),
     });
     return { event, replay: false };
   } catch (error) {
     if (error.code !== 11000) throw error;
-    const existing = await WebhookEvent.findOne({ provider, eventId });
+    const existing = await WebhookEvent.findOne({ provider, eventId }).select('+payload');
     if (!existing) throw error;
 
     if (existing.payloadHash && existing.payloadHash !== hash) {
@@ -58,8 +61,103 @@ const beginEvent = async ({ provider, eventId, type, rawBody }) => {
     existing.attempts += 1;
     existing.error = null;
     existing.payloadHash = hash;
+    if (!existing.payload) existing.payload = storedPayload;
     await existing.save();
     return { event: existing, replay: false };
+  }
+};
+
+const markReplayFailure = async (event, actor, requestId, error) => {
+  event.status = 'failed';
+  event.error = String((error && error.message) || error || 'Replay failed').slice(0, 500);
+  event.processedAt = new Date();
+  await event.save();
+  await auditService.recordAuditSafe({
+    action: 'webhook.replay_failed',
+    resourceType: 'webhook_event',
+    resourceId: event._id,
+    actor,
+    requestId,
+    metadata: { provider: event.provider, eventId: event.eventId, error: event.error },
+  });
+};
+
+const replayEvent = async ({ webhookEventId, actor, requestId = null, reason = null }) => {
+  const now = new Date();
+  const current = await WebhookEvent.findById(webhookEventId).select('status payload').lean();
+  if (!current) {
+    throw new ApiError(httpStatus.NOT_FOUND, 'Webhook event not found', true, '', 'WEBHOOK_EVENT_NOT_FOUND');
+  }
+  if (current.status !== 'failed') {
+    throw new ApiError(
+      httpStatus.CONFLICT,
+      'Only failed webhook events can be replayed',
+      true,
+      '',
+      'WEBHOOK_EVENT_NOT_REPLAYABLE'
+    );
+  }
+  if (!current.payload) {
+    throw new ApiError(
+      httpStatus.CONFLICT,
+      'Webhook payload is no longer available',
+      true,
+      '',
+      'WEBHOOK_PAYLOAD_UNAVAILABLE'
+    );
+  }
+  const event = await WebhookEvent.findOneAndUpdate(
+    { _id: webhookEventId, status: 'failed' },
+    {
+      $set: {
+        status: 'processing',
+        error: null,
+        lastReplayedAt: now,
+        lastReplayedBy: actor ? actor._id || actor.id : null,
+      },
+      $inc: { attempts: 1, replayCount: 1 },
+    },
+    { returnDocument: 'after' }
+  ).select('+payload');
+  if (!event) {
+    throw new ApiError(httpStatus.CONFLICT, 'Webhook event changed concurrently', true, '', 'WEBHOOK_EVENT_NOT_REPLAYABLE');
+  }
+  if (event.payloadHash && payloadHash(event.payload) !== event.payloadHash) {
+    const error = new Error('Stored webhook payload failed integrity validation');
+    await markReplayFailure(event, actor, requestId, error);
+    throw new ApiError(httpStatus.CONFLICT, error.message, true, '', 'WEBHOOK_PAYLOAD_INTEGRITY_FAILED');
+  }
+
+  try {
+    let status;
+    let paymentId = null;
+    if (event.provider === 'stripe') {
+      const parsed = JSON.parse(event.payload);
+      const result = await processStripeEvent(parsed, requestId);
+      status = result.ignored ? 'ignored' : 'processed';
+      paymentId = result.paymentId || null;
+    } else if (event.provider === 'paynow') {
+      const parsed = paynowProvider.parseWebhook(Buffer.from(event.payload, 'utf8'), { verify: false });
+      const result = await processPaynowEvent(parsed, requestId);
+      status = result.ignored ? 'ignored' : 'processed';
+      paymentId = result.paymentId || null;
+    } else {
+      throw new Error(`Unsupported webhook provider: ${event.provider}`);
+    }
+    await finishEvent(event, status, { paymentId });
+    await auditService.recordAuditSafe({
+      action: 'webhook.replayed',
+      resourceType: 'webhook_event',
+      resourceId: event._id,
+      actor,
+      requestId,
+      reason,
+      metadata: { provider: event.provider, eventId: event.eventId, status, replayCount: event.replayCount },
+    });
+    return event;
+  } catch (error) {
+    await markReplayFailure(event, actor, requestId, error);
+    throw error;
   }
 };
 
@@ -345,5 +443,6 @@ module.exports = {
   handlePaynowWebhook,
   processStripeEvent,
   processPaynowEvent,
+  replayEvent,
   _internal: { beginEvent, finishEvent, payloadHash },
 };

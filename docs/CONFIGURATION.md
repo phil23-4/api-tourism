@@ -110,6 +110,7 @@ than the real proxy chain, or clients can spoof `X-Forwarded-For`.
 | `APPROVAL_DEFAULT_TTL_HOURS` | No | `24` | Default lifetime of a four-eyes approval request |
 | `EXPORT_RETENTION_DAYS` | No | `7` | How long completed export files remain downloadable |
 | `EXPORT_MAX_ROWS` | No | `100000` | Default row cap for an export; exporters may set a lower cap |
+| `MEDIA_ORPHAN_GRACE_HOURS` | No | `24` | Minimum age of an unreferenced media asset before orphan cleanup can delete it |
 | `DB_PASSWORD` | No | — | Declared for legacy tooling; **not used by application code** |
 
 Runtime behavior:

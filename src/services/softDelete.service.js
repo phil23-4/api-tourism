@@ -624,6 +624,203 @@ const purgeResource = async ({ type, id, actor, requestId, retentionDays }) => {
   return { purgedCount };
 };
 
+const loadBatchDocuments = async (batchId) => {
+  const filter = { deletionBatchId: batchId, deletedAt: { $ne: null } };
+  const [users, profiles, destinations, attractions, tours, reviews] = await Promise.all([
+    User.find(filter).setOptions({ includeDeleted: true }),
+    Profile.find(filter).setOptions({ includeDeleted: true }),
+    Destination.find(filter).setOptions({ includeDeleted: true }),
+    Attraction.find(filter).setOptions({ includeDeleted: true }),
+    Tour.find(filter).setOptions({ includeDeleted: true }),
+    Review.find(filter).setOptions({ includeDeleted: true }),
+  ]);
+  return {
+    user: users,
+    profile: profiles,
+    destination: destinations,
+    attraction: attractions,
+    tour: tours,
+    review: reviews,
+  };
+};
+
+const assertBatchRestoreable = async (documents) => {
+  const all = Object.values(documents).flat();
+  if (!all.length) {
+    throw new ApiError(
+      httpStatus.CONFLICT,
+      'Deletion batch has no deleted resources to restore',
+      true,
+      '',
+      'DELETION_BATCH_NOTHING_TO_RESTORE'
+    );
+  }
+  if (all.some((doc) => doc.purgedAt)) {
+    throw new ApiError(
+      httpStatus.CONFLICT,
+      'Deletion batch contains purged or anonymized resources',
+      true,
+      '',
+      'DELETION_BATCH_RESTORE_CONFLICT'
+    );
+  }
+  const idsFor = (type) => documents[type].map((doc) => doc._id);
+  const conflict = (message) => new ApiError(httpStatus.CONFLICT, message, true, '', 'DELETION_BATCH_RESTORE_CONFLICT');
+
+  await documents.user.reduce(async (promise, user) => {
+    await promise;
+    const duplicate = await User.findOne({
+      _id: { $nin: idsFor('user') },
+      $or: [{ email: user.email }, { username: user.username }],
+    }).setOptions({ includeDeleted: true });
+    if (duplicate) throw conflict('A restored user would duplicate an existing email or username');
+  }, Promise.resolve());
+  await documents.destination.reduce(async (promise, destination) => {
+    await promise;
+    if (
+      await Destination.findOne({ _id: { $nin: idsFor('destination') }, name: destination.name }).setOptions({
+        includeDeleted: true,
+      })
+    ) {
+      throw conflict('A restored destination would duplicate an existing name');
+    }
+  }, Promise.resolve());
+  await documents.attraction.reduce(async (promise, attraction) => {
+    await promise;
+    if (
+      attraction.attractionName &&
+      (await Attraction.findOne({
+        _id: { $nin: idsFor('attraction') },
+        attractionName: attraction.attractionName,
+      }).setOptions({ includeDeleted: true }))
+    ) {
+      throw conflict('A restored attraction would duplicate an existing name');
+    }
+  }, Promise.resolve());
+  await documents.tour.reduce(async (promise, tour) => {
+    await promise;
+    if (await Tour.findOne({ _id: { $nin: idsFor('tour') }, name: tour.name }).setOptions({ includeDeleted: true })) {
+      throw conflict('A restored tour would duplicate an existing name');
+    }
+  }, Promise.resolve());
+  await documents.profile.reduce(async (promise, profile) => {
+    await promise;
+    if (
+      await Profile.findOne({ _id: { $nin: idsFor('profile') }, user: profile.user }).setOptions({ includeDeleted: true })
+    ) {
+      throw conflict('A restored profile would duplicate an existing user profile');
+    }
+  }, Promise.resolve());
+  await documents.review.reduce(async (promise, review) => {
+    await promise;
+    const filter = { _id: { $nin: idsFor('review') }, user: review.user._id || review.user };
+    if (review.tour) filter.tour = review.tour;
+    if (review.attraction) filter.attraction = review.attraction;
+    if (Object.keys(filter).length > 2 && (await Review.findOne(filter).setOptions({ includeDeleted: true }))) {
+      throw conflict('A restored review would duplicate an existing review');
+    }
+  }, Promise.resolve());
+
+  const inBatch = (type, id) => documents[type].some((doc) => String(doc._id) === String(id));
+  const assertActiveParent = async (type, id) => {
+    if (!id) return;
+    if (inBatch(type, id)) return;
+    const active = await getModel(type).exists({ _id: id });
+    if (!active) throw conflict(`Restore the parent ${type} before this resource`);
+  };
+  await documents.profile.reduce(async (promise, profile) => {
+    await promise;
+    await assertActiveParent('user', profile.user);
+  }, Promise.resolve());
+  await documents.attraction.reduce(async (promise, attraction) => {
+    await promise;
+    await assertActiveParent('destination', attraction.destination);
+  }, Promise.resolve());
+  await documents.tour.reduce(async (promise, tour) => {
+    await promise;
+    await assertActiveParent('attraction', tour.attraction);
+  }, Promise.resolve());
+  await documents.review.reduce(async (promise, review) => {
+    await promise;
+    await assertActiveParent('attraction', review.attraction);
+    await assertActiveParent('tour', review.tour);
+  }, Promise.resolve());
+};
+
+const restoreBatch = async ({ batchId, actor, requestId }) => {
+  const batch = await DeletionBatch.findOne({ batchId });
+  if (!batch) {
+    throw new ApiError(httpStatus.NOT_FOUND, 'Deletion batch not found', true, '', 'DELETION_BATCH_NOT_FOUND');
+  }
+  const documents = await loadBatchDocuments(batchId);
+  await assertBatchRestoreable(documents);
+  const now = new Date();
+  const order = ['user', 'destination', 'attraction', 'tour', 'profile', 'review'];
+  let restoredCount = 0;
+  await order.reduce(async (promise, type) => {
+    await promise;
+    await documents[type].reduce(async (inner, doc) => {
+      await inner;
+      if (await restoreOne({ type, doc, actor, requestId, now })) restoredCount += 1;
+    }, Promise.resolve());
+  }, Promise.resolve());
+  if (documents.review.length) await recalculateReviews(documents.review);
+  await recordAudit({
+    action: 'deletion_batch.restored',
+    resourceType: 'deletion_batch',
+    resourceId: batch._id,
+    actor,
+    requestId,
+    batchId,
+    metadata: { restoredCount },
+  });
+  return { restoredCount, resourceTypes: order.filter((type) => documents[type].length) };
+};
+
+const purgeBatch = async ({ batchId, actor, requestId, retentionDays }) => {
+  const batch = await DeletionBatch.findOne({ batchId });
+  if (!batch) {
+    throw new ApiError(httpStatus.NOT_FOUND, 'Deletion batch not found', true, '', 'DELETION_BATCH_NOT_FOUND');
+  }
+  const pending = await RestoreRequest.exists({ deletionBatchId: batchId, status: 'pending' });
+  if (pending) {
+    throw new ApiError(
+      httpStatus.CONFLICT,
+      'A restore request is pending for this deletion batch',
+      true,
+      '',
+      'DELETION_BATCH_RESTORE_PENDING'
+    );
+  }
+  const root = await findDeleted(batch.rootResourceType, batch.rootResourceId);
+  if (!root) {
+    throw new ApiError(
+      httpStatus.CONFLICT,
+      'The root resource is no longer deleted and cannot be purged as a batch',
+      true,
+      '',
+      'DELETION_BATCH_NOT_PURGEABLE'
+    );
+  }
+  const result = await purgeResource({
+    type: batch.rootResourceType,
+    id: batch.rootResourceId,
+    actor,
+    requestId,
+    retentionDays,
+  });
+  await recordAudit({
+    action: 'deletion_batch.purged',
+    resourceType: 'deletion_batch',
+    resourceId: batch._id,
+    actor,
+    requestId,
+    batchId,
+    metadata: result,
+  });
+  return result;
+};
+
 module.exports = {
   RESOURCE_TYPES,
   getDeletedResource: findDeleted,
@@ -636,5 +833,7 @@ module.exports = {
   decideRestore,
   restoreResource,
   purgeResource,
+  restoreBatch,
+  purgeBatch,
   recordAudit,
 };

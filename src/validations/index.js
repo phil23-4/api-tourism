@@ -23,3 +23,7 @@ module.exports.webhookAdminValidation = require('./webhookAdmin.validation');
 module.exports.jobsValidation = require('./jobs.validation');
 module.exports.supportReadValidation = require('./supportRead.validation');
 module.exports.analyticsValidation = require('./analytics.validation');
+module.exports.supportWriteValidation = require('./supportWrite.validation');
+module.exports.notificationTemplateValidation = require('./notificationTemplate.validation');
+module.exports.announcementValidation = require('./announcement.validation');
+module.exports.mediaValidation = require('./media.validation');

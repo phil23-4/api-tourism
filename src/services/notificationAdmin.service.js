@@ -1,6 +1,8 @@
 const httpStatus = require('http-status');
+const config = require('../config/config');
 const { Notification } = require('../models');
 const ApiError = require('../utils/ApiError');
+const auditService = require('./audit.service');
 
 const listNotifications = async ({
   status,
@@ -62,4 +64,55 @@ const getNotification = async (notificationId) => {
   return notification;
 };
 
-module.exports = { listNotifications, getNotification };
+const retryNotification = async ({ notificationId, actor, requestId = null, reason = null }) => {
+  const previous = await Notification.findById(notificationId).select('status lastError attempts maxAttempts').lean();
+  if (!previous) {
+    throw new ApiError(httpStatus.NOT_FOUND, 'Notification not found', true, '', 'NOTIFICATION_NOT_FOUND');
+  }
+  if (previous.status !== 'failed') {
+    throw new ApiError(
+      httpStatus.CONFLICT,
+      'Only failed notifications can be retried',
+      true,
+      '',
+      'NOTIFICATION_NOT_RETRYABLE'
+    );
+  }
+  const now = new Date();
+  const notification = await Notification.findOneAndUpdate(
+    { _id: notificationId, status: 'failed' },
+    {
+      $set: {
+        status: 'pending',
+        nextAttemptAt: now,
+        lockedAt: null,
+        lockId: null,
+        lastError: null,
+        lastRetryAt: now,
+        maxAttempts: previous.attempts + config.notifications.maxAttempts,
+      },
+      $inc: { retryCount: 1 },
+    },
+    { returnDocument: 'after' }
+  );
+  if (!notification) {
+    throw new ApiError(httpStatus.CONFLICT, 'Notification changed concurrently', true, '', 'NOTIFICATION_NOT_RETRYABLE');
+  }
+  await auditService.recordAuditSafe({
+    action: 'notification.retried',
+    resourceType: 'notification',
+    resourceId: notification._id,
+    actor,
+    requestId,
+    reason,
+    metadata: {
+      type: notification.type,
+      channel: notification.channel,
+      previousAttempts: previous.attempts,
+      previousError: previous.lastError || null,
+    },
+  });
+  return notification;
+};
+
+module.exports = { listNotifications, getNotification, retryNotification };

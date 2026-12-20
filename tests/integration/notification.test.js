@@ -238,18 +238,21 @@ describe('Notification outbox', () => {
       reviewRequests: true,
       sms: false,
       whatsapp: false,
+      marketing: false,
     });
 
     const updated = await request(app)
       .patch('/v1/notifications/preferences')
       .set('Authorization', `Bearer ${userOneAccessToken}`)
-      .send({ reminders: false })
+      .send({ reminders: false, marketing: true })
       .expect(httpStatus.OK);
     expect(updated.body.preferences.reminders).toBe(false);
     expect(updated.body.preferences.reviewRequests).toBe(true);
+    expect(updated.body.preferences.marketing).toBe(true);
 
     const stored = await User.findById(userOne._id);
     expect(stored.notificationPreferences.reminders).toBe(false);
+    expect(stored.notificationPreferences.marketing).toBe(true);
   });
 
   test('unsubscribes through a signed token and rejects an invalid token', async () => {

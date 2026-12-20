@@ -24,3 +24,7 @@ module.exports.webhookAdminController = require('./webhookAdmin.controller');
 module.exports.jobsController = require('./jobs.controller');
 module.exports.supportReadController = require('./supportRead.controller');
 module.exports.analyticsController = require('./analytics.controller');
+module.exports.supportWriteController = require('./supportWrite.controller');
+module.exports.notificationTemplateController = require('./notificationTemplate.controller');
+module.exports.announcementController = require('./announcement.controller');
+module.exports.mediaController = require('./media.controller');

@@ -102,6 +102,7 @@ const auditActions = [
   'notification_template.updated',
   'notification_template.published',
   'notification_template.archived',
+  'notification_template.resent',
 
   // Support inbox
   'support.ticket_created',

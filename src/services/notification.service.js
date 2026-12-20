@@ -15,13 +15,22 @@ const { Booking, Notification, Profile, Refund, User } = require('../models');
 const PREFERENCE_BY_TYPE = {
   'booking.reminder': 'reminders',
   'booking.review_request': 'reviewRequests',
+  announcement: 'marketing',
 };
-const DEFAULT_PREFERENCES = { bookingUpdates: true, reminders: true, reviewRequests: true, sms: false, whatsapp: false };
+const DEFAULT_PREFERENCES = {
+  bookingUpdates: true,
+  reminders: true,
+  reviewRequests: true,
+  sms: false,
+  whatsapp: false,
+  marketing: false,
+};
 const UNSUBSCRIBE_SCOPES = {
-  all: ['bookingUpdates', 'reminders', 'reviewRequests', 'sms', 'whatsapp'],
+  all: ['bookingUpdates', 'reminders', 'reviewRequests', 'sms', 'whatsapp', 'marketing'],
   booking_updates: ['bookingUpdates'],
   reminders: ['reminders'],
   review_requests: ['reviewRequests'],
+  marketing: ['marketing'],
 };
 
 const normalizePreferences = (preferences = {}) => ({
@@ -30,6 +39,7 @@ const normalizePreferences = (preferences = {}) => ({
   reviewRequests: preferences.reviewRequests !== false,
   sms: preferences.sms === true,
   whatsapp: preferences.whatsapp === true,
+  marketing: preferences.marketing === true,
 });
 
 const preferenceKeyForType = (type) => PREFERENCE_BY_TYPE[type] || 'bookingUpdates';
@@ -104,6 +114,7 @@ const unsubscribe = async (token) => {
 const unsubscribeScopeForType = (type) => {
   if (type === 'booking.reminder') return 'reminders';
   if (type === 'booking.review_request') return 'review_requests';
+  if (type === 'announcement') return 'marketing';
   return 'booking_updates';
 };
 

@@ -1,6 +1,6 @@
 const httpStatus = require('http-status');
 const catchAsync = require('../utils/catchAsync');
-const { deletionBatchService } = require('../services');
+const { deletionBatchService, bulkOperationService } = require('../services');
 
 const list = catchAsync(async (req, res) => {
   const batches = await deletionBatchService.listBatches({
@@ -20,4 +20,26 @@ const get = catchAsync(async (req, res) => {
   res.status(httpStatus.OK).json({ status: 'success', ...detail });
 });
 
-module.exports = { list, get };
+const restore = catchAsync(async (req, res) => {
+  const operation = await bulkOperationService.createBulkOperation({
+    actionKey: 'deletion_batches.restore',
+    selection: { batchId: req.params.batchId },
+    reason: req.body.reason || null,
+    actor: req.user,
+    requestId: req.id,
+  });
+  res.status(httpStatus.ACCEPTED).json({ status: 'success', operation });
+});
+
+const purge = catchAsync(async (req, res) => {
+  const operation = await bulkOperationService.createBulkOperation({
+    actionKey: 'deletion_batches.purge',
+    selection: { batchId: req.params.batchId },
+    reason: req.body.reason || null,
+    actor: req.user,
+    requestId: req.id,
+  });
+  res.status(httpStatus.ACCEPTED).json({ status: 'success', operation });
+});
+
+module.exports = { list, get, restore, purge };

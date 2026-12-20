@@ -2,7 +2,7 @@ const request = require('supertest');
 const httpStatus = require('http-status');
 const app = require('../../src/app');
 const setupTestDB = require('../utils/setupTestDB');
-const { SupportMessage, SupportTicket } = require('../../src/models');
+const { AuditEvent, Notification, SupportMessage, SupportTicket } = require('../../src/models');
 const { insertUsers, admin, userOne } = require('../fixtures/user.fixture');
 const { adminAccessToken, userOneAccessToken } = require('../fixtures/token.fixture');
 
@@ -105,5 +105,49 @@ describe('Support ticket inspection', () => {
       .set('Authorization', `Bearer ${adminAccessToken}`)
       .expect(httpStatus.NOT_FOUND);
     expect(missing.body.errorCode).toBe('SUPPORT_TICKET_NOT_FOUND');
+  });
+
+  test('queues a customer reply, updates ticket status, and audits the response', async () => {
+    const res = await request(app)
+      .post(`/v1/admin/support-tickets/${ticket._id}/reply`)
+      .set('Authorization', `Bearer ${adminAccessToken}`)
+      .send({ body: 'Your booking has been updated.' })
+      .expect(httpStatus.CREATED);
+    expect(res.body.message).toMatchObject({
+      direction: 'outbound',
+      channel: 'email',
+      visibility: 'customer',
+      body: 'Your booking has been updated.',
+    });
+    expect(res.body.notification).toMatchObject({
+      type: 'support.reply',
+      recipient: userOne.email,
+      template: 'support.reply',
+      status: 'pending',
+      respectPreferences: false,
+    });
+    expect(res.body.ticket.status).toBe('pending');
+
+    const notification = await Notification.findById(res.body.notification.id);
+    expect(notification.user.toString()).toBe(userOne._id.toHexString());
+    expect(await SupportMessage.countDocuments({ ticket: ticket._id, direction: 'outbound' })).toBe(2);
+    expect(await AuditEvent.countDocuments({ action: 'support.reply_sent' })).toBe(1);
+    expect((await SupportTicket.findById(ticket._id)).firstResponseAt).toBeTruthy();
+  });
+
+  test('does not reply to closed tickets and requires the reply permission', async () => {
+    const closed = await SupportTicket.findOne({ reference: 'SUP-1002' });
+    const conflict = await request(app)
+      .post(`/v1/admin/support-tickets/${closed._id}/reply`)
+      .set('Authorization', `Bearer ${adminAccessToken}`)
+      .send({ body: 'Late reply' })
+      .expect(httpStatus.CONFLICT);
+    expect(conflict.body.errorCode).toBe('SUPPORT_TICKET_CLOSED');
+
+    await request(app)
+      .post(`/v1/admin/support-tickets/${ticket._id}/reply`)
+      .set('Authorization', `Bearer ${userOneAccessToken}`)
+      .send({ body: 'Self-service reply' })
+      .expect(httpStatus.FORBIDDEN);
   });
 });

@@ -32,3 +32,7 @@ module.exports.webhookAdminService = require('./webhookAdmin.service');
 module.exports.jobsService = require('./jobs.service');
 module.exports.supportReadService = require('./supportRead.service');
 module.exports.analyticsService = require('./analytics.service');
+module.exports.supportService = require('./support.service');
+module.exports.notificationTemplateService = require('./notificationTemplate.service');
+module.exports.announcementService = require('./announcement.service');
+module.exports.mediaService = require('./media.service');

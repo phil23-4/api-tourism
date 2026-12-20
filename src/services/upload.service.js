@@ -116,6 +116,25 @@ const cleanupUploads = async (assets = []) => {
 };
 
 /**
+ * Delete one Cloudinary asset for a workflow that must know the result before
+ * removing its stable record (for example media orphan cleanup).
+ * @param {string} publicId
+ * @returns {Promise<Object>}
+ */
+const destroyAsset = async (publicId) => {
+  try {
+    const result = await cloudinary.uploader.destroy(publicId, { resource_type: 'image' });
+    if (result.result !== 'ok' && result.result !== 'not found') {
+      throw new Error(`Cloudinary returned ${result.result || 'an unknown result'}`);
+    }
+    return result;
+  } catch (error) {
+    logger.warn(`Failed to delete Cloudinary asset ${publicId}: ${error.message}`);
+    throw error;
+  }
+};
+
+/**
  * Collect every managed asset reference from a document.
  * @param {Object} document
  * @returns {Array<{publicId: string, url?: string}>}
@@ -162,6 +181,7 @@ module.exports = {
   TRANSFORMATIONS,
   validateImage,
   uploadBuffer,
+  destroyAsset,
   cleanupUploads,
   collectAssets,
   removeReplacedAssets,

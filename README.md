@@ -58,6 +58,10 @@ and an append-only audit trail.
 - Review reporting and an admin moderation queue with hide/restore status.
 - Admin dashboard summary and activity feed backed by the audit trail.
 - Stripe Connect Express onboarding for guide/operator payout accounts.
+- Admin write workflows for failed notification retries, support-ticket replies,
+  retained webhook replays, media asset references and orphan cleanup,
+  approval-gated deletion-batch restore/purge, versioned notification templates,
+  and consent-filtered scheduled announcements.
 
 **Lifecycle**
 - `DELETE` soft deletes; records stay recoverable for 90 days by default.
@@ -163,6 +167,7 @@ data anywhere real. See [docs/OPERATIONS.md#seed-data](docs/OPERATIONS.md#seed-d
 | `NODE_ENV=production node scripts/send-notifications.js` | Send pending notification-outbox emails |
 | `NODE_ENV=production node scripts/process-admin-operations.js` | Process queued bulk operations and expire approvals |
 | `NODE_ENV=production node scripts/process-exports.js` | Generate queued exports and remove expired files |
+| `NODE_ENV=production node scripts/process-announcements.js` | Queue due announcements for opted-in recipients |
 | `NODE_ENV=production node scripts/reconcile-payments.js` | Poll stale payments and pending refunds (cron) |
 | `NODE_ENV=production node scripts/backfill-created-by.js <adminUserId>` | Assign legacy content ownership |
 | `NODE_ENV=production node scripts/backfill-author-snapshots.js` | Backfill review author snapshots |
@@ -221,7 +226,7 @@ settings) is documented with defaults in
 | Reviews | `/v1/reviews` (+ nested) | One review per user per target, cached ratings, reporting and admin moderation queue |
 | Restore requests | `/v1/restore-requests` | Owner requests, admin decisions, deleted listing, purge |
 | Audit events | `/v1/audit-events` | Admin-only append-only trail |
-| Admin | `/v1/admin` | Dashboard summary, activity feed, role management, security policy, bulk operations, four-eyes approvals, exports, operational read surfaces, and analytics |
+| Admin | `/v1/admin` | Dashboard summary, activity feed, role management, security policy, bulk operations, four-eyes approvals, exports, operational read surfaces, analytics, and write workflows for retries, replies, replays, media, templates, and announcements |
 | Payout accounts | `/v1/payout-accounts` | Stripe Connect Express onboarding and status sync |
 | Health | `/health`, `/ready` | Unversioned liveness and readiness probes |
 

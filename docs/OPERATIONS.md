@@ -155,6 +155,7 @@ MongoDB lock, so overlapping runs of those are safe.
 | Schedule booking reminders/reviews | `NODE_ENV=production node scripts/schedule-booking-notifications.js` | Every 5–15 minutes |
 | Process admin operations and expiry | `NODE_ENV=production node scripts/process-admin-operations.js` | Every minute, or as a supervised worker |
 | Process admin exports | `NODE_ENV=production node scripts/process-exports.js` | Every minute, or as a supervised worker |
+| Process announcements | `NODE_ENV=production node scripts/process-announcements.js` | Every minute, or as a supervised worker |
 | Reconcile payments | `NODE_ENV=production node scripts/reconcile-payments.js` | Every 5–15 minutes |
 
 Example crontab:
@@ -170,6 +171,7 @@ Example crontab:
 * * * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/send-notifications.js >> /var/log/api-tourism-notifications.log 2>&1
 * * * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/process-admin-operations.js >> /var/log/api-tourism-operations.log 2>&1
 * * * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/process-exports.js >> /var/log/api-tourism-exports.log 2>&1
+* * * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/process-announcements.js >> /var/log/api-tourism-announcements.log 2>&1
 # every 5 minutes (after payments are enabled)
 */5 * * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/reconcile-payments.js >> /var/log/api-tourism-payments.log 2>&1
 ```
