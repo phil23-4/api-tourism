@@ -40,3 +40,4 @@ module.exports.userInvoiceController = require('./userInvoice.controller');
 module.exports.publicInvoiceController = require('./publicInvoice.controller');
 module.exports.userAnnouncementController = require('./userAnnouncement.controller');
 module.exports.giftCardPublicController = require('./giftCardPublic.controller');
+module.exports.giftCardOrderAdminController = require('./giftCardOrderAdmin.controller');

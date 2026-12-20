@@ -807,7 +807,7 @@ components:
           type: string
         status:
           type: string
-          enum: [pending_payment, paid, fulfilled, failed, cancelled, expired]
+          enum: [pending_payment, paid, fulfilled, failed, cancelled, expired, reversed]
         amountMinor:
           type: integer
         currency:
@@ -831,6 +831,16 @@ components:
           format: date-time
           nullable: true
         fulfilledAt:
+          type: string
+          format: date-time
+          nullable: true
+        reversedMinor:
+          type: integer
+          minimum: 0
+        shortfallMinor:
+          type: integer
+          minimum: 0
+        reversedAt:
           type: string
           format: date-time
           nullable: true
@@ -861,6 +871,43 @@ components:
           nullable: true
         authorizationExpires:
           type: string
+          nullable: true
+
+    GiftCardOrderException:
+      type: object
+      properties:
+        id:
+          type: string
+        order:
+          type: string
+        giftCard:
+          type: string
+        provider:
+          type: string
+          enum: [stripe, paynow]
+        kind:
+          type: string
+          enum: [refund, chargeback]
+        providerReversalId:
+          type: string
+        shortfallMinor:
+          type: integer
+          minimum: 1
+        currency:
+          type: string
+          enum: [USD, ZiG]
+        status:
+          type: string
+          enum: [open, resolved]
+        resolution:
+          type: string
+          nullable: true
+        resolvedBy:
+          type: string
+          nullable: true
+        resolvedAt:
+          type: string
+          format: date-time
           nullable: true
 
     PaginationMeta:

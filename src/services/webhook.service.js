@@ -198,8 +198,9 @@ const findStripeGiftCardOrder = async (object) => {
       clauses.push({ _id: object.metadata.giftCardOrderId });
     }
   }
-  if (object && object.id) clauses.push({ providerPaymentId: object.id });
+  if (object && object.id) clauses.push({ providerPaymentId: object.id }, { providerChargeId: object.id });
   if (object && object.payment_intent) clauses.push({ providerPaymentId: object.payment_intent });
+  if (object && object.charge) clauses.push({ providerChargeId: object.charge });
   if (!clauses.length) return null;
   return GiftCardOrder.findOne({ provider: 'stripe', $or: clauses });
 };
@@ -290,7 +291,56 @@ const processStripeEvent = async (event, requestId) => {
       );
       return { paymentId: updated && updated._id };
     }
+    case 'charge.dispute.created':
+    case 'charge.dispute.funds_withdrawn': {
+      if (payment || !giftCardOrder) return { ignored: true };
+      const updatedOrder = await giftCardPurchaseService.recordProviderReversal({
+        order: giftCardOrder,
+        kind: 'chargeback',
+        providerReversalId: object.id,
+        amountMinor: object.amount,
+        currency: object.currency,
+        actor: null,
+        requestId,
+      });
+      return { giftCardOrderId: updatedOrder.order && updatedOrder.order._id };
+    }
     case 'charge.refunded': {
+      if (!payment && giftCardOrder) {
+        const refunds = (object.refunds && object.refunds.data) || [];
+        const succeeded = refunds.filter((refund) => refund && refund.id && refund.status === 'succeeded');
+        if (refunds.length) {
+          await succeeded.reduce(async (previous, refund) => {
+            await previous;
+            await giftCardPurchaseService.recordProviderReversal({
+              order: giftCardOrder,
+              kind: 'refund',
+              providerReversalId: refund.id,
+              amountMinor: refund.amount,
+              currency: refund.currency || object.currency,
+              actor: null,
+              requestId,
+            });
+          }, Promise.resolve());
+          if (succeeded.length) return { giftCardOrderId: giftCardOrder._id };
+          return { ignored: true };
+        }
+        const alreadyReversed = giftCardOrder.reversedMinor || 0;
+        const delta = (object.amount_refunded || 0) - alreadyReversed;
+        if (delta > 0) {
+          await giftCardPurchaseService.recordProviderReversal({
+            order: giftCardOrder,
+            kind: 'refund',
+            providerReversalId: `charge_refund:${object.id}:${object.amount_refunded}`,
+            amountMinor: delta,
+            currency: object.currency,
+            actor: null,
+            requestId,
+          });
+          return { giftCardOrderId: giftCardOrder._id };
+        }
+        return { ignored: true };
+      }
       if (!payment) return { ignored: true };
       const providerRefundId =
         object.refunds && object.refunds.data && object.refunds.data.length ? object.refunds.data[0].id : null;
@@ -311,6 +361,18 @@ const processStripeEvent = async (event, requestId) => {
       if (!object.id) return { ignored: true };
       const localRefund = await Refund.findOne({ provider: 'stripe', providerRefundId: object.id });
       if (!localRefund) {
+        if (object.status === 'succeeded' && !payment && giftCardOrder) {
+          await giftCardPurchaseService.recordProviderReversal({
+            order: giftCardOrder,
+            kind: 'refund',
+            providerReversalId: object.id,
+            amountMinor: object.amount,
+            currency: object.currency,
+            actor: null,
+            requestId,
+          });
+          return { giftCardOrderId: giftCardOrder._id };
+        }
         if (object.status === 'succeeded' && payment) {
           const refund = await paymentService.recordExternalRefund(
             payment,
@@ -429,6 +491,18 @@ const processPaynowEvent = async (parsed, requestId) => {
         requestId,
       });
       return { giftCardOrderId: updatedOrder && updatedOrder._id };
+    }
+    if (parsed.status === 'refunded') {
+      const reversed = await giftCardPurchaseService.recordProviderReversal({
+        order: giftCardOrder,
+        kind: 'refund',
+        providerReversalId: `paynow:refund:${giftCardOrder.providerReference}:${parsed.amountMinor}`,
+        amountMinor: parsed.amountMinor,
+        currency: giftCardOrder.currency,
+        actor: null,
+        requestId,
+      });
+      return { giftCardOrderId: reversed.order && reversed.order._id };
     }
     if (parsed.status === 'cancelled') {
       const cancelledOrder = await giftCardPurchaseService.markOrderFailed({ order: giftCardOrder, cancelled: true });

@@ -129,12 +129,14 @@ const emptyLedgerSummary = () => ({
     issuedMinor: 0,
     redeemedMinor: 0,
     voidedMinor: 0,
+    reversedMinor: 0,
+    cashReversalsMinor: 0,
     netLiabilityMovementMinor: 0,
   },
 });
 
 const applyLedgerSummaryRow = (totals, row) => {
-  const { type, direction } = row._id;
+  const { type, direction, account } = row._id;
   if (type === 'charge') totals.cash.chargesMinor += row.amountMinor;
   if (type === 'refund') totals.cash.refundsMinor += row.amountMinor;
   if (type === 'payout') totals.cash.payoutsMinor += row.amountMinor;
@@ -148,6 +150,12 @@ const applyLedgerSummaryRow = (totals, row) => {
   if (type === 'gift_card_issue') totals.giftCards.issuedMinor += row.amountMinor;
   if (type === 'gift_card_redeem') totals.giftCards.redeemedMinor += row.amountMinor;
   if (type === 'gift_card_void') totals.giftCards.voidedMinor += row.amountMinor;
+  if (type === 'gift_card_reversal' && account === 'gift_card_liability') {
+    totals.giftCards.reversedMinor += row.amountMinor;
+  }
+  if (type === 'gift_card_reversal' && account === 'platform_cash') {
+    totals.giftCards.cashReversalsMinor += row.amountMinor;
+  }
 };
 
 const finalizeLedgerSummary = (totals) => ({
@@ -163,7 +171,11 @@ const finalizeLedgerSummary = (totals) => ({
   },
   giftCards: {
     ...totals.giftCards,
-    netLiabilityMovementMinor: totals.giftCards.issuedMinor - totals.giftCards.redeemedMinor - totals.giftCards.voidedMinor,
+    netLiabilityMovementMinor:
+      totals.giftCards.issuedMinor -
+      totals.giftCards.redeemedMinor -
+      totals.giftCards.voidedMinor -
+      totals.giftCards.reversedMinor,
   },
 });
 
@@ -179,6 +191,8 @@ const addLedgerSummaryTotals = (target, source) => {
   target.giftCards.issuedMinor += source.giftCards.issuedMinor;
   target.giftCards.redeemedMinor += source.giftCards.redeemedMinor;
   target.giftCards.voidedMinor += source.giftCards.voidedMinor;
+  target.giftCards.reversedMinor += source.giftCards.reversedMinor;
+  target.giftCards.cashReversalsMinor += source.giftCards.cashReversalsMinor;
 };
 
 /**
@@ -198,6 +212,7 @@ const ledgerSummary = async ({ from, to, currency, timezone = 'UTC', granularity
     'gift_card_purchase',
     'gift_card_redeem',
     'gift_card_void',
+    'gift_card_reversal',
   ];
   const match = {
     createdAt: { $gte: range.from, $lt: range.to },
@@ -215,6 +230,7 @@ const ledgerSummary = async ({ from, to, currency, timezone = 'UTC', granularity
           period: { $dateTrunc: trunc },
           type: '$type',
           direction: '$direction',
+          account: '$account',
         },
         amountMinor: { $sum: '$amountMinor' },
         count: { $sum: 1 },

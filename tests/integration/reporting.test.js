@@ -70,6 +70,20 @@ describe('Ledger movement reporting', () => {
         amountMinor: 1500,
       },
       {
+        dedupeKey: 'report:gift-reversal-cash:usd',
+        type: 'gift_card_reversal',
+        direction: 'out',
+        account: 'platform_cash',
+        amountMinor: 700,
+      },
+      {
+        dedupeKey: 'report:gift-reversal-liability:usd',
+        type: 'gift_card_reversal',
+        direction: 'out',
+        account: 'gift_card_liability',
+        amountMinor: 500,
+      },
+      {
         dedupeKey: 'report:gift-redeem:usd',
         type: 'gift_card_redeem',
         direction: 'in',
@@ -130,7 +144,9 @@ describe('Ledger movement reporting', () => {
         issuedMinor: 6000,
         redeemedMinor: 800,
         voidedMinor: 300,
-        netLiabilityMovementMinor: 4900,
+        reversedMinor: 500,
+        cashReversalsMinor: 700,
+        netLiabilityMovementMinor: 4400,
       },
     });
     expect(usd.points).toHaveLength(2);
@@ -142,7 +158,9 @@ describe('Ledger movement reporting', () => {
         issuedMinor: 5000,
         redeemedMinor: 800,
         voidedMinor: 300,
-        netLiabilityMovementMinor: 3900,
+        reversedMinor: 500,
+        cashReversalsMinor: 700,
+        netLiabilityMovementMinor: 3400,
       },
     });
     expect(usd.points[1]).toMatchObject({

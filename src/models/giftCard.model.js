@@ -18,6 +18,7 @@ const giftCardSchema = new Schema(
     expiresAt: { type: Date, default: null, index: true },
     issuedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     sourceOrder: { type: Schema.Types.ObjectId, ref: 'GiftCardOrder', default: null },
+    reversalIds: { type: [Schema.Types.ObjectId], default: [], select: false },
     voidedAt: { type: Date, default: null },
     voidReason: { type: String, trim: true, maxlength: 500, default: null },
     metadata: { type: Schema.Types.Mixed, default: {} },
