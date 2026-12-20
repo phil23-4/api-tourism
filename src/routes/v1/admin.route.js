@@ -17,6 +17,12 @@ const analyticsRoute = require('./analytics.route');
 const notificationTemplateRoute = require('./notificationTemplate.route');
 const announcementRoute = require('./announcement.route');
 const mediaRoute = require('./media.route');
+const promoCodeRoute = require('./promoCode.route');
+const giftCardRoute = require('./giftCard.route');
+const depositScheduleRoute = require('./depositSchedule.route');
+const reconciliationRoute = require('./reconciliation.route');
+const invoiceRoute = require('./invoice.route');
+const accountingRoute = require('./accounting.route');
 
 const router = express.Router();
 
@@ -42,5 +48,11 @@ router.use('/analytics', analyticsRoute);
 router.use('/notification-templates', notificationTemplateRoute);
 router.use('/announcements', announcementRoute);
 router.use('/media', mediaRoute);
+router.use('/promo-codes', promoCodeRoute);
+router.use('/gift-cards', giftCardRoute);
+router.use('/deposit-schedules', depositScheduleRoute);
+router.use('/reconciliation', reconciliationRoute);
+router.use('/invoices', invoiceRoute);
+router.use('/accounting', accountingRoute);
 
 module.exports = router;

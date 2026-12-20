@@ -11,6 +11,7 @@ const { requireExporter, getExporter } = require('./exports/registry');
 const { csvHeader, csvRow, jsonlRow, contentTypeFor } = require('./exports/serializers');
 // Register the built-in exporters. Feature modules add their exporters the same way.
 require('./exports/audit.exporter');
+require('./exports/accounting.exporter');
 
 const bucket = () => new mongoose.mongo.GridFSBucket(mongoose.connection.db, { bucketName: 'exports' });
 
@@ -70,12 +71,17 @@ const getExport = async (exportId) => {
   return job;
 };
 
-const listExports = async ({ status, kind, requestedBy, page = 1, limit = 25 } = {}) => {
+const listExports = async ({ status, kind, kindPrefix, requestedBy, page = 1, limit = 25 } = {}) => {
   const safePage = Math.max(1, Number(page) || 1);
   const safeLimit = Math.min(100, Math.max(1, Number(limit) || 25));
   const filter = {};
   if (status) filter.status = status;
   if (kind) filter.kind = kind;
+  else if (kindPrefix) {
+    const escaped = String(kindPrefix).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    // eslint-disable-next-line security/detect-non-literal-regexp
+    filter.kind = new RegExp(`^${escaped}`);
+  }
   if (requestedBy) filter.requestedBy = requestedBy;
   const [results, totalResults] = await Promise.all([
     ExportJob.find(filter)

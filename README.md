@@ -45,6 +45,13 @@ and an append-only audit trail.
   operator payouts, and an immutable per-currency payment ledger.
 - A lock-protected payment reconciliation job that repairs missed webhooks and
   pending refunds.
+- Promotional codes, bearer gift cards with immutable transaction history, and
+  deposit/balance payment schedules with snapshotted discounts, credits, and
+  installment amounts.
+- Provider settlement report imports, reconciliation runs, exception queues, and
+  resolution tracking.
+- Booking-snapshot invoices and credit notes plus `accounting.ledger`,
+  `accounting.invoices`, and `accounting.credit-notes` CSV/JSONL exports.
 - Denormalized rating caches kept in sync whenever reviews change.
 
 **Identity and access**
@@ -227,6 +234,7 @@ settings) is documented with defaults in
 | Restore requests | `/v1/restore-requests` | Owner requests, admin decisions, deleted listing, purge |
 | Audit events | `/v1/audit-events` | Admin-only append-only trail |
 | Admin | `/v1/admin` | Dashboard summary, activity feed, role management, security policy, bulk operations, four-eyes approvals, exports, operational read surfaces, analytics, and write workflows for retries, replies, replays, media, templates, and announcements |
+| Finance | `/v1/admin`, `/v1/bookings` | Promo codes, gift cards, deposit schedules, settlement reconciliation, invoices/credit notes, and accounting exports |
 | Payout accounts | `/v1/payout-accounts` | Stripe Connect Express onboarding and status sync |
 | Health | `/health`, `/ready` | Unversioned liveness and readiness probes |
 

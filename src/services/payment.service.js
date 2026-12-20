@@ -4,10 +4,13 @@ const httpStatus = require('http-status');
 const config = require('../config/config');
 const logger = require('../config/logger');
 const ApiError = require('../utils/ApiError');
-const { Booking, Payment, Refund, User } = require('../models');
+const { Booking, DepositSchedule, Payment, Refund, User } = require('../models');
 const softDeleteService = require('./softDelete.service');
 const ledgerService = require('./ledger.service');
 const notificationService = require('./notification.service');
+const promoCodeService = require('./promoCode.service');
+const depositScheduleService = require('./depositSchedule.service');
+const invoiceService = require('./invoice.service');
 const providers = require('./payments');
 
 const HOLD_MS = config.payments.holdMinutes * 60 * 1000;
@@ -15,6 +18,16 @@ const ACTIVE_STATUSES = ['requires_payment', 'requires_action', 'processing', 'r
 const REFUNDABLE_STATUSES = ['succeeded', 'partially_refunded'];
 
 const isAdmin = (actor) => Boolean(actor && actor.role === 'admin');
+
+const bookingAmountDue = (booking) => {
+  if (booking.amountDueMinor !== null && booking.amountDueMinor !== undefined) return booking.amountDueMinor;
+  return Math.max(0, booking.totalPriceMinor - (booking.giftCardCreditMinor || 0));
+};
+
+const bookingPaidAmount = (booking) => {
+  if (booking.paidAmountMinor !== null && booking.paidAmountMinor !== undefined) return booking.paidAmountMinor;
+  return ['paid', 'partially_refunded', 'refunded'].includes(booking.paymentStatus) ? booking.totalPriceMinor : 0;
+};
 
 const audit = (action, resourceType, resourceId, actor, requestId, metadata = {}) =>
   softDeleteService
@@ -114,6 +127,9 @@ const assertBookingPayable = (booking) => {
   if (['paid', 'partially_refunded', 'refunded'].includes(booking.paymentStatus)) {
     throw new ApiError(httpStatus.CONFLICT, 'Booking is already paid', true, '', 'BOOKING_ALREADY_PAID');
   }
+  if (bookingPaidAmount(booking) >= bookingAmountDue(booking)) {
+    throw new ApiError(httpStatus.CONFLICT, 'Booking is already paid', true, '', 'BOOKING_ALREADY_PAID');
+  }
   if (booking.status === 'pending' && booking.holdExpiresAt && new Date(booking.holdExpiresAt).getTime() <= Date.now()) {
     throw new ApiError(
       httpStatus.CONFLICT,
@@ -165,6 +181,32 @@ const createPayment = async (actor, payload, requestId, idempotencyKey) => {
     );
   }
 
+  const schedule = await DepositSchedule.findOne({
+    booking: booking._id,
+    status: { $in: ['pending_deposit', 'deposit_paid'] },
+  });
+  let amountMinor;
+  let purpose = 'full';
+  if (schedule) {
+    const installment = depositScheduleService.nextInstallment(schedule);
+    if (!installment) {
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        'The deposit schedule has no outstanding installment',
+        true,
+        '',
+        'BOOKING_ALREADY_PAID'
+      );
+    }
+    amountMinor = installment.amountMinor;
+    purpose = installment.purpose;
+  } else {
+    amountMinor = bookingAmountDue(booking) - bookingPaidAmount(booking);
+  }
+  if (!Number.isInteger(amountMinor) || amountMinor < 1) {
+    throw new ApiError(httpStatus.CONFLICT, 'Booking has no payable amount', true, '', 'PAYMENT_AMOUNT_INVALID');
+  }
+
   const paymentId = new mongoose.Types.ObjectId();
   let payment;
   try {
@@ -176,9 +218,11 @@ const createPayment = async (actor, payload, requestId, idempotencyKey) => {
       provider,
       method,
       currency: booking.currency,
-      amountMinor: booking.totalPriceMinor,
+      amountMinor,
       status: 'requires_payment',
       active: true,
+      purpose,
+      schedule: schedule ? schedule._id : null,
       captureMethod: provider === 'stripe' ? config.payments.stripe.captureMethod : 'automatic',
       idempotencyKey: idempotencyKey || null,
       metadata: { returnUrl: payload.returnUrl || null },
@@ -338,25 +382,41 @@ const applySucceededSideEffects = async (payment, actor, requestId) => {
   const booking = await Booking.findById(payment.booking);
   if (!booking) return payment;
 
+  const totals = await Payment.aggregate([
+    {
+      $match: {
+        booking: booking._id,
+        status: { $in: ['succeeded', 'partially_refunded', 'refunded'] },
+        receivedAmountMinor: { $gt: 0 },
+      },
+    },
+    { $group: { _id: null, paidMinor: { $sum: '$receivedAmountMinor' } } },
+  ]);
+  const paidTotal = totals.length ? totals[0].paidMinor : 0;
+  const dueMinor = bookingAmountDue(booking);
+  const fullyPaid = paidTotal >= dueMinor;
+  const wasPending = booking.status === 'pending';
+  const hasSchedule = await DepositSchedule.exists({
+    booking: booking._id,
+    status: { $in: ['pending_deposit', 'deposit_paid', 'completed'] },
+  });
+  const now = new Date();
+  booking.amountDueMinor = dueMinor;
+  booking.giftCardCreditMinor = booking.giftCardCreditMinor || 0;
+  booking.paidAmountMinor = paidTotal;
   booking.latestPayment = payment._id;
-  booking.paidAt = booking.paidAt || payment.paidAt || new Date();
-  if (booking.status === 'pending') {
-    booking.status = 'confirmed';
-    booking.confirmedAt = new Date();
-    booking.holdExpiresAt = null;
-    booking.paymentStatus = 'paid';
-    await booking.save();
-    await auditBooking(booking, 'booking.confirmed', actor, requestId, { source: 'payment' });
-    await notificationService
-      .enqueueBookingNotification(booking._id, 'booking.confirmed')
-      .catch((error) => logger.warn(`Unable to enqueue payment-confirmed notification: ${error.message}`));
-  } else if (booking.status === 'cancelled' || booking.status === 'no-show') {
+  booking.paidAt = booking.paidAt || payment.paidAt || now;
+
+  if (booking.status === 'cancelled' || booking.status === 'no-show') {
     // The payment completed after the booking was cancelled. Keep the money
     // recorded, then refund it according to the snapshotted policy.
     booking.paymentStatus = 'paid';
     booking.refundStatus = 'pending';
     booking.refundAmountMinor = payment.amountMinor;
     await booking.save();
+    await depositScheduleService
+      .syncForBooking({ bookingId: booking._id, paidAmountMinor: paidTotal, actor, requestId })
+      .catch((error) => logger.warn(`Unable to sync cancelled booking schedule: ${error.message}`));
     await createRefundForPayment(payment, {
       amountMinor: payment.amountMinor,
       reason: 'Payment completed after the booking was cancelled',
@@ -366,9 +426,42 @@ const applySucceededSideEffects = async (payment, actor, requestId) => {
       requestId,
     }).catch((error) => logger.warn(`Unable to refund late payment ${payment.reference}: ${error.message}`));
   } else {
-    booking.paymentStatus = 'paid';
+    if (fullyPaid) {
+      booking.paymentStatus = 'paid';
+      booking.fullyPaidAt = booking.fullyPaidAt || now;
+    } else if (hasSchedule && paidTotal > 0) {
+      booking.paymentStatus = 'deposit_paid';
+    } else if (paidTotal > 0) {
+      booking.paymentStatus = 'requires_payment';
+    }
+    if (wasPending && paidTotal > 0) {
+      booking.status = 'confirmed';
+      booking.confirmedAt = booking.confirmedAt || now;
+      booking.holdExpiresAt = null;
+    }
     await booking.save();
+    await depositScheduleService
+      .syncForBooking({ bookingId: booking._id, paidAmountMinor: paidTotal, actor, requestId })
+      .catch((error) => logger.warn(`Unable to sync deposit schedule: ${error.message}`));
+    if (wasPending && booking.status === 'confirmed') {
+      await auditBooking(booking, 'booking.confirmed', actor, requestId, { source: 'payment' });
+      await notificationService
+        .enqueueBookingNotification(booking._id, 'booking.confirmed')
+        .catch((error) => logger.warn(`Unable to enqueue payment-confirmed notification: ${error.message}`));
+    }
   }
+
+  if (booking.promoDiscountMinor > 0) {
+    await ledgerService.recordPromoDiscount(booking, actor).catch((error) => {
+      logger.warn(`Unable to record promo discount ledger entry: ${error.message}`);
+    });
+  }
+  await promoCodeService.markPromoApplied(booking).catch((error) => {
+    logger.warn(`Unable to mark promo redemption applied: ${error.message}`);
+  });
+  await invoiceService.refreshForBooking({ bookingId: booking._id, actor }).catch((error) => {
+    logger.warn(`Unable to refresh invoice for booking ${booking._id}: ${error.message}`);
+  });
 
   return payment;
 };
@@ -816,28 +909,39 @@ const createRefund = async (actor, paymentId, payload, requestId) => {
 };
 
 const refundForCancellation = async (booking, actor, requestId) => {
-  const payment = await Payment.findOne({ booking: booking._id, status: { $in: REFUNDABLE_STATUSES } }).sort({
-    createdAt: -1,
+  const payments = await Payment.find({ booking: booking._id, status: { $in: REFUNDABLE_STATUSES } }).sort({
+    createdAt: 1,
   });
-  if (!payment) return null;
-  const amountMinor = Math.min(booking.refundAmountMinor || 0, refundableAmount(payment));
-  if (amountMinor < 1) return null;
-
-  const existing = await Refund.findOne({
-    payment: payment._id,
-    trigger: 'cancellation',
+  if (!payments.length) return null;
+  const existingRefunds = await Refund.find({
+    booking: booking._id,
     status: { $in: ['pending', 'succeeded'] },
   });
-  if (existing) return existing;
-
-  return createRefundForPayment(payment, {
-    amountMinor,
-    reason: booking.cancellationReason || 'Booking cancelled',
-    trigger: 'cancellation',
-    overridePolicy: false,
-    actor,
-    requestId,
-  });
+  const alreadyAllocated = existingRefunds.reduce((sum, refund) => sum + refund.amountMinor, 0);
+  let remaining = Math.max(0, (booking.refundAmountMinor || 0) - alreadyAllocated);
+  if (remaining < 1) {
+    return existingRefunds.find((refund) => refund.trigger === 'cancellation') || existingRefunds[0] || null;
+  }
+  let latest = null;
+  await payments.reduce(
+    (promise, payment) =>
+      promise.then(async () => {
+        if (remaining < 1) return;
+        const amountMinor = Math.min(remaining, refundableAmount(payment));
+        if (amountMinor < 1) return;
+        latest = await createRefundForPayment(payment, {
+          amountMinor,
+          reason: booking.cancellationReason || 'Booking cancelled',
+          trigger: 'cancellation',
+          overridePolicy: true,
+          actor,
+          requestId,
+        });
+        remaining -= amountMinor;
+      }),
+    Promise.resolve()
+  );
+  return latest;
 };
 
 /**

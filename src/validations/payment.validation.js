@@ -81,7 +81,16 @@ const completeRefund = {
 
 const ledger = {
   query: Joi.object().keys({
-    type: Joi.string().valid('charge', 'refund', 'payout', 'adjustment'),
+    type: Joi.string().valid(
+      'charge',
+      'refund',
+      'payout',
+      'adjustment',
+      'promo_discount',
+      'gift_card_issue',
+      'gift_card_redeem',
+      'gift_card_void'
+    ),
     currency: Joi.string().valid('USD', 'ZiG'),
     direction: Joi.string().valid('in', 'out'),
     from: Joi.date().iso(),

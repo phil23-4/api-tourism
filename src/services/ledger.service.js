@@ -76,6 +76,60 @@ const recordAdjustment = (entry) =>
     metadata: entry.metadata,
   });
 
+const recordPromoDiscount = (booking, actor) =>
+  createEntry({
+    dedupeKey: `promo_discount:${booking._id}`,
+    type: 'promo_discount',
+    direction: 'out',
+    account: 'promo_discount',
+    amountMinor: booking.promoDiscountMinor,
+    currency: booking.currency,
+    booking: booking._id,
+    description: `Promotional discount ${booking.promoCode ? booking.promoCode : ''}`.trim(),
+    createdBy: actor && actor.id,
+    metadata: { promoCode: booking.promoCode || null, redemption: booking.promoRedemption || null },
+  });
+
+const recordGiftCardIssue = (giftCard, actor) =>
+  createEntry({
+    dedupeKey: `gift_card_issue:${giftCard._id}`,
+    type: 'gift_card_issue',
+    direction: 'in',
+    account: 'gift_card_liability',
+    amountMinor: giftCard.initialAmountMinor,
+    currency: giftCard.currency,
+    description: `Gift card ${giftCard.code} issued`,
+    createdBy: actor && actor.id,
+    metadata: { giftCard: giftCard._id },
+  });
+
+const recordGiftCardRedemption = (giftCard, booking, transaction, actor) =>
+  createEntry({
+    dedupeKey: `gift_card_redeem:${transaction._id}`,
+    type: 'gift_card_redeem',
+    direction: 'in',
+    account: 'platform_cash',
+    amountMinor: transaction.amountMinor,
+    currency: transaction.currency,
+    booking: booking ? booking._id : null,
+    description: `Gift card ${giftCard.code} redeemed`,
+    createdBy: actor && actor.id,
+    metadata: { giftCard: giftCard._id, transaction: transaction._id },
+  });
+
+const recordGiftCardVoid = (giftCard, amountMinor, actor) =>
+  createEntry({
+    dedupeKey: `gift_card_void:${giftCard._id}:${giftCard.voidedAt ? giftCard.voidedAt.getTime() : Date.now()}`,
+    type: 'gift_card_void',
+    direction: 'out',
+    account: 'gift_card_liability',
+    amountMinor,
+    currency: giftCard.currency,
+    description: `Gift card ${giftCard.code} outstanding balance voided`,
+    createdBy: actor && actor.id,
+    metadata: { giftCard: giftCard._id },
+  });
+
 const summarize = async (filter = {}) => {
   const rows = await LedgerEntry.aggregate([
     { $match: filter },
@@ -133,6 +187,10 @@ module.exports = {
   recordRefund,
   recordPayout,
   recordAdjustment,
+  recordPromoDiscount,
+  recordGiftCardIssue,
+  recordGiftCardRedemption,
+  recordGiftCardVoid,
   summarize,
   getBalance,
   list,

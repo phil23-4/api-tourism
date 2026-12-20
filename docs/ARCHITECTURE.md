@@ -533,6 +533,34 @@ Preferences live on the User document but are marked private in JSON. The
 worker re-checks the current preference before sending, so an opt-out applies to
 queued messages as well as new ones.
 
+## Financial workflows
+
+Booking pricing is snapshotted in minor units. Promotions reduce
+`subtotalMinor` into `totalPriceMinor`; `PromoRedemption` reserves a use while a
+booking is pending and releases it on an unpaid cancellation. Gift cards are
+separate stored-value records with immutable `GiftCardTransaction` rows. A
+redemption is part of `amountDueMinor` and is written to the ledger as
+`gift_card_redeem`; issuance and voiding write `gift_card_issue` and
+`gift_card_void` liability entries. Promotions write a `promo_discount` ledger
+entry on the first successful payment.
+
+`DepositSchedule` splits the post-promotion, post-gift-card amount into a
+deposit and a balance. Payments carry `purpose` (`deposit`/`balance`) and
+`schedule`; successful installments recompute `paidAmountMinor`, then move the
+booking through `deposit_paid` to `paid`.
+
+Settlement reports are imported as `SettlementReport` and `SettlementEntry`
+documents. A `ReconciliationRun` matches payment/refund/payout rows against
+local provider identifiers, amounts, currencies, statuses, and the deduplicated
+ledger key. Differences and missing records become
+`ReconciliationException` rows that an operator can resolve with an audit trail.
+
+Invoices snapshot the booking subtotal, discount, total, payment and gift-card
+credits, and credit notes. The existing async export registry provides
+`accounting.ledger`, `accounting.invoices`, and `accounting.credit-notes`.
+The legacy analytics and ledger-summary calculations are intentionally frozen
+until the new ledger types' reporting semantics are finalised.
+
 Notification templates are versioned per key/channel/locale. Drafts can be
 previewed, then published; publishing archives the previous version so the
 resolver always has one active copy. A published template can also queue a

@@ -26,6 +26,8 @@ generated from `src/routes/v1/*.js` and `src/docs/*.yml`.
 - [Restore request endpoints](#restore-request-endpoints)
 - [Audit event endpoints](#audit-event-endpoints)
 - [Admin endpoints](#admin-endpoints)
+- [Admin write workflows](#admin-write-workflows)
+- [Financial workflow endpoints](#financial-workflow-endpoints)
 - [Route mounting and aliases](#route-mounting-and-aliases)
 - [Known quirks](#known-quirks)
 
@@ -1200,10 +1202,18 @@ departure.
 
 Authenticated. Body: `tour` (ObjectId), `departureDate` (`YYYY-MM-DD`, must be one
 of the tour's `startDates`; full ISO datetimes and non-calendar dates are
-rejected), `partySize` (1–`maxGroupSize`), optional `notes`.
+rejected), `partySize` (1–`maxGroupSize`), optional `notes`, `promoCode`,
+`giftCardCode`, `depositPercentage` (1–99), and `balanceDueAt`.
 Send an `Idempotency-Key` to make retries safe. Returns `201 { status, booking }`
 with `status: "pending"`, `paymentStatus: "unpaid"`, the price snapshot, and the
 cancellation policy snapshot.
+
+Promotion discounts are snapshotted in `promoDiscountMinor`; the subtotal is in
+`subtotalMinor`, and `totalPriceMinor` is the net amount after promotion. A gift
+card is then applied as `giftCardCreditMinor`, and `amountDueMinor` is what
+external payments must cover. With `depositPercentage`, a `DepositSchedule`
+records the deposit and balance; the first successful payment is the deposit and
+the next is the balance. `paymentStatus` is `deposit_paid` between the two.
 
 Errors: `400 INVALID_DEPARTURE`/`INVALID_PARTY_SIZE`, `404 TOUR_NOT_FOUND`,
 `409 BOOKING_CAPACITY_EXCEEDED`/`BOOKING_SOLD_OUT`/`PRICE_NOT_CONFIGURED`.
@@ -1254,8 +1264,10 @@ Payments are minor-unit ledgers tied to one booking. A booking can have one
 in-flight payment at a time; failed or cancelled attempts release the booking for
 a retry. Successful payments confirm a pending booking automatically and clear the
 capacity hold. Prices and currencies come from the booking snapshot;
-there is no implicit FX. Partial/deposit payments are not supported: a payment
-attempt always covers the full booking total.
+there is no implicit FX. A payment normally covers the full amount due after
+promotions and gift cards. When a booking has a deposit schedule, the payment
+service automatically creates a `deposit` payment for the first installment and
+then a `balance` payment; each payment records `purpose` and `schedule`.
 
 Status machine:
 
@@ -1290,6 +1302,10 @@ Errors: `400 PAYMENT_CURRENCY_UNSUPPORTED`/`PAYMENT_METHOD_UNSUPPORTED`/
 `PAYMENT_PHONE_REQUIRED`, `403 FORBIDDEN`, `404 BOOKING_NOT_FOUND`,
 `409 BOOKING_NOT_PAYABLE`/`BOOKING_ALREADY_PAID`/`BOOKING_HOLD_EXPIRED`/
 `PAYMENT_ALREADY_ACTIVE`, `503 PAYMENT_PROVIDER_NOT_CONFIGURED`.
+
+For deposit bookings the `amountMinor` shown here is the next installment, not
+the full booking total. The unique active-payment guard still applies between
+installments.
 
 ### `GET /v1/payments`
 
@@ -1330,6 +1346,13 @@ Admin (`managePayments`). Immutable ledger of charges (`in`), refunds and payout
 totals } }` where `totals` has `chargesMinor`, `refundsMinor`, `payoutsMinor`,
 adjustment totals, and `netMinor` per currency. Ledger rows keep `createdAt` so
 operators can reconcile against provider settlement reports.
+
+The ledger also records `promo_discount`, `gift_card_issue`, `gift_card_redeem`,
+and `gift_card_void` entries with the `promo_discount` and
+`gift_card_liability` accounts. These entries make discount and gift-card
+semantics explicit for accounting exports; the existing analytics and
+`netMinor` payout-availability summary intentionally continue to use only
+`charge`, `refund`, `payout`, and `adjustment` until the analytics pass.
 
 ## Refund endpoints
 
@@ -1833,6 +1856,82 @@ Status values are:
 `stale` and `never_run` jobs remain read-only here; the endpoint does not release
 locks or trigger work. Lock records with an expired `expiresAt` are reported as
 inactive until MongoDB's TTL monitor removes them.
+
+## Financial workflow endpoints
+
+The financial write workflows are intentionally ordered so that ledger semantics
+are fixed before analytics are extended. They use the existing idempotency and
+audit infrastructure.
+
+### Promotions, gift cards, and deposit schedules
+
+| Method | Path | Permission | Purpose |
+| --- | --- | --- | --- |
+| GET/POST | `/v1/admin/promo-codes` | `promotions.manage` | List/create promotional codes (`percentage` or `fixed`, currency, validity window, minimum spend, usage and per-user limits, optional tour scope) |
+| GET/PATCH | `/v1/admin/promo-codes/:promoCodeId` | `promotions.manage` | Inspect/update a promotion; `code` is immutable |
+| POST | `/v1/admin/promo-codes/:promoCodeId/deactivate` | `promotions.manage` | Disable future use |
+| GET/POST | `/v1/admin/gift-cards` | `giftcards.manage` | List/issue gift cards; issuance records an `issue` transaction and a `gift_card_issue` ledger entry |
+| GET/PATCH | `/v1/admin/gift-cards/:giftCardId` | `giftcards.manage` | Inspect the transaction history/update recipient or expiry |
+| POST | `/v1/admin/gift-cards/:giftCardId/void` | `giftcards.manage` | Void remaining value |
+| GET/POST | `/v1/bookings/:bookingId/payment-schedule` | Booking owner or admin | Read/create the deposit/balance schedule before payments start |
+| POST | `/v1/bookings/:bookingId/gift-cards` | Booking owner or admin | Redeem a bearer gift card up to the outstanding amount |
+| GET/POST | `/v1/admin/deposit-schedules` | `managePayments` | List/create schedules for operations |
+| GET | `/v1/admin/deposit-schedules/:scheduleId` | `managePayments` | Inspect a schedule and its paid/balance progress |
+
+Applying a promotion reserves a `PromoRedemption`, increments the promo's
+`usedCount`, snapshots the discount, and releases the reservation if an unpaid
+booking is cancelled/expired. A successful payment marks it `applied`.
+
+Gift-card codes are bearer instruments. A redemption reduces the card balance,
+creates a `GiftCardTransaction`, records a `gift_card_redeem` ledger entry, and
+reduces `amountDueMinor`. If a deposit schedule exists, its total/deposit/balance
+amounts are recalculated; fully covering the amount marks the booking paid. Gift
+card credit is a tender and is not returned by the cancellation-policy refund
+flow.
+
+### Settlement reconciliation
+
+| Method | Path | Permission | Purpose |
+| --- | --- | --- | --- |
+| POST | `/v1/admin/reconciliation/imports` | `reconciliation.manage` | Import a provider settlement report as JSON rows |
+| GET | `/v1/admin/reconciliation/reports` | `reconciliation.read` | List reports |
+| GET | `/v1/admin/reconciliation/reports/:reportId` | `reconciliation.read` | Inspect a report |
+| POST | `/v1/admin/reconciliation/runs` | `reconciliation.manage` | Match a report against payments, refunds, payouts, and ledger entries |
+| GET | `/v1/admin/reconciliation/runs` | `reconciliation.read` | List runs |
+| GET | `/v1/admin/reconciliation/runs/:runId` | `reconciliation.read` | Inspect counts, totals, and differences |
+| GET | `/v1/admin/reconciliation/exceptions` | `reconciliation.read` | Filter open/resolved exceptions |
+| GET | `/v1/admin/reconciliation/exceptions/:exceptionId` | `reconciliation.read` | Inspect one exception |
+| POST | `/v1/admin/reconciliation/exceptions/:exceptionId/resolve` | `reconciliation.manage` | Record a resolution |
+
+Reports contain `payment`, `refund`, and `payout` rows with provider transaction
+id, amount, currency, settled/pending/reversed/failed status, and occurrence
+time. Import is idempotent by provider/period/checksum. A run reports
+`missing_local_record`, `amount_mismatch`, `currency_mismatch`,
+`status_mismatch`, `missing_ledger_entry`, and (optionally)
+`unreported_local_record` exceptions. Totals and difference are grouped by
+currency.
+
+### Invoices, credit notes, and accounting exports
+
+| Method | Path | Permission | Purpose |
+| --- | --- | --- | --- |
+| GET/POST | `/v1/admin/invoices` | `invoices.read` / `invoices.manage` | List/issue an invoice from the booking price, discount, payment, and gift-card snapshot |
+| GET | `/v1/admin/invoices/:invoiceId` | `invoices.read` | Invoice with issued credit notes |
+| POST | `/v1/admin/invoices/:invoiceId/void` | `invoices.manage` | Void an invoice with no payments or credits |
+| POST | `/v1/admin/invoices/:invoiceId/credit-notes` | `invoices.manage` | Issue a credit note up to the uncredited invoice total |
+| GET | `/v1/admin/accounting/exporters` | `accounting.read` | List `accounting.*` export kinds |
+| GET/POST | `/v1/admin/accounting/exports` | `accounting.read` / `accounting.export` | List/queue accounting exports |
+| GET | `/v1/admin/accounting/exports/:exportId` | `accounting.read` | Inspect an accounting export job |
+| GET | `/v1/admin/accounting/exports/:exportId/download` | `accounting.export` | Download the generated file |
+
+Accounting exporters are `accounting.ledger`, `accounting.invoices`, and
+`accounting.credit-notes`, available as CSV or JSONL through the existing export
+worker. Invoice payment/credit state refreshes after successful payments and
+gift-card redemptions. Voiding is permitted only before payments or credits.
+
+The new `promo_discount`, `gift_card_issue`, `gift_card_redeem`, and
+`gift_card_void` ledger types are exported for accounting. Existing analytics
+endpoints remain unchanged in this slice and do not yet include those types.
 
 ## Analytics foundations
 

@@ -24,13 +24,25 @@ const createBooking = {
     departureDate: isoDate.required(),
     partySize: Joi.number().integer().min(1).max(100).required(),
     notes: Joi.string().trim().max(1000).allow(''),
+    promoCode: Joi.string().trim().max(50),
+    giftCardCode: Joi.string().trim().max(80),
+    depositPercentage: Joi.number().integer().min(1).max(99),
+    balanceDueAt: Joi.date().iso(),
   }),
 };
 
 const listBookings = {
   query: Joi.object().keys({
     status: Joi.string().valid('pending', 'confirmed', 'completed', 'cancelled', 'no-show'),
-    paymentStatus: Joi.string().valid('unpaid', 'requires_payment', 'paid', 'failed', 'refunded', 'partially_refunded'),
+    paymentStatus: Joi.string().valid(
+      'unpaid',
+      'requires_payment',
+      'deposit_paid',
+      'paid',
+      'failed',
+      'refunded',
+      'partially_refunded'
+    ),
     tour: Joi.string().custom(objectId),
     from: Joi.date().iso(),
     to: Joi.date().iso(),

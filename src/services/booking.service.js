@@ -3,13 +3,17 @@ const httpStatus = require('http-status');
 const config = require('../config/config');
 const logger = require('../config/logger');
 const ApiError = require('../utils/ApiError');
-const { Booking, Tour, TourDeparture } = require('../models');
+const { Booking, DepositSchedule, Tour, TourDeparture } = require('../models');
 const softDeleteService = require('./softDelete.service');
 const paymentService = require('./payment.service');
 const notificationService = require('./notification.service');
+const promoCodeService = require('./promoCode.service');
+const giftCardService = require('./giftCard.service');
+const depositScheduleService = require('./depositSchedule.service');
+const ledgerService = require('./ledger.service');
 
 const HOLD_MS = config.booking.holdMinutes * 60 * 1000;
-const PAID_PAYMENT_STATUSES = ['paid', 'partially_refunded', 'refunded'];
+const PAID_PAYMENT_STATUSES = ['paid', 'deposit_paid', 'partially_refunded', 'refunded'];
 
 const normalizeDate = (value) => {
   const date = new Date(value);
@@ -124,18 +128,42 @@ const createBooking = async (actor, payload, requestId) => {
     throw new ApiError(httpStatus.CONFLICT, 'Tour price is not configured', true, '', 'PRICE_NOT_CONFIGURED');
   }
 
+  const unitPriceMinor = Math.round(unitPrice * 100);
+  const subtotalMinor = unitPriceMinor * partySize;
+  const currency = tour.currency || 'USD';
+  let promoQuote = null;
+  let promoDiscountMinor = 0;
+  if (payload.promoCode) {
+    promoQuote = await promoCodeService.quotePromo({
+      code: payload.promoCode,
+      userId: actor.id,
+      subtotalMinor,
+      currency,
+      tourId: tour._id,
+    });
+    promoDiscountMinor = promoQuote.discountMinor;
+  }
+  const totalPriceMinor = subtotalMinor - promoDiscountMinor;
+
   const departure = await ensureDeparture(tour, departureDate);
   const reserved = await reserveCapacity(departure, partySize);
+  let booking;
+  let schedule;
 
   try {
-    const booking = await Booking.create({
+    booking = await Booking.create({
       user: actor.id,
       tour: tour._id,
       departureDate,
       partySize,
-      unitPriceMinor: Math.round(unitPrice * 100),
-      totalPriceMinor: Math.round(unitPrice * 100) * partySize,
-      currency: tour.currency || 'USD',
+      unitPriceMinor,
+      subtotalMinor,
+      promoDiscountMinor,
+      giftCardCreditMinor: 0,
+      amountDueMinor: totalPriceMinor,
+      paidAmountMinor: 0,
+      totalPriceMinor,
+      currency,
       status: 'pending',
       paymentStatus: 'unpaid',
       holdExpiresAt: new Date(Date.now() + HOLD_MS),
@@ -146,12 +174,75 @@ const createBooking = async (actor, payload, requestId) => {
       notes: payload.notes,
     });
 
-    await auditBooking(booking, 'booking.created', actor, requestId, { remainingAfter: reserved.remaining });
+    if (promoQuote) {
+      await promoCodeService.reservePromoForBooking({
+        booking,
+        code: payload.promoCode,
+        discountMinor: promoDiscountMinor,
+      });
+      booking = await Booking.findById(booking._id);
+    }
+    if (payload.depositPercentage && totalPriceMinor > 1) {
+      schedule = await depositScheduleService.createSchedule({
+        booking,
+        depositPercentage: payload.depositPercentage,
+        balanceDueAt: payload.balanceDueAt || null,
+        actor,
+        requestId,
+      });
+      booking = await Booking.findById(booking._id);
+    }
+    if (payload.giftCardCode) {
+      const redeemed = await giftCardService.redeemForBooking({
+        bookingId: booking._id,
+        code: payload.giftCardCode,
+        actor,
+        requestId,
+      });
+      booking = redeemed.booking;
+    }
+    if (booking.amountDueMinor === 0 && booking.paymentStatus !== 'paid') {
+      const now = new Date();
+      const wasPending = booking.status === 'pending';
+      booking.paymentStatus = 'paid';
+      booking.paidAt = booking.paidAt || now;
+      booking.fullyPaidAt = now;
+      if (wasPending) {
+        booking.status = 'confirmed';
+        booking.confirmedAt = now;
+        booking.holdExpiresAt = null;
+      }
+      await booking.save();
+      await promoCodeService.markPromoApplied(booking).catch(() => {});
+      if (booking.promoDiscountMinor > 0) {
+        await ledgerService.recordPromoDiscount(booking, actor).catch(() => {});
+      }
+      if (wasPending) {
+        await auditBooking(booking, 'booking.confirmed', actor, requestId, { source: 'zero_total' });
+      }
+    }
+
+    await auditBooking(booking, 'booking.created', actor, requestId, {
+      remainingAfter: reserved.remaining,
+      promoDiscountMinor,
+      totalPriceMinor,
+      giftCardCreditMinor: booking.giftCardCreditMinor,
+    });
     await notificationService
       .enqueueBookingNotification(booking._id, 'booking.created')
       .catch((error) => logger.warn(`Unable to enqueue booking-created notification: ${error.message}`));
+    if (booking.paymentStatus === 'paid') {
+      await notificationService
+        .enqueueBookingNotification(booking._id, 'booking.confirmed')
+        .catch((error) => logger.warn(`Unable to enqueue booking-confirmed notification: ${error.message}`));
+    }
     return populateBooking(Booking.findById(booking._id));
   } catch (error) {
+    if (schedule) await DepositSchedule.deleteOne({ _id: schedule._id }).catch(() => {});
+    if (booking) {
+      await promoCodeService.releasePromoForBooking(booking).catch(() => {});
+      await Booking.deleteOne({ _id: booking._id }).catch(() => {});
+    }
     await TourDeparture.updateOne({ _id: departure._id }, { $inc: { remaining: partySize } }).catch(() => {});
     throw error;
   }
@@ -180,13 +271,19 @@ const cancelBooking = async (actor, bookingId, reason, requestId) => {
 
   await releaseCapacity(booking);
   await paymentService.cancelActivePaymentsForBooking(booking, actor, requestId);
+  await depositScheduleService.cancelForBooking({ bookingId: booking._id, actor, requestId }).catch(() => {});
+  await promoCodeService.releasePromoForBooking(booking).catch(() => {});
 
   const hoursUntilDeparture = (new Date(booking.departureDate).getTime() - Date.now()) / (60 * 60 * 1000);
   const eligible = hoursUntilDeparture >= booking.cancellationPolicy.freeCancellationHours;
-  if (['paid', 'partially_refunded'].includes(booking.paymentStatus)) {
+  if (['paid', 'deposit_paid', 'partially_refunded'].includes(booking.paymentStatus)) {
     booking.refundStatus = eligible ? 'pending' : 'none';
+    let { paidAmountMinor } = booking;
+    if (paidAmountMinor === null || paidAmountMinor === undefined) {
+      paidAmountMinor = ['paid', 'partially_refunded'].includes(booking.paymentStatus) ? booking.totalPriceMinor : 0;
+    }
     booking.refundAmountMinor = eligible
-      ? Math.round((booking.totalPriceMinor * booking.cancellationPolicy.refundPercentage) / 100)
+      ? Math.min(paidAmountMinor, Math.round((booking.totalPriceMinor * booking.cancellationPolicy.refundPercentage) / 100))
       : 0;
   }
 
@@ -319,6 +416,10 @@ const expireHolds = async (limit = 100) => {
 
         cancelled += 1;
         await releaseCapacity(expiredBooking);
+        await depositScheduleService
+          .cancelForBooking({ bookingId: expiredBooking._id, requestId: 'job:expire-booking-holds' })
+          .catch(() => {});
+        await promoCodeService.releasePromoForBooking(expiredBooking).catch(() => {});
         await paymentService
           .cancelActivePaymentsForBooking(expiredBooking, null, 'job:expire-booking-holds')
           .catch((error) => logger.warn(`Unable to cancel active payments for expired booking: ${error.message}`));
