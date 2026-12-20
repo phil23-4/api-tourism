@@ -310,6 +310,31 @@ components:
         type: number
       example: [31.0335, -17.8252]
 
+    EffectivePermissions:
+      type: object
+      description: The caller's permissions resolved by the same service used for authorization.
+      required: [subjectId, role, permissions, rights]
+      properties:
+        subjectId:
+          type: string
+          example: 65f...
+        role:
+          type: string
+          nullable: true
+          example: supportAgent
+        permissions:
+          type: array
+          description: Sorted granular permission keys that are effective for the caller.
+          items:
+            type: string
+          example: [support.read, support.reply]
+        rights:
+          type: array
+          description: Sorted legacy route rights that are effective for the caller.
+          items:
+            type: string
+          example: []
+
     PaginationMeta:
       type: object
       properties:

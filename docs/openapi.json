@@ -4166,6 +4166,47 @@
         }
       }
     },
+    "/users/me/permissions": {
+      "get": {
+        "summary": "Get the authenticated user's effective permissions",
+        "description": "Returns the granular permissions and legacy route rights that the authorization layer resolves for the caller. The response is not cached.",
+        "tags": [
+          "Users"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Effective permissions for the authenticated user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/EffectivePermissions"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
     "/users/me/reviews": {
       "get": {
         "summary": "List the authenticated user's reviews",
@@ -11394,6 +11435,46 @@
           31.0335,
           -17.8252
         ]
+      },
+      "EffectivePermissions": {
+        "type": "object",
+        "description": "The caller's permissions resolved by the same service used for authorization.",
+        "required": [
+          "subjectId",
+          "role",
+          "permissions",
+          "rights"
+        ],
+        "properties": {
+          "subjectId": {
+            "type": "string",
+            "example": "65f..."
+          },
+          "role": {
+            "type": "string",
+            "nullable": true,
+            "example": "supportAgent"
+          },
+          "permissions": {
+            "type": "array",
+            "description": "Sorted granular permission keys that are effective for the caller.",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "support.read",
+              "support.reply"
+            ]
+          },
+          "rights": {
+            "type": "array",
+            "description": "Sorted legacy route rights that are effective for the caller.",
+            "items": {
+              "type": "string"
+            },
+            "example": []
+          }
+        }
       },
       "PaginationMeta": {
         "type": "object",

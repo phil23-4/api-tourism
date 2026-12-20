@@ -11,6 +11,7 @@ const {
   tokenService,
   emailService,
   auditService,
+  roleService,
 } = require('../services');
 
 // `auth()` lets a caller through when req.params.userId is their own id, so
@@ -106,6 +107,16 @@ const getReviews = catchAsync(async (req, res) => {
   const options = pick(req.query, ['sortBy', 'limit', 'page']);
   const review = await factoryService.queryAll(Review, filter, options);
   res.status(httpStatus.OK).json({ status: 'success', review });
+});
+
+/**
+ * Describe the caller's effective granular permissions and legacy route
+ * rights using the same resolver as authorization.
+ */
+const getMyPermissions = catchAsync(async (req, res) => {
+  const effective = await roleService.getEffectivePermissions(req.user);
+  res.set('Cache-Control', 'no-store');
+  res.status(httpStatus.OK).json({ status: 'success', ...effective });
 });
 
 /**
@@ -288,6 +299,7 @@ module.exports = {
   getUsers,
   getUser,
   getReviews,
+  getMyPermissions,
   updateUser,
   deleteUser,
   deleteMyAccount,

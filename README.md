@@ -61,6 +61,8 @@ and an append-only audit trail.
 - Role-based authorization (`user`, `guide`, `leadGuide`, `admin`) with
   server-side ownership checks, admin role changes, and admin-triggered
   password resets.
+- A self-service effective-permission endpoint backed by the same resolver as
+  authorization, plus domain read permissions reserved for operational exports.
 - One profile per user with photo upload and nested contact/emergency details.
 - Review reporting and an admin moderation queue with hide/restore status.
 - Admin dashboard summary and activity feed backed by the audit trail.

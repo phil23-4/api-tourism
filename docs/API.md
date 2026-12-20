@@ -170,6 +170,11 @@ while older routes migrate. Unlike `auth()`, `authorize()` never grants access
 because the caller's id matches a `:userId` parameter; ownership stays an
 explicit service-layer check.
 
+The `operational-data` group includes `bookings.read`, `payments.read`,
+`payouts.read`, `people.read`, and `reviews.read`. These are domain read grants
+reserved for forthcoming operational read/export surfaces; no existing route
+requires them yet.
+
 When the security policy enables an admin IP allowlist or requires MFA for a
 role, `auth()` blocks affected authenticated requests before the route runs.
 MFA enrollment routes under `/v1/auth/mfa/` remain reachable so an administrator
@@ -408,6 +413,7 @@ refer to the matrix above.
 | DELETE | `/v1/auth/sessions/:sessionId` | Auth | — |
 | GET | `/v1/users/me` | Auth | `manageUser` |
 | GET | `/v1/users/me/reviews` | Auth | `manageReviews` |
+| GET | `/v1/users/me/permissions` | Auth | — |
 | POST | `/v1/users/deactivate` | Auth | `manageUser` |
 | POST | `/v1/users` | Auth | `manageUsers` |
 | GET | `/v1/users` | Auth | `getUsers` |
@@ -809,6 +815,29 @@ Authenticated (`manageUser`). Returns the caller with their profile populated.
 Authenticated (`manageReviews`). Lists the caller's reviews. Accepts the same
 filters as `GET /v1/reviews`: `rating` (number or `gte`/`lte` object), `user`,
 `attraction`, `tour`, `sortBy`, `limit`, `page`. `user` defaults to the caller.
+
+### `GET /v1/users/me/permissions`
+
+Authenticated (no additional permission required). Returns the caller's
+effective granular permissions and legacy route rights. This uses the same role
+resolver as authorization; it is not just the permissions stored on the role
+document.
+
+```json
+{
+  "status": "success",
+  "subjectId": "65f...",
+  "role": "supportAgent",
+  "permissions": ["support.read", "support.reply"],
+  "rights": []
+}
+```
+
+`permissions` contains sorted granular catalogue keys and `rights` contains
+sorted legacy route rights. Both arrays are deduplicated. Stored values outside
+those catalogues are omitted because no route can enforce them. The response is
+sent with `Cache-Control: no-store`; role changes are reflected on the next
+request.
 
 ### `POST /v1/users/deactivate`
 
@@ -1730,7 +1759,10 @@ and their reviews are kept; a user without reviews is purged completely.
 ### `GET /v1/audit-events`
 
 Admin (`manageUsers`). Query: `action`, `resourceType`, `resourceId`, `batchId`,
-`page`, `limit` (≤ 100; default 25). Sorted newest first.
+`page`, `limit` (≤ 100; default 25). Sorted newest first. `action` and
+`resourceType` must be current values from the append-only audit taxonomy;
+unknown filter values return `400` with `errorCode: "VALIDATION_ERROR"` instead
+of an empty result page.
 
 ```json
 {
