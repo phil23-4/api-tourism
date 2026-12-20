@@ -1,0 +1,178 @@
+paths:
+  /gift-cards/products:
+    get:
+      summary: List public gift-card products
+      tags: [Gift cards]
+      responses:
+        '200':
+          description: Server-authoritative amounts with configured providers
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  products:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/GiftCardProduct'
+
+  /gift-cards/orders:
+    post:
+      summary: Create a public gift-card purchase order
+      description: >-
+        Starts provider checkout. Amounts and currency come only from the
+        server-side product. An Idempotency-Key scoped to purchaser email avoids
+        duplicate orders. Fulfilment occurs only after a verified provider webhook.
+      tags: [Gift cards]
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [productId, provider, purchaserName, purchaserEmail]
+              properties:
+                productId:
+                  type: string
+                  example: usd-25
+                provider:
+                  type: string
+                  enum: [stripe, paynow]
+                method:
+                  type: string
+                phone:
+                  type: string
+                purchaserName:
+                  type: string
+                  maxLength: 200
+                purchaserEmail:
+                  type: string
+                  format: email
+                recipientName:
+                  type: string
+                  maxLength: 200
+                recipientEmail:
+                  type: string
+                  format: email
+      responses:
+        '200':
+          description: Idempotent replay of the existing order
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  replayed:
+                    type: boolean
+                    example: true
+                  order:
+                    $ref: '#/components/schemas/GiftCardOrder'
+                  checkout:
+                    $ref: '#/components/schemas/GiftCardCheckout'
+                  receiptToken:
+                    type: string
+                  receiptTokenExpiresAt:
+                    type: string
+                    format: date-time
+        '201':
+          description: Order created and checkout started
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  order:
+                    $ref: '#/components/schemas/GiftCardOrder'
+                  checkout:
+                    $ref: '#/components/schemas/GiftCardCheckout'
+                  receiptToken:
+                    type: string
+                  receiptTokenExpiresAt:
+                    type: string
+                    format: date-time
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          description: Payment provider is not configured
+
+  /gift-cards/orders/{orderId}:
+    get:
+      summary: Get a public gift-card order with its receipt token
+      tags: [Gift cards]
+      parameters:
+        - in: path
+          name: orderId
+          required: true
+          schema:
+            type: string
+        - in: header
+          name: X-Gift-Card-Receipt-Token
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Safe order state; fulfilled orders include the gift card code
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  order:
+                    $ref: '#/components/schemas/GiftCardOrder'
+                  giftCard:
+                    $ref: '#/components/schemas/GiftCardClaim'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /gift-cards/balance:
+    post:
+      summary: Check a gift-card balance by code and claim email
+      description: >-
+        The code and purchaser/recipient email must both match. Missing and
+        mismatched pairs use the same 404 response. No code or email is returned.
+      tags: [Gift cards]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, email]
+              properties:
+                code:
+                  type: string
+                email:
+                  type: string
+                  format: email
+      responses:
+        '200':
+          description: Public card status and redeemable balance
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  giftCard:
+                    $ref: '#/components/schemas/GiftCardClaim'
+        '404':
+          $ref: '#/components/responses/NotFound'

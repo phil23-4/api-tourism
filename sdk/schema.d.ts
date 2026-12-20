@@ -509,6 +509,50 @@ export interface InboxItem {
   readAt?: string | null;
 }
 
+export interface GiftCardProduct {
+  id: string;
+  amountMinor: number;
+  currency: "USD" | "ZiG";
+  label: string;
+  providers: "stripe" | "paynow"[];
+}
+
+export interface GiftCardClaim {
+  /** Present on receipt-token order status after fulfilment. */
+  code?: string;
+  status?: "active" | "depleted" | "void" | "expired";
+  currency?: "USD" | "ZiG";
+  balanceMinor?: number;
+  expiresAt?: string | null;
+}
+
+export interface GiftCardOrder {
+  id?: string;
+  reference?: string;
+  status?: "pending_payment" | "paid" | "fulfilled" | "failed" | "cancelled" | "expired";
+  amountMinor?: number;
+  currency?: "USD" | "ZiG";
+  provider?: "stripe" | "paynow";
+  method?: string;
+  purchaserName?: string;
+  recipientName?: string | null;
+  createdAt?: string;
+  paidAt?: string | null;
+  fulfilledAt?: string | null;
+  giftCard?: GiftCardClaim;
+  failureCode?: string | null;
+}
+
+export interface GiftCardCheckout {
+  /** Returned only to the order creator; not stored. */
+  clientSecret?: string | null;
+  redirectUrl?: string | null;
+  pollUrl?: string | null;
+  instructions?: string | null;
+  authorizationCode?: string | null;
+  authorizationExpires?: string | null;
+}
+
 export interface PaginationMeta {
   page?: number;
   limit?: number;

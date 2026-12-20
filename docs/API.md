@@ -556,6 +556,10 @@ refer to the matrix above.
 | GET | `/v1/public/invoices/:token` | Public capability | — |
 | GET | `/v1/users/me/announcements` | Auth | — |
 | POST | `/v1/users/me/announcements/:announcementId/read` | Auth | — |
+| GET | `/v1/gift-cards/products` | Public | — |
+| POST | `/v1/gift-cards/orders` | Public | — |
+| GET | `/v1/gift-cards/orders/:orderId` | Public receipt token | — |
+| POST | `/v1/gift-cards/balance` | Public | — |
 | GET | `/v1/admin/analytics/revenue` | Auth | `analytics.read` |
 | GET | `/v1/admin/analytics/top-tours` | Auth | `analytics.read` |
 | GET | `/v1/admin/analytics/top-destinations` | Auth | `analytics.read` |
@@ -1399,12 +1403,13 @@ totals } }` where `totals` has `chargesMinor`, `refundsMinor`, `payoutsMinor`,
 adjustment totals, and `netMinor` per currency. Ledger rows keep `createdAt` so
 operators can reconcile against provider settlement reports.
 
-The ledger also records `promo_discount`, `gift_card_issue`, `gift_card_redeem`,
-and `gift_card_void` entries with the `promo_discount` and
-`gift_card_liability` accounts. These entries make discount and gift-card
-semantics explicit for accounting exports; the existing analytics and
-`netMinor` payout-availability summary intentionally continue to use only
-`charge`, `refund`, `payout`, and `adjustment` until the analytics pass.
+The ledger also records `promo_discount`, `gift_card_issue`, `gift_card_purchase`,
+`gift_card_redeem`, and `gift_card_void` entries with the `promo_discount` and
+`gift_card_liability` accounts. `gift_card_purchase` is cash received for a
+public order and is kept separate from operating cash; the existing `netMinor`
+payout-availability summary continues to use only `charge`, `refund`, `payout`,
+and `adjustment`. The additive `ledger.summary` report shows all categories
+separately.
 
 ## Refund endpoints
 
@@ -2128,6 +2133,61 @@ amounts are recalculated; fully covering the amount marks the booking paid. Gift
 card credit is a tender and is not returned by the cancellation-policy refund
 flow.
 
+### Public gift-card purchase and balance
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| GET | `/v1/gift-cards/products` | Public | Server-authoritative catalogue and available providers |
+| POST | `/v1/gift-cards/orders` | Public | Create an order and start checkout |
+| GET | `/v1/gift-cards/orders/:orderId` | Receipt token | Poll order state; fulfilled orders include the card code |
+| POST | `/v1/gift-cards/balance` | Public | Check a card balance using code plus purchaser/recipient email |
+
+Products are fixed server-side amounts by currency (`usd-25`, `usd-50`,
+`usd-100`, `usd-250`, and ZiG equivalents). The catalogue only lists products
+with at least one configured provider that supports the currency. Creating an
+order accepts `productId`, `provider`, optional `method`/`phone`,
+`purchaserName`/`purchaserEmail`, and optional `recipientName`/`recipientEmail`.
+The recipient email defaults to the purchaser email. Amounts and currency are
+never accepted from the client.
+
+Orders have their own lifecycle (`pending_payment`, `paid`, `fulfilled`,
+`failed`, `cancelled`, `expired`) and do not create a booking or a `Payment`.
+The creation response contains the safe `order`, provider `checkout` details,
+and a one-time 256-bit `receiptToken`. Only its hash and expiry (30 days) are
+stored. `GET /orders/:orderId` requires `X-Gift-Card-Receipt-Token`; missing,
+wrong, and expired tokens all return `404 GIFT_CARD_ORDER_NOT_FOUND`. Once
+fulfilled, the response includes the card code and current balance for that
+capability holder.
+
+`POST /v1/gift-cards/orders` also supports an `Idempotency-Key` header
+(8–128 characters). The same purchaser email plus key and same normalized
+order details returns `200` with `replayed: true`, refreshes checkout details,
+rotates the receipt token, and never creates a second order. Reusing the key
+with different details is `409 GIFT_CARD_ORDER_IDEMPOTENCY_CONFLICT`. An order
+is created before provider checkout; a provider-start failure marks it `failed`
+with a safe error code rather than creating a card.
+
+Checkout uses the existing Stripe/Paynow providers with an order-specific
+metadata key. Fulfilment is driven only by a successfully verified provider
+webhook (or the payment reconciliation job polling the provider). The provider
+amount and currency must match the order. Success atomically claims the unpaid
+order, records `gift_card_purchase` (platform cash) and `gift_card_issue`
+(gift-card liability), issues one card keyed uniquely by `sourceOrder`, queues
+the `gift_card.purchased` recipient email, and marks the order `fulfilled`.
+Duplicate or out-of-order webhook deliveries are idempotent. A later successful
+event after a failed attempt is still honoured. `scripts/reconcile-payments.js`
+also recovers stale pending orders and interrupted fulfilment. Provider
+refunds/chargebacks for gift-card orders are not automated in this release and
+remain a manual finance workflow.
+
+Publicly purchased card codes use 128 bits of CSPRNG output. `POST
+/v1/gift-cards/balance` requires the code and the purchaser or recipient email;
+it returns only `status`, `balanceMinor`, `currency`, and `expiresAt`. Missing
+or mismatched pairs all return the same `404 GIFT_CARD_NOT_FOUND`. An active
+card already past `expiresAt` becomes `expired` and reports zero redeemable
+balance. Requests are rate-limited in production and neither codes nor emails
+are written to the response.
+
 ### Settlement reconciliation
 
 | Method | Path | Permission | Purpose |
@@ -2216,8 +2276,9 @@ Accounting exporters are `accounting.ledger`, `accounting.invoices`, and
 worker. Invoice payment/credit state refreshes after successful payments and
 gift-card redemptions. Voiding is permitted only before payments or credits.
 
-The `promo_discount`, `gift_card_issue`, `gift_card_redeem`, and
-`gift_card_void` ledger types are available to accounting exports. The legacy
+The `promo_discount`, `gift_card_issue`, `gift_card_purchase`,
+`gift_card_redeem`, and `gift_card_void` ledger types are available to
+accounting exports. The legacy
 revenue analytics endpoint is unchanged; `ledger.summary` reports these
 movements separately without adding them to net operating cash.
 
@@ -2416,10 +2477,12 @@ currency and by period, with `points` (only periods with activity) and
 - `promotions`: `discountMinor` and `count` for `promo_discount` ledger
   entries. This is a non-cash contra-revenue memo and is not subtracted from
   `netOperatingCashMinor`.
-- `giftCards`: `issuedMinor`, `redeemedMinor`, `voidedMinor`, and
-  `netLiabilityMovementMinor = issued - redeemed - voided`. A redemption is a
+- `giftCards`: `purchasesMinor` (cash received for public orders),
+  `issuedMinor`, `redeemedMinor`, `voidedMinor`, and
+  `netLiabilityMovementMinor = issued - redeemed - voided`. Purchase cash is
+  reported separately and is never added to operating cash. A redemption is a
   stored-value tender movement, not new cash or revenue, and is never added to
-  charges. There is no current `gift_card_purchase` ledger type.
+  charges.
 
 `currency` and `granularity` filter the buckets. Dates use the same exclusive
 `to` bound and range validation as other reports. Missing currency means every

@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const config = require('../src/config/config');
 const logger = require('../src/config/logger');
 const paymentService = require('../src/services/payment.service');
+const giftCardPurchaseService = require('../src/services/giftCardPurchase.service');
 const { withLock } = require('../src/utils/jobLock');
 const { recordJobSuccess, recordJobFailure } = require('../src/utils/jobHeartbeat');
 
@@ -15,7 +16,8 @@ const run = async () => {
 
   try {
     const outcome = await withLock(JOB_NAME, 15 * 60 * 1000, async () => {
-      const stats = await paymentService.reconcilePayments();
+      const giftCardOrders = await giftCardPurchaseService.reconcilePendingOrders();
+      const stats = { ...(await paymentService.reconcilePayments()), giftCardOrders };
       await recordJobSuccess(JOB_NAME);
       return stats;
     });

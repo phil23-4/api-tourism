@@ -64,6 +64,12 @@ describe('Ledger movement reporting', () => {
         amountMinor: 5000,
       },
       {
+        dedupeKey: 'report:gift-purchase:usd',
+        type: 'gift_card_purchase',
+        direction: 'in',
+        amountMinor: 1500,
+      },
+      {
         dedupeKey: 'report:gift-redeem:usd',
         type: 'gift_card_redeem',
         direction: 'in',
@@ -120,6 +126,7 @@ describe('Ledger movement reporting', () => {
       },
       promotions: { discountMinor: 1200, count: 1 },
       giftCards: {
+        purchasesMinor: 1500,
         issuedMinor: 6000,
         redeemedMinor: 800,
         voidedMinor: 300,
@@ -130,7 +137,13 @@ describe('Ledger movement reporting', () => {
     expect(usd.points[0]).toMatchObject({
       cash: { chargesMinor: 10000, netOperatingCashMinor: 5400 },
       promotions: { discountMinor: 1200, count: 1 },
-      giftCards: { issuedMinor: 5000, redeemedMinor: 800, voidedMinor: 300, netLiabilityMovementMinor: 3900 },
+      giftCards: {
+        purchasesMinor: 1500,
+        issuedMinor: 5000,
+        redeemedMinor: 800,
+        voidedMinor: 300,
+        netLiabilityMovementMinor: 3900,
+      },
     });
     expect(usd.points[1]).toMatchObject({
       cash: { chargesMinor: 4000, netOperatingCashMinor: 4000 },
@@ -140,6 +153,7 @@ describe('Ledger movement reporting', () => {
     expect(zig.totals.cash.netOperatingCashMinor).toBe(5000);
     expect(zig.totals.promotions.discountMinor).toBe(0);
     expect(zig.totals.giftCards.issuedMinor).toBe(0);
+    expect(zig.totals.giftCards.purchasesMinor).toBe(0);
 
     const filtered = await request(app)
       .get('/v1/admin/analytics/ledger-summary')

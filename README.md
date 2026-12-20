@@ -55,6 +55,9 @@ and an append-only audit trail.
 - Versioned report definitions with server-resolved defaults, a ledger movement
   summary that separates promotional and gift-card movements from operating
   cash, and private saved report views.
+- Public gift-card purchase orders with verified Checkout webhook fulfilment,
+  idempotent source-order issuance, liability-separated ledger postings, and a
+  claim-protected balance lookup.
 - Denormalized rating caches kept in sync whenever reviews change.
 
 **Identity and access**

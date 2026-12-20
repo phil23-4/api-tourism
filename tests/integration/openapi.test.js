@@ -26,6 +26,10 @@ describe('OpenAPI artifact', () => {
     expect(res.body.paths['/users/me/invoices']).toBeDefined();
     expect(res.body.paths['/public/invoices/{token}']).toBeDefined();
     expect(res.body.paths['/users/me/announcements']).toBeDefined();
+    expect(res.body.paths['/gift-cards/products']).toBeDefined();
+    expect(res.body.paths['/gift-cards/orders']).toBeDefined();
+    expect(res.body.paths['/gift-cards/orders/{orderId}']).toBeDefined();
+    expect(res.body.paths['/gift-cards/balance']).toBeDefined();
     expect(res.body.components.schemas.Error.properties.errorCode).toBeDefined();
     expect(res.body.components.schemas.EffectivePermissions).toBeDefined();
     expect(res.body.components.schemas.BulkActionDescriptor).toBeDefined();
@@ -37,5 +41,8 @@ describe('OpenAPI artifact', () => {
     expect(res.body.components.schemas.PublicSupportTicket).toBeDefined();
     expect(res.body.components.schemas.TravellerInvoice).toBeDefined();
     expect(res.body.components.schemas.InboxItem).toBeDefined();
+    expect(res.body.components.schemas.GiftCardProduct).toBeDefined();
+    expect(res.body.components.schemas.GiftCardOrder).toBeDefined();
+    expect(res.body.components.schemas.GiftCardCheckout).toBeDefined();
   });
 });

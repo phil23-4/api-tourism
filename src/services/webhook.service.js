@@ -5,11 +5,12 @@ const httpStatus = require('http-status');
 const config = require('../config/config');
 const logger = require('../config/logger');
 const ApiError = require('../utils/ApiError');
-const { Payment, Refund, WebhookEvent } = require('../models');
+const { GiftCardOrder, Payment, Refund, WebhookEvent } = require('../models');
 const paymentService = require('./payment.service');
 const payoutService = require('./payout.service');
 const payoutAccountService = require('./payoutAccount.service');
 const auditService = require('./audit.service');
+const giftCardPurchaseService = require('./giftCardPurchase.service');
 const { stripeProvider, paynowProvider } = require('./payments');
 
 const STALE_PROCESSING_MS = 5 * 60 * 1000;
@@ -131,20 +132,23 @@ const replayEvent = async ({ webhookEventId, actor, requestId = null, reason = n
   try {
     let status;
     let paymentId = null;
+    let giftCardOrderId = null;
     if (event.provider === 'stripe') {
       const parsed = JSON.parse(event.payload);
       const result = await processStripeEvent(parsed, requestId);
       status = result.ignored ? 'ignored' : 'processed';
       paymentId = result.paymentId || null;
+      giftCardOrderId = result.giftCardOrderId || null;
     } else if (event.provider === 'paynow') {
       const parsed = paynowProvider.parseWebhook(Buffer.from(event.payload, 'utf8'), { verify: false });
       const result = await processPaynowEvent(parsed, requestId);
       status = result.ignored ? 'ignored' : 'processed';
       paymentId = result.paymentId || null;
+      giftCardOrderId = result.giftCardOrderId || null;
     } else {
       throw new Error(`Unsupported webhook provider: ${event.provider}`);
     }
-    await finishEvent(event, status, { paymentId });
+    await finishEvent(event, status, { paymentId, giftCardOrderId });
     await auditService.recordAuditSafe({
       action: 'webhook.replayed',
       resourceType: 'webhook_event',
@@ -161,9 +165,10 @@ const replayEvent = async ({ webhookEventId, actor, requestId = null, reason = n
   }
 };
 
-const finishEvent = async (event, status, { paymentId = null, error = null } = {}) => {
+const finishEvent = async (event, status, { paymentId = null, giftCardOrderId = null, error = null } = {}) => {
   event.status = status;
   event.payment = paymentId;
+  event.giftCardOrder = giftCardOrderId;
   event.error = error ? String(error).slice(0, 500) : null;
   event.processedAt = new Date();
   await event.save();
@@ -186,13 +191,43 @@ const findStripePayment = async (object) => {
   return Payment.findOne({ $or: clauses });
 };
 
+const findStripeGiftCardOrder = async (object) => {
+  const clauses = [];
+  if (object && object.metadata && object.metadata.giftCardOrderId) {
+    if (mongoose.Types.ObjectId.isValid(object.metadata.giftCardOrderId)) {
+      clauses.push({ _id: object.metadata.giftCardOrderId });
+    }
+  }
+  if (object && object.id) clauses.push({ providerPaymentId: object.id });
+  if (object && object.payment_intent) clauses.push({ providerPaymentId: object.payment_intent });
+  if (!clauses.length) return null;
+  return GiftCardOrder.findOne({ provider: 'stripe', $or: clauses });
+};
+
 const processStripeEvent = async (event, requestId) => {
   const object = (event.data && event.data.object) || {};
   const payment = await findStripePayment(object);
+  const giftCardOrder = payment ? null : await findStripeGiftCardOrder(object);
   const actor = null;
 
   switch (event.type) {
     case 'payment_intent.succeeded': {
+      if (!payment && giftCardOrder) {
+        const updatedOrder = await giftCardPurchaseService.markOrderPaidFromProvider({
+          order: giftCardOrder,
+          details: {
+            amountMinor: object.amount,
+            amountReceivedMinor: object.amount_received,
+            currency: object.currency,
+            providerChargeId: typeof object.latest_charge === 'string' ? object.latest_charge : null,
+            providerPaymentId: object.id,
+            providerStatus: object.status || 'succeeded',
+          },
+          actor: null,
+          requestId,
+        });
+        return { giftCardOrderId: updatedOrder && updatedOrder._id };
+      }
       if (!payment) return { ignored: true };
       const updated = await paymentService._services.markPaymentSucceeded(
         payment,
@@ -210,6 +245,14 @@ const processStripeEvent = async (event, requestId) => {
       return { paymentId: updated && updated._id };
     }
     case 'payment_intent.payment_failed': {
+      if (!payment && giftCardOrder) {
+        const failedOrder = await giftCardPurchaseService.markOrderFailed({
+          order: giftCardOrder,
+          failureCode: object.last_payment_error && object.last_payment_error.code,
+          failureMessage: object.last_payment_error && object.last_payment_error.message,
+        });
+        return { giftCardOrderId: failedOrder && failedOrder._id };
+      }
       if (!payment) return { ignored: true };
       const updated = await paymentService._services.markPaymentFailed(
         payment,
@@ -234,6 +277,10 @@ const processStripeEvent = async (event, requestId) => {
       return { paymentId: payment._id };
     }
     case 'payment_intent.canceled': {
+      if (!payment && giftCardOrder) {
+        const cancelledOrder = await giftCardPurchaseService.markOrderFailed({ order: giftCardOrder, cancelled: true });
+        return { giftCardOrderId: cancelledOrder && cancelledOrder._id };
+      }
       if (!payment) return { ignored: true };
       const updated = await paymentService._services.markPaymentCancelled(
         payment,
@@ -338,7 +385,10 @@ const handleStripeWebhook = async ({ rawBody, signature, requestId }) => {
   try {
     const result = await processStripeEvent(event, requestId);
     const status = result.ignored ? 'ignored' : 'processed';
-    await finishEvent(stored, status, { paymentId: result.paymentId || null });
+    await finishEvent(stored, status, {
+      paymentId: result.paymentId || null,
+      giftCardOrderId: result.giftCardOrderId || null,
+    });
     return { replay: false, event: stored, result };
   } catch (error) {
     await finishEvent(stored, 'failed', { error: error.message });
@@ -351,7 +401,52 @@ const processPaynowEvent = async (parsed, requestId) => {
   const clauses = [{ providerReference: parsed.reference }];
   if (parsed.providerPaymentId) clauses.push({ providerPaymentId: parsed.providerPaymentId });
   const payment = await Payment.findOne({ provider: 'paynow', $or: clauses });
-  if (!payment) return { ignored: true, reason: 'unknown_reference' };
+  const giftCardOrder = payment ? null : await GiftCardOrder.findOne({ provider: 'paynow', $or: clauses });
+  if (!payment && !giftCardOrder) return { ignored: true, reason: 'unknown_reference' };
+
+  if (giftCardOrder) {
+    if (typeof parsed.amountMinor === 'number' && parsed.amountMinor !== giftCardOrder.amountMinor) {
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        'Paynow amount does not match the gift-card order amount',
+        true,
+        '',
+        'GIFT_CARD_ORDER_AMOUNT_MISMATCH'
+      );
+    }
+    const orderDetails = {
+      amountMinor: parsed.amountMinor,
+      amountReceivedMinor: parsed.amountMinor,
+      currency: giftCardOrder.currency,
+      providerPaymentId: parsed.providerPaymentId || giftCardOrder.providerPaymentId,
+      providerStatus: parsed.data && parsed.data.status,
+    };
+    if (parsed.status === 'succeeded') {
+      const updatedOrder = await giftCardPurchaseService.markOrderPaidFromProvider({
+        order: giftCardOrder,
+        details: orderDetails,
+        actor: null,
+        requestId,
+      });
+      return { giftCardOrderId: updatedOrder && updatedOrder._id };
+    }
+    if (parsed.status === 'cancelled') {
+      const cancelledOrder = await giftCardPurchaseService.markOrderFailed({ order: giftCardOrder, cancelled: true });
+      return { giftCardOrderId: cancelledOrder && cancelledOrder._id };
+    }
+    if (parsed.status === 'failed') {
+      const failedOrder = await giftCardPurchaseService.markOrderFailed({
+        order: giftCardOrder,
+        failureCode: 'PAYMENT_FAILED',
+        failureMessage: parsed.data && parsed.data.status,
+      });
+      return { giftCardOrderId: failedOrder && failedOrder._id };
+    }
+    giftCardOrder.providerStatus = parsed.data && parsed.data.status;
+    giftCardOrder.providerPaymentId = parsed.providerPaymentId || giftCardOrder.providerPaymentId;
+    await giftCardOrder.save();
+    return { giftCardOrderId: giftCardOrder._id };
+  }
 
   if (typeof parsed.amountMinor === 'number' && parsed.amountMinor !== payment.amountMinor) {
     throw new ApiError(
@@ -429,7 +524,10 @@ const handlePaynowWebhook = async ({ rawBody, requestId }) => {
   try {
     const result = await processPaynowEvent(parsed, requestId);
     const status = result.ignored ? 'ignored' : 'processed';
-    await finishEvent(stored, status, { paymentId: result.paymentId || null });
+    await finishEvent(stored, status, {
+      paymentId: result.paymentId || null,
+      giftCardOrderId: result.giftCardOrderId || null,
+    });
     return { replay: false, event: stored, result };
   } catch (error) {
     await finishEvent(stored, 'failed', { error: error.message });

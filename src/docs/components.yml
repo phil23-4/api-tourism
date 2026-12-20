@@ -757,6 +757,112 @@ components:
           format: date-time
           nullable: true
 
+    GiftCardProduct:
+      type: object
+      required: [id, amountMinor, currency, label, providers]
+      properties:
+        id:
+          type: string
+          example: usd-25
+        amountMinor:
+          type: integer
+          example: 2500
+        currency:
+          type: string
+          enum: [USD, ZiG]
+        label:
+          type: string
+          example: USD 25
+        providers:
+          type: array
+          items:
+            type: string
+            enum: [stripe, paynow]
+
+    GiftCardClaim:
+      type: object
+      properties:
+        code:
+          type: string
+          description: Present on receipt-token order status after fulfilment.
+        status:
+          type: string
+          enum: [active, depleted, void, expired]
+        currency:
+          type: string
+          enum: [USD, ZiG]
+        balanceMinor:
+          type: integer
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    GiftCardOrder:
+      type: object
+      properties:
+        id:
+          type: string
+        reference:
+          type: string
+        status:
+          type: string
+          enum: [pending_payment, paid, fulfilled, failed, cancelled, expired]
+        amountMinor:
+          type: integer
+        currency:
+          type: string
+          enum: [USD, ZiG]
+        provider:
+          type: string
+          enum: [stripe, paynow]
+        method:
+          type: string
+        purchaserName:
+          type: string
+        recipientName:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        paidAt:
+          type: string
+          format: date-time
+          nullable: true
+        fulfilledAt:
+          type: string
+          format: date-time
+          nullable: true
+        giftCard:
+          $ref: '#/components/schemas/GiftCardClaim'
+        failureCode:
+          type: string
+          nullable: true
+
+    GiftCardCheckout:
+      type: object
+      properties:
+        clientSecret:
+          type: string
+          nullable: true
+          description: Returned only to the order creator; not stored.
+        redirectUrl:
+          type: string
+          nullable: true
+        pollUrl:
+          type: string
+          nullable: true
+        instructions:
+          type: string
+          nullable: true
+        authorizationCode:
+          type: string
+          nullable: true
+        authorizationExpires:
+          type: string
+          nullable: true
+
     PaginationMeta:
       type: object
       properties:

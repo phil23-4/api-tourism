@@ -16,6 +16,7 @@ const notificationSchema = new Schema(
         'booking.review_request',
         'support.ticket_received',
         'support.reply',
+        'gift_card.purchased',
         'announcement',
         'system.generic',
       ],

@@ -64,6 +64,7 @@ const normalizeIntent = (intent) => ({
   currency: intent.currency ? intent.currency.toUpperCase() : null,
   amountReceivedMinor: intent.amount_received,
   amountCapturableMinor: intent.amount_capturable,
+  clientSecret: intent.client_secret || null,
   failureCode: intent.last_payment_error ? intent.last_payment_error.code : null,
   failureMessage: intent.last_payment_error ? intent.last_payment_error.message : null,
   raw: intent,
@@ -71,18 +72,24 @@ const normalizeIntent = (intent) => ({
 
 const createPayment = async ({ payment, user }) => {
   const stripe = getClient();
+  const giftCardOrderId = payment.metadata && payment.metadata.giftCardOrderId;
+  const metadata = giftCardOrderId
+    ? { giftCardOrderId: String(giftCardOrderId), reference: payment.reference }
+    : {
+        paymentId: payment._id.toString(),
+        bookingId: payment.booking.toString(),
+        reference: payment.reference,
+      };
   const intent = await stripe.paymentIntents.create(
     {
       amount: payment.amountMinor,
       currency: payment.currency.toLowerCase(),
-      capture_method: config.payments.stripe.captureMethod,
+      capture_method: payment.captureMethod || config.payments.stripe.captureMethod,
       automatic_payment_methods: { enabled: true },
-      description: `Booking ${payment.booking} (${payment.reference})`,
-      metadata: {
-        paymentId: payment._id.toString(),
-        bookingId: payment.booking.toString(),
-        reference: payment.reference,
-      },
+      description: giftCardOrderId
+        ? `Gift card order ${payment.reference}`
+        : `Booking ${payment.booking} (${payment.reference})`,
+      metadata,
       ...(user && user.email ? { receipt_email: user.email } : {}),
     },
     { idempotencyKey: `payment-intent:${payment._id}` }
@@ -90,7 +97,6 @@ const createPayment = async ({ payment, user }) => {
 
   return {
     ...normalizeIntent(intent),
-    clientSecret: intent.client_secret,
     redirectUrl: null,
     instructions: null,
   };

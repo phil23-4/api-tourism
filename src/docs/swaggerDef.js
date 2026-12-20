@@ -55,6 +55,7 @@ const swaggerDef = {
     { name: 'Analytics', description: 'Revenue, conversion, refund, and guide-earnings reporting' },
     { name: 'Support', description: 'Public support intake and requester access' },
     { name: 'Invoices', description: 'Traveller invoice access and share links' },
+    { name: 'Gift cards', description: 'Public gift-card purchase and balance' },
   ],
 };
 

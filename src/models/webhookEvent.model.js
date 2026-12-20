@@ -18,6 +18,7 @@ const webhookEventSchema = new Schema(
     lastReplayedAt: { type: Date, default: null },
     lastReplayedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     payment: { type: Schema.Types.ObjectId, ref: 'Payment', default: null },
+    giftCardOrder: { type: Schema.Types.ObjectId, ref: 'GiftCardOrder', default: null },
     error: { type: String, default: null },
     processedAt: { type: Date, default: null },
     expireAt: { type: Date, default: null },

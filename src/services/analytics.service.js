@@ -125,6 +125,7 @@ const emptyLedgerSummary = () => ({
   },
   promotions: { discountMinor: 0, count: 0 },
   giftCards: {
+    purchasesMinor: 0,
     issuedMinor: 0,
     redeemedMinor: 0,
     voidedMinor: 0,
@@ -143,6 +144,7 @@ const applyLedgerSummaryRow = (totals, row) => {
     totals.promotions.discountMinor += row.amountMinor;
     totals.promotions.count += row.count;
   }
+  if (type === 'gift_card_purchase') totals.giftCards.purchasesMinor += row.amountMinor;
   if (type === 'gift_card_issue') totals.giftCards.issuedMinor += row.amountMinor;
   if (type === 'gift_card_redeem') totals.giftCards.redeemedMinor += row.amountMinor;
   if (type === 'gift_card_void') totals.giftCards.voidedMinor += row.amountMinor;
@@ -173,6 +175,7 @@ const addLedgerSummaryTotals = (target, source) => {
   target.cash.adjustmentsOutMinor += source.cash.adjustmentsOutMinor;
   target.promotions.discountMinor += source.promotions.discountMinor;
   target.promotions.count += source.promotions.count;
+  target.giftCards.purchasesMinor += source.giftCards.purchasesMinor;
   target.giftCards.issuedMinor += source.giftCards.issuedMinor;
   target.giftCards.redeemedMinor += source.giftCards.redeemedMinor;
   target.giftCards.voidedMinor += source.giftCards.voidedMinor;
@@ -192,6 +195,7 @@ const ledgerSummary = async ({ from, to, currency, timezone = 'UTC', granularity
     'adjustment',
     'promo_discount',
     'gift_card_issue',
+    'gift_card_purchase',
     'gift_card_redeem',
     'gift_card_void',
   ];

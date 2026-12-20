@@ -18,6 +18,7 @@ const notificationRoute = require('./notification.route');
 const adminRoute = require('./admin.route');
 const supportPublicRoute = require('./supportPublic.route');
 const publicInvoiceRoute = require('./publicInvoice.route');
+const giftCardPublicRoute = require('./giftCardPublic.route');
 const payoutAccountRoute = require('./payoutAccount.route');
 const config = require('../../config/config');
 
@@ -96,6 +97,10 @@ const defaultRoutes = [
   {
     path: '/public/invoices',
     route: publicInvoiceRoute,
+  },
+  {
+    path: '/gift-cards',
+    route: giftCardPublicRoute,
   },
 ];
 
