@@ -33,6 +33,7 @@ ledgerEntrySchema.plugin(paginate);
 ledgerEntrySchema.index({ createdAt: -1 });
 ledgerEntrySchema.index({ type: 1, createdAt: -1 });
 ledgerEntrySchema.index({ currency: 1, createdAt: -1 });
+ledgerEntrySchema.index({ type: 1, currency: 1, createdAt: 1 });
 
 // Ledger entries intentionally keep their timestamps: operators need to see
 // when money moved. Other models hide them through the shared toJSON plugin.

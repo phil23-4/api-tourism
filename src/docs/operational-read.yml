@@ -1,0 +1,524 @@
+paths:
+  /admin/deletion-batches:
+    get:
+      summary: List deletion batches with resource counts
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [in_progress, completed, failed]
+        - in: query
+          name: rootResourceType
+          schema:
+            type: string
+            enum: [user, profile, attraction, tour, destination, review]
+        - in: query
+          name: actorId
+          schema:
+            type: string
+        - in: query
+          name: from
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: to
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: Paginated deletion batches with per-batch resource counts
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/deletion-batches/{batchId}:
+    get:
+      summary: Inspect a deletion batch as a unit
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: batchId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Batch metadata, root resource, affected resources, audit events, and restore requests
+        '404':
+          description: Deletion batch not found
+
+  /admin/notification-outbox:
+    get:
+      summary: List notification deliveries
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [pending, processing, sent, failed, skipped]
+        - in: query
+          name: type
+          schema:
+            type: string
+        - in: query
+          name: channel
+          schema:
+            type: string
+            enum: [email, sms, whatsapp]
+        - in: query
+          name: recipient
+          schema:
+            type: string
+        - in: query
+          name: template
+          schema:
+            type: string
+        - in: query
+          name: booking
+          schema:
+            type: string
+        - in: query
+          name: user
+          schema:
+            type: string
+        - in: query
+          name: from
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: to
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: Paginated deliveries without payloads, plus per-status counts
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/notification-outbox/{notificationId}:
+    get:
+      summary: Inspect a notification delivery and its error state
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: notificationId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Delivery detail with payload, attempts, lock, error, and linked booking/user
+        '404':
+          description: Notification not found
+
+  /admin/webhooks:
+    get:
+      summary: List provider webhook events
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: provider
+          schema:
+            type: string
+            enum: [stripe, paynow]
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [processing, processed, failed, ignored]
+        - in: query
+          name: type
+          schema:
+            type: string
+        - in: query
+          name: eventId
+          schema:
+            type: string
+        - in: query
+          name: payment
+          schema:
+            type: string
+        - in: query
+          name: from
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: to
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: Paginated webhook events and per-status counts
+
+  /admin/webhooks/{webhookEventId}:
+    get:
+      summary: Inspect one webhook event
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: webhookEventId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Webhook event detail with processing attempts and linked payment
+        '404':
+          description: Webhook event not found
+
+  /admin/jobs:
+    get:
+      summary: Inspect job heartbeats and locks
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [healthy, degraded, stale, running, never_run]
+      responses:
+        '200':
+          description: Derived job health, heartbeat timestamps, next expected run, and lock state
+
+  /admin/jobs/{name}:
+    get:
+      summary: Inspect one job
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: One job's health and lock records
+        '404':
+          description: Job not found
+
+  /admin/support-tickets:
+    get:
+      summary: List support tickets
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [new, open, pending, resolved, closed]
+        - in: query
+          name: priority
+          schema:
+            type: string
+            enum: [low, normal, high, urgent]
+        - in: query
+          name: source
+          schema:
+            type: string
+            enum: [contact, booking_inquiry, email, admin, other]
+        - in: query
+          name: assignee
+          schema:
+            type: string
+        - in: query
+          name: user
+          schema:
+            type: string
+        - in: query
+          name: booking
+          schema:
+            type: string
+        - in: query
+          name: email
+          schema:
+            type: string
+            format: email
+        - in: query
+          name: from
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: to
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: Paginated tickets with assignment, message counts, and last-message preview
+
+  /admin/support-tickets/{ticketId}:
+    get:
+      summary: Inspect a support ticket and its message thread
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: ticketId
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: messagesPage
+          schema:
+            type: integer
+            minimum: 1
+        - in: query
+          name: messagesLimit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: Ticket metadata, linked records, and paginated messages
+        '404':
+          description: Support ticket not found
+
+  /admin/analytics/revenue:
+    get:
+      summary: Revenue over time from ledger movements
+      tags: [Analytics]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: from
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: to
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: granularity
+          schema:
+            type: string
+            enum: [day, week, month]
+            default: day
+        - in: query
+          name: currency
+          schema:
+            type: string
+            enum: [USD, ZiG]
+      responses:
+        '200':
+          description: Per-currency time series with gross, refunds, adjustments, payouts, revenue, and net cash
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /admin/analytics/top-tours:
+    get:
+      summary: Rank tours by net collected revenue
+      tags: [Analytics]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: from
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: to
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: currency
+          schema:
+            type: string
+            enum: [USD, ZiG]
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+      responses:
+        '200':
+          description: Top tours by received payments net of refunds
+
+  /admin/analytics/top-destinations:
+    get:
+      summary: Rank destinations by net collected revenue
+      tags: [Analytics]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: from
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: to
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: currency
+          schema:
+            type: string
+            enum: [USD, ZiG]
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+      responses:
+        '200':
+          description: Top destinations by received payments net of refunds
+
+  /admin/analytics/conversion:
+    get:
+      summary: Booking conversion funnel for a creation cohort
+      tags: [Analytics]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: from
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: to
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Booking stage counts and conversion rates
+
+  /admin/analytics/cancellations:
+    get:
+      summary: Cancellation and refund rates
+      tags: [Analytics]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: from
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: to
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: currency
+          schema:
+            type: string
+            enum: [USD, ZiG]
+      responses:
+        '200':
+          description: Cancellation cohort metrics and refund totals by currency
+
+  /admin/analytics/guide-earnings:
+    get:
+      summary: Paid guide earnings by recipient
+      tags: [Analytics]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: from
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: to
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: currency
+          schema:
+            type: string
+            enum: [USD, ZiG]
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+      responses:
+        '200':
+          description: Paid payout totals by recipient and currency

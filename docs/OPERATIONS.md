@@ -221,6 +221,17 @@ Behavior to expect:
   schedule `scripts/process-exports.js` and download completed files through
   `/v1/admin/exports/:exportId/download` before `EXPORT_RETENTION_DAYS`.
 
+## Operational monitoring
+
+`GET /v1/admin/jobs` exposes job heartbeats and Mongo lock records. It is
+read-only: it never releases a lock or starts a job. A job is reported as
+`stale` when its last success is older than twice the expected interval, and as
+`degraded` when its latest error is newer than its latest success. Heartbeats
+for scheduled jobs are still written by the existing workers; this endpoint
+only surfaces them. Notification delivery errors and webhook processing errors
+are available from their respective read endpoints, and deletion batches can be
+inspected with their audit history without changing restore state.
+
 ## Payments and webhooks
 
 Enable payments only after the provider credentials and public callback URLs are

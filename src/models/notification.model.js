@@ -53,6 +53,11 @@ notificationSchema.plugin(paginate);
 
 notificationSchema.index({ status: 1, nextAttemptAt: 1 });
 notificationSchema.index({ type: 1, createdAt: -1 });
+notificationSchema.index({ createdAt: -1 });
+notificationSchema.index({ status: 1, createdAt: -1 });
+notificationSchema.index({ channel: 1, createdAt: -1 });
+notificationSchema.index({ recipient: 1, createdAt: -1 });
+notificationSchema.index({ booking: 1, createdAt: -1 });
 
 const Notification = mongoose.model('Notification', notificationSchema);
 module.exports = Notification;

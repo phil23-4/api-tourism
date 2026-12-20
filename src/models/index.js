@@ -30,3 +30,5 @@ module.exports.ExportJob = require('./exportJob.model');
 module.exports.SecurityPolicy = require('./securityPolicy.model');
 module.exports.MfaCredential = require('./mfaCredential.model');
 module.exports.MfaChallenge = require('./mfaChallenge.model');
+module.exports.SupportTicket = require('./supportTicket.model');
+module.exports.SupportMessage = require('./supportMessage.model');

@@ -37,6 +37,7 @@ refundSchema.plugin(paginate);
 
 refundSchema.index({ payment: 1, createdAt: -1 });
 refundSchema.index({ status: 1, createdAt: 1 });
+refundSchema.index({ status: 1, processedAt: 1, currency: 1 });
 refundSchema.index(
   { provider: 1, providerRefundId: 1 },
   { unique: true, partialFilterExpression: { providerRefundId: { $type: 'string' } } }
