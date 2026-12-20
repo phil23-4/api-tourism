@@ -38,10 +38,12 @@ const listEvents = async ({ provider, status, type, eventId, payment, from, to, 
 };
 
 const getEvent = async (webhookEventId) => {
-  const event = await WebhookEvent.findById(webhookEventId).populate(
-    'payment',
-    'reference status amountMinor receivedAmountMinor refundedAmountMinor currency provider providerPaymentId'
-  );
+  const event = await WebhookEvent.findById(webhookEventId)
+    .select('+payload')
+    .populate(
+      'payment',
+      'reference status amountMinor receivedAmountMinor refundedAmountMinor currency provider providerPaymentId'
+    );
   if (!event) {
     throw new ApiError(httpStatus.NOT_FOUND, 'Webhook event not found', true, '', 'WEBHOOK_EVENT_NOT_FOUND');
   }

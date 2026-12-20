@@ -24,4 +24,14 @@ const get = catchAsync(async (req, res) => {
   res.status(httpStatus.OK).json({ status: 'success', notification });
 });
 
-module.exports = { list, get };
+const retry = catchAsync(async (req, res) => {
+  const notification = await notificationAdminService.retryNotification({
+    notificationId: req.params.notificationId,
+    actor: req.user,
+    requestId: req.id,
+    reason: req.body.reason || null,
+  });
+  res.status(httpStatus.ACCEPTED).json({ status: 'success', notification });
+});
+
+module.exports = { list, get, retry };

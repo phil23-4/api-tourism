@@ -32,3 +32,6 @@ module.exports.MfaCredential = require('./mfaCredential.model');
 module.exports.MfaChallenge = require('./mfaChallenge.model');
 module.exports.SupportTicket = require('./supportTicket.model');
 module.exports.SupportMessage = require('./supportMessage.model');
+module.exports.Announcement = require('./announcement.model');
+module.exports.MediaAsset = require('./mediaAsset.model');
+module.exports.MediaReference = require('./mediaReference.model');

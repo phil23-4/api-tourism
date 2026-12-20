@@ -1,6 +1,6 @@
 const httpStatus = require('http-status');
 const catchAsync = require('../utils/catchAsync');
-const { webhookAdminService } = require('../services');
+const { webhookAdminService, webhookService } = require('../services');
 
 const list = catchAsync(async (req, res) => {
   const events = await webhookAdminService.listEvents({
@@ -22,4 +22,14 @@ const get = catchAsync(async (req, res) => {
   res.status(httpStatus.OK).json({ status: 'success', webhookEvent: event });
 });
 
-module.exports = { list, get };
+const replay = catchAsync(async (req, res) => {
+  const event = await webhookService.replayEvent({
+    webhookEventId: req.params.webhookEventId,
+    actor: req.user,
+    requestId: req.id,
+    reason: req.body.reason || null,
+  });
+  res.status(httpStatus.ACCEPTED).json({ status: 'success', webhookEvent: event });
+});
+
+module.exports = { list, get, replay };

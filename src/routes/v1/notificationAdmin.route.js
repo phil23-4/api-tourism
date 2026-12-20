@@ -2,6 +2,7 @@ const express = require('express');
 const auth = require('../../middlewares/auth');
 const authorize = require('../../middlewares/authorize');
 const validate = require('../../middlewares/validate');
+const idempotency = require('../../middlewares/idempotency');
 const notificationAdminValidation = require('../../validations/notificationAdmin.validation');
 const notificationAdminController = require('../../controllers/notificationAdmin.controller');
 
@@ -21,6 +22,15 @@ router.get(
   authorize('notifications.read'),
   validate(notificationAdminValidation.getNotification),
   notificationAdminController.get
+);
+
+router.post(
+  '/:notificationId/retry',
+  auth(),
+  authorize('notifications.manage'),
+  idempotency,
+  validate(notificationAdminValidation.retryNotification),
+  notificationAdminController.retry
 );
 
 module.exports = router;

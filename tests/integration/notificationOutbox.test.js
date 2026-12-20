@@ -2,7 +2,7 @@ const request = require('supertest');
 const httpStatus = require('http-status');
 const app = require('../../src/app');
 const setupTestDB = require('../utils/setupTestDB');
-const { Notification } = require('../../src/models');
+const { AuditEvent, Notification } = require('../../src/models');
 const { insertUsers, admin, userOne } = require('../fixtures/user.fixture');
 const { adminAccessToken, userOneAccessToken } = require('../fixtures/token.fixture');
 
@@ -97,5 +97,34 @@ describe('Notification outbox inspection', () => {
       .expect(httpStatus.NOT_FOUND);
     expect(pending).toBeDefined();
     expect(sent).toBeDefined();
+  });
+
+  test('requeues only failed deliveries and records the retry', async () => {
+    const res = await request(app)
+      .post(`/v1/admin/notification-outbox/${failed._id}/retry`)
+      .set('Authorization', `Bearer ${adminAccessToken}`)
+      .send({ reason: 'Provider recovered' })
+      .expect(httpStatus.ACCEPTED);
+    expect(res.body.notification).toMatchObject({
+      id: failed._id.toHexString(),
+      status: 'pending',
+      retryCount: 1,
+      lastError: null,
+    });
+    expect(res.body.notification.nextAttemptAt).toBeTruthy();
+    expect(await AuditEvent.countDocuments({ action: 'notification.retried' })).toBe(1);
+
+    const notRetryable = await request(app)
+      .post(`/v1/admin/notification-outbox/${pending._id}/retry`)
+      .set('Authorization', `Bearer ${adminAccessToken}`)
+      .send({})
+      .expect(httpStatus.CONFLICT);
+    expect(notRetryable.body.errorCode).toBe('NOTIFICATION_NOT_RETRYABLE');
+
+    await request(app)
+      .post(`/v1/admin/notification-outbox/${failed._id}/retry`)
+      .set('Authorization', `Bearer ${userOneAccessToken}`)
+      .send({})
+      .expect(httpStatus.FORBIDDEN);
   });
 });

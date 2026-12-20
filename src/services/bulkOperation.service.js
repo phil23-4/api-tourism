@@ -7,6 +7,7 @@ const auditService = require('./audit.service');
 const approvalService = require('./approval.service');
 const roleService = require('./role.service');
 const actionRegistry = require('./operations/actionRegistry');
+require('./operations/deletionBatch.actions');
 
 const idOf = (value) => (value ? String(value._id || value.id || value) : null);
 

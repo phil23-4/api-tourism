@@ -21,4 +21,13 @@ const getWebhookEvent = {
   }),
 };
 
-module.exports = { listWebhookEvents, getWebhookEvent };
+const replayWebhookEvent = {
+  ...getWebhookEvent,
+  body: Joi.object()
+    .keys({
+      reason: Joi.string().trim().max(1000).allow(null),
+    })
+    .default({}),
+};
+
+module.exports = { listWebhookEvents, getWebhookEvent, replayWebhookEvent };

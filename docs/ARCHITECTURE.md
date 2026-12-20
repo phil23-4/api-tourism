@@ -533,6 +533,21 @@ Preferences live on the User document but are marked private in JSON. The
 worker re-checks the current preference before sending, so an opt-out applies to
 queued messages as well as new ones.
 
+Notification templates are versioned per key/channel/locale. Drafts can be
+previewed, then published; publishing archives the previous version so the
+resolver always has one active copy. Announcements target active users with an
+explicit `notificationPreferences.marketing` opt-in, optionally filtered by
+role or user IDs. Sending requires an explicit confirmation and a worker queues
+one deduplicated email notification per recipient. Cancelling an announcement
+skips its still-pending outbox rows.
+
+Media library uploads create a stable `MediaAsset`. `MediaReference` rows link an
+asset to a tour/attraction/destination/profile field, and attaching or detaching
+keeps the existing embedded `{url, publicId}` content field in sync. Multiple
+records may share one asset. Detaching the last reference marks the asset
+orphaned; cleanup waits for the configured grace period before deleting the
+Cloudinary file, and never deletes an asset with a live reference.
+
 ## Background jobs and locks
 
 Jobs are standalone scripts that connect to MongoDB directly and exit. The purge
@@ -546,6 +561,7 @@ and reconcile scripts acquire a `JobLock`; all jobs are safe to run repeatedly.
 | `scripts/backfill-created-by.js` | Assign legacy content to an admin | none (idempotent) |
 | `scripts/backfill-author-snapshots.js` | Add `authorSnapshot.username` to legacy reviews | none (idempotent) |
 | `scripts/reconcile-payments.js` | Re-check stale payments and pending Stripe refunds | `reconcile-payments`, 15 min |
+| `scripts/process-announcements.js` | Queue due announcements and resume interrupted sends | `announcements:process`, 15 min |
 | `scripts/seed-zimbabwe.js` | Idempotent demo data seed | none; refuses test DB unless `--allow-test`, production unless `--allow-production` |
 
 Lock semantics: `acquireLock` is a best-effort atomic upsert on `key` with an

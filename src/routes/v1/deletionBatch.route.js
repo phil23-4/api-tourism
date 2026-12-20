@@ -2,6 +2,7 @@ const express = require('express');
 const auth = require('../../middlewares/auth');
 const authorize = require('../../middlewares/authorize');
 const validate = require('../../middlewares/validate');
+const idempotency = require('../../middlewares/idempotency');
 const deletionBatchValidation = require('../../validations/deletionBatch.validation');
 const deletionBatchController = require('../../controllers/deletionBatch.controller');
 
@@ -21,6 +22,24 @@ router.get(
   authorize('deletionBatches.read'),
   validate(deletionBatchValidation.getBatch),
   deletionBatchController.get
+);
+
+router.post(
+  '/:batchId/restore',
+  auth(),
+  authorize('deletionBatches.manage'),
+  idempotency,
+  validate(deletionBatchValidation.batchAction),
+  deletionBatchController.restore
+);
+
+router.post(
+  '/:batchId/purge',
+  auth(),
+  authorize('deletionBatches.manage'),
+  idempotency,
+  validate(deletionBatchValidation.batchAction),
+  deletionBatchController.purge
 );
 
 module.exports = router;

@@ -1,8 +1,9 @@
 const request = require('supertest');
 const httpStatus = require('http-status');
+const crypto = require('crypto');
 const app = require('../../src/app');
 const setupTestDB = require('../utils/setupTestDB');
-const { WebhookEvent } = require('../../src/models');
+const { AuditEvent, WebhookEvent } = require('../../src/models');
 const { insertUsers, admin, userOne } = require('../fixtures/user.fixture');
 const { adminAccessToken, userOneAccessToken } = require('../fixtures/token.fixture');
 
@@ -78,5 +79,68 @@ describe('Webhook event inspection', () => {
       .set('Authorization', `Bearer ${adminAccessToken}`)
       .expect(httpStatus.NOT_FOUND);
     expect(missing.body.errorCode).toBe('WEBHOOK_EVENT_NOT_FOUND');
+  });
+
+  test('retains raw payloads and replays a failed event without provider re-verification', async () => {
+    const payload = 'status=Paid&reference=MISSING-REF&amount=10.00&hash=replayhash';
+    const event = await WebhookEvent.create({
+      provider: 'paynow',
+      eventId: 'replayhash',
+      type: 'paynow.paid',
+      status: 'failed',
+      attempts: 1,
+      payload,
+      payloadHash: crypto.createHash('sha256').update(payload).digest('hex'),
+      error: 'Original failure',
+      expireAt: new Date(Date.now() + 60 * 60 * 1000),
+    });
+
+    const detail = await request(app)
+      .get(`/v1/admin/webhooks/${event._id}`)
+      .set('Authorization', `Bearer ${adminAccessToken}`)
+      .expect(httpStatus.OK);
+    expect(detail.body.webhookEvent.payload).toBe(payload);
+
+    const replay = await request(app)
+      .post(`/v1/admin/webhooks/${event._id}/replay`)
+      .set('Authorization', `Bearer ${adminAccessToken}`)
+      .send({ reason: 'Provider outage resolved' })
+      .expect(httpStatus.ACCEPTED);
+    expect(replay.body.webhookEvent).toMatchObject({
+      status: 'ignored',
+      attempts: 2,
+      replayCount: 1,
+      error: null,
+    });
+    expect(replay.body.webhookEvent.lastReplayedAt).toBeTruthy();
+    expect(await AuditEvent.countDocuments({ action: 'webhook.replayed' })).toBe(1);
+
+    const notReplayable = await request(app)
+      .post(`/v1/admin/webhooks/${event._id}/replay`)
+      .set('Authorization', `Bearer ${adminAccessToken}`)
+      .send({})
+      .expect(httpStatus.CONFLICT);
+    expect(notReplayable.body.errorCode).toBe('WEBHOOK_EVENT_NOT_REPLAYABLE');
+  });
+
+  test('rejects replay for legacy events without retained payloads and requires permission', async () => {
+    const legacy = await WebhookEvent.create({
+      provider: 'stripe',
+      eventId: 'evt_legacy_failed',
+      status: 'failed',
+      payloadHash: 'c'.repeat(64),
+    });
+    const noPayload = await request(app)
+      .post(`/v1/admin/webhooks/${legacy._id}/replay`)
+      .set('Authorization', `Bearer ${adminAccessToken}`)
+      .send({})
+      .expect(httpStatus.CONFLICT);
+    expect(noPayload.body.errorCode).toBe('WEBHOOK_PAYLOAD_UNAVAILABLE');
+
+    await request(app)
+      .post(`/v1/admin/webhooks/${failed._id}/replay`)
+      .set('Authorization', `Bearer ${userOneAccessToken}`)
+      .send({})
+      .expect(httpStatus.FORBIDDEN);
   });
 });

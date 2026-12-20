@@ -172,6 +172,7 @@ const envVarsSchema = Joi.object()
     APPROVAL_DEFAULT_TTL_HOURS: Joi.number().integer().min(1).max(720).default(24),
     EXPORT_RETENTION_DAYS: Joi.number().integer().min(1).max(365).default(7),
     EXPORT_MAX_ROWS: Joi.number().integer().min(1).max(10000000).default(100000),
+    MEDIA_ORPHAN_GRACE_HOURS: Joi.number().integer().min(1).max(8760).default(24),
     DB_PASSWORD: Joi.string().description('Database password'),
     JWT_SECRET: Joi.string()
       .required()
@@ -365,6 +366,9 @@ module.exports = {
   },
   security: {
     adminIpAllowlistStaticCidrs: parseList(envVars.ADMIN_IP_ALLOWLIST_STATIC_CIDRS),
+  },
+  media: {
+    orphanGraceHours: envVars.MEDIA_ORPHAN_GRACE_HOURS,
   },
   clientUrl,
   publicApiUrl,

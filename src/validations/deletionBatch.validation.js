@@ -21,4 +21,13 @@ const getBatch = {
   }),
 };
 
-module.exports = { listBatches, getBatch };
+const batchAction = {
+  ...getBatch,
+  body: Joi.object()
+    .keys({
+      reason: Joi.string().trim().max(1000).allow(null),
+    })
+    .default({}),
+};
+
+module.exports = { listBatches, getBatch, batchAction };

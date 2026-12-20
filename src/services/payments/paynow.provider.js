@@ -333,10 +333,10 @@ const createTransfer = async () => {
   );
 };
 
-const parseWebhook = (rawBody) => {
+const parseWebhook = (rawBody, { verify = true } = {}) => {
   const pairs = parseOrderedForm(rawBody.toString('utf8'));
   const data = toObject(pairs);
-  if (!verifyHashPairs(pairs)) {
+  if (verify && !verifyHashPairs(pairs)) {
     throw new ApiError(httpStatus.BAD_REQUEST, 'Invalid Paynow webhook hash', true, '', 'PAYMENT_WEBHOOK_INVALID_SIGNATURE');
   }
   return {

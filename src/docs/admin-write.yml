@@ -1,0 +1,575 @@
+paths:
+  /admin/notification-outbox/{notificationId}/retry:
+    post:
+      summary: Requeue a failed notification delivery
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/NotificationId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  maxLength: 1000
+      responses:
+        '202':
+          description: Notification requeued in pending state
+        '404':
+          description: Notification not found
+        '409':
+          description: Notification is not failed
+
+  /admin/support-tickets/{ticketId}/reply:
+    post:
+      summary: Queue an email reply to a support ticket
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: ticketId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                subject:
+                  type: string
+                  maxLength: 300
+                body:
+                  type: string
+                  maxLength: 50000
+      responses:
+        '201':
+          description: Immutable outbound message and queued notification
+        '409':
+          description: Ticket is closed
+
+  /admin/webhooks/{webhookEventId}/replay:
+    post:
+      summary: Replay a failed webhook from its retained raw payload
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: webhookEventId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  maxLength: 1000
+      responses:
+        '202':
+          description: Event replayed through the provider processor without signature re-verification
+        '409':
+          description: Event is not failed or its payload is no longer retained
+
+  /admin/deletion-batches/{batchId}/restore:
+    post:
+      summary: Request approval to restore a deletion batch
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: batchId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  maxLength: 1000
+      responses:
+        '202':
+          description: Four-eyes approval request created for the restore operation
+
+  /admin/deletion-batches/{batchId}/purge:
+    post:
+      summary: Request approval to purge a deletion batch past retention
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: batchId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  maxLength: 1000
+      responses:
+        '202':
+          description: Four-eyes approval request created for the purge operation
+
+  /admin/media:
+    get:
+      summary: Search the media asset library with reference counts
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: folder
+          schema:
+            type: string
+        - in: query
+          name: tag
+          schema:
+            type: string
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [active, orphaned, deleted]
+        - in: query
+          name: search
+          schema:
+            type: string
+        - in: query
+          name: page
+          schema:
+            type: integer
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            maximum: 100
+      responses:
+        '200':
+          description: Paginated media assets with referenceCount and derived status
+    post:
+      summary: Upload a media asset to Cloudinary and register it in the library
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                altText:
+                  type: string
+                tags:
+                  type: string
+                  description: JSON array of tag strings
+      responses:
+        '201':
+          description: Uploaded media asset in orphaned state
+
+  /admin/media/cleanup:
+    post:
+      summary: Preview or perform orphan media cleanup
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                dryRun:
+                  type: boolean
+                  default: true
+      responses:
+        '200':
+          description: Orphan candidates and (when dryRun is false) deletion counts and failures
+
+  /admin/media/{assetId}:
+    get:
+      summary: Inspect a media asset and its references
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/MediaAssetId'
+      responses:
+        '200':
+          description: Media asset metadata, references, referenceCount, and status
+    patch:
+      summary: Update media alt text or tags
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/MediaAssetId'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                altText:
+                  type: string
+                tags:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: Updated asset
+    delete:
+      summary: Delete an unreferenced media asset
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/MediaAssetId'
+      responses:
+        '200':
+          description: Asset removed from Cloudinary and marked deleted
+        '409':
+          description: Asset is still referenced
+
+  /admin/media/{assetId}/attach:
+    post:
+      summary: Attach a media asset to a supported content field
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/MediaAssetId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [resourceType, resourceId, field]
+              properties:
+                resourceType:
+                  type: string
+                  enum: [tour, attraction, destination, profile]
+                resourceId:
+                  type: string
+                field:
+                  type: string
+                  enum: [mainImage, images, cover, photo]
+      responses:
+        '200':
+          description: Reference created and target document embedded asset updated
+
+  /admin/media/{assetId}/references/{referenceId}:
+    delete:
+      summary: Detach a media reference and remove it from the target field
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/MediaAssetId'
+        - in: path
+          name: referenceId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Updated asset, now orphaned when no references remain
+
+  /admin/notification-templates:
+    get:
+      summary: List notification template versions
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Paginated template versions
+    post:
+      summary: Create a new draft template version
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [key, channel, text]
+              properties:
+                key:
+                  type: string
+                channel:
+                  type: string
+                  enum: [email, sms, whatsapp]
+                locale:
+                  type: string
+                subject:
+                  type: string
+                text:
+                  type: string
+                html:
+                  type: string
+                variables:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '201':
+          description: Draft template created with the next version number
+
+  /admin/notification-templates/{templateId}:
+    get:
+      summary: Get a template version
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TemplateId'
+      responses:
+        '200':
+          description: Template version
+    patch:
+      summary: Edit a draft template
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TemplateId'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                subject:
+                  type: string
+                text:
+                  type: string
+                html:
+                  type: string
+                variables:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: Updated draft
+        '409':
+          description: Published and archived templates are immutable
+
+  /admin/notification-templates/{templateId}/publish:
+    post:
+      summary: Publish a draft template version
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TemplateId'
+      responses:
+        '200':
+          description: Published template; any prior published version is archived
+
+  /admin/notification-templates/{templateId}/archive:
+    post:
+      summary: Archive a template version
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TemplateId'
+      responses:
+        '200':
+          description: Archived template
+
+  /admin/notification-templates/{templateId}/preview:
+    post:
+      summary: Render a template version with sample data without sending
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TemplateId'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                payload:
+                  type: object
+      responses:
+        '200':
+          description: Rendered subject, text, and HTML for the selected version
+
+  /admin/announcements:
+    get:
+      summary: List announcements
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Paginated announcements
+    post:
+      summary: Create a draft announcement
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, body]
+              properties:
+                title:
+                  type: string
+                body:
+                  type: string
+                audience:
+                  type: object
+                  properties:
+                    roles:
+                      type: array
+                      items:
+                        type: string
+                    userIds:
+                      type: array
+                      items:
+                        type: string
+      responses:
+        '201':
+          description: Draft announcement
+
+  /admin/announcements/{announcementId}:
+    get:
+      summary: Inspect an announcement
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AnnouncementId'
+      responses:
+        '200':
+          description: Announcement state and send counts
+    patch:
+      summary: Edit a draft announcement
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AnnouncementId'
+      responses:
+        '200':
+          description: Updated draft announcement
+
+  /admin/announcements/{announcementId}/preview:
+    get:
+      summary: Preview recipients and rendered announcement content
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AnnouncementId'
+      responses:
+        '200':
+          description: Opted-in audience estimate, sample recipients, and rendered content
+
+  /admin/announcements/{announcementId}/send:
+    post:
+      summary: Schedule an announcement after explicit confirmation
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AnnouncementId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirm]
+              properties:
+                confirm:
+                  type: boolean
+                scheduledAt:
+                  type: string
+                  format: date-time
+      responses:
+        '202':
+          description: Announcement scheduled for the worker
+
+  /admin/announcements/{announcementId}/cancel:
+    post:
+      summary: Cancel an announcement and skip its pending notifications
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AnnouncementId'
+      responses:
+        '200':
+          description: Cancelled announcement
+
+components:
+  parameters:
+    NotificationId:
+      in: path
+      name: notificationId
+      required: true
+      schema:
+        type: string
+    MediaAssetId:
+      in: path
+      name: assetId
+      required: true
+      schema:
+        type: string
+    TemplateId:
+      in: path
+      name: templateId
+      required: true
+      schema:
+        type: string
+    AnnouncementId:
+      in: path
+      name: announcementId
+      required: true
+      schema:
+        type: string

@@ -8,6 +8,7 @@ const updatePreferences = {
       reviewRequests: Joi.boolean(),
       sms: Joi.boolean(),
       whatsapp: Joi.boolean(),
+      marketing: Joi.boolean(),
     })
     .min(1),
 };

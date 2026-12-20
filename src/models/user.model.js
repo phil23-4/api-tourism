@@ -13,6 +13,7 @@ const notificationPreferencesSchema = new Schema(
     reviewRequests: { type: Boolean, default: true },
     sms: { type: Boolean, default: false },
     whatsapp: { type: Boolean, default: false },
+    marketing: { type: Boolean, default: false },
   },
   { _id: false }
 );

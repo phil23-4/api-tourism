@@ -2,6 +2,7 @@ const express = require('express');
 const auth = require('../../middlewares/auth');
 const authorize = require('../../middlewares/authorize');
 const validate = require('../../middlewares/validate');
+const idempotency = require('../../middlewares/idempotency');
 const webhookAdminValidation = require('../../validations/webhookAdmin.validation');
 const webhookAdminController = require('../../controllers/webhookAdmin.controller');
 
@@ -21,6 +22,15 @@ router.get(
   authorize('webhooks.read'),
   validate(webhookAdminValidation.getWebhookEvent),
   webhookAdminController.get
+);
+
+router.post(
+  '/:webhookEventId/replay',
+  auth(),
+  authorize('webhooks.replay'),
+  idempotency,
+  validate(webhookAdminValidation.replayWebhookEvent),
+  webhookAdminController.replay
 );
 
 module.exports = router;

@@ -10,6 +10,7 @@ const JOB_SCHEDULES = {
   'reconcile-payments': { intervalSeconds: 300, description: 'Reconcile stale payments and pending refunds' },
   'operations:process': { intervalSeconds: 60, description: 'Process bulk operations and expire approvals' },
   'exports:process': { intervalSeconds: 60, description: 'Generate export files and clean expired exports' },
+  'announcements:process': { intervalSeconds: 60, description: 'Queue and send due announcements' },
 };
 
 const toMillis = (value) => (value ? new Date(value).getTime() : null);

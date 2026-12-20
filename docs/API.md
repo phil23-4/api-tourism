@@ -1479,9 +1479,9 @@ accepted and duplicate updates.
 ## Notification endpoints
 
 Notification preferences are per user and are **not** exposed on the normal User
-response; use the dedicated endpoints. Email and the content categories default
-to enabled; SMS and WhatsApp default to **disabled** and require both a channel
-opt-in and provider configuration.
+response; use the dedicated endpoints. Transactional content categories default
+to enabled; SMS, WhatsApp, and marketing announcements default to **disabled**
+and require an explicit opt-in.
 
 | Preference | Controls |
 | --- | --- |
@@ -1490,6 +1490,7 @@ opt-in and provider configuration.
 | `reviewRequests` | Post-trip review-request emails |
 | `sms` | Opt in to SMS delivery (default `false`) |
 | `whatsapp` | Opt in to WhatsApp delivery (default `false`) |
+| `marketing` | Opt in to controlled announcements (default `false`) |
 
 ### `GET /v1/notifications/preferences`
 
@@ -1791,9 +1792,32 @@ state or create audit events.
 | Jobs | `/v1/admin/jobs`, `/:name` | `jobs.read` | Derived health from heartbeats and locks plus scheduled-job expectations |
 | Support tickets | `/v1/admin/support-tickets`, `/:ticketId` | `support.read` | Filters by status, priority, source, assignee, user, booking, or requester email; detail returns a paginated message thread |
 
-Support intake, assignment, replies, and status writes are deliberately not
-included in these read endpoints. The ticket and message collections are ready
-for that workflow in a later slice.
+Support replies are available as an admin write workflow described below.
+Public support intake, assignment, and manual status writes remain separate
+workflows.
+
+## Admin write workflows
+
+These workflows require the normal admin bearer token and the specific write
+permission listed for each endpoint. JSON state-changing requests accept an
+`Idempotency-Key`; multipart media uploads are admitted once by their upload
+request. Writes record audit events.
+
+| Workflow | Endpoints | Permission | Notes |
+| --- | --- | --- | --- |
+| Notification retry | `POST /v1/admin/notification-outbox/:notificationId/retry` | `notifications.manage` | Only `failed` deliveries can be retried. The worker re-checks preferences and template content. The attempt counter is preserved and the endpoint grants a fresh retry budget. |
+| Support reply | `POST /v1/admin/support-tickets/:ticketId/reply` | `support.reply` | Stores an immutable outbound `SupportMessage`, sets the ticket to `pending`, and queues a `support.reply` notification. Closed tickets are rejected. |
+| Webhook replay | `POST /v1/admin/webhooks/:webhookEventId/replay` | `webhooks.replay` | Only failed events with a retained raw payload and matching payload hash can be replayed. Replay uses the provider processor directly, does not re-verify the original signature, increments attempt/replay counters, and records `webhook.replayed` or `webhook.replay_failed`. |
+| Media library | `GET/POST /v1/admin/media`, `GET/PATCH/DELETE /v1/admin/media/:assetId`, `POST /:assetId/attach`, `DELETE /:assetId/references/:referenceId` | `media.read`, `media.manage` | Uploads are registered after Cloudinary accepts them. Attach supports tour/attraction `mainImage` and `images`, destination `cover`, and profile `photo`; the target document is updated with the embedded asset. One asset may have many references. Detaching the last reference marks the asset orphaned. |
+| Media cleanup | `POST /v1/admin/media/cleanup` | `media.cleanup` | Defaults to a dry run. Actual cleanup deletes only unreferenced assets whose orphan timestamp is older than `MEDIA_ORPHAN_GRACE_HOURS`, rechecks references, and records any Cloudinary failures without deleting the stable asset record. |
+| Batch restore/purge | `POST /v1/admin/deletion-batches/:batchId/restore` and `/purge` | `deletionBatches.manage` | Each endpoint creates a four-eyes approval. Approval queues the registered bulk action. Restore validates parent and uniqueness conflicts before restoring in dependency order. Purge requires an expired retention window and no pending restore request. |
+| Notification templates | `GET/POST /v1/admin/notification-templates`, `GET/PATCH /:templateId`, `POST /:templateId/publish`, `/archive`, and `/preview` | `templates.read`, `templates.manage` | New versions start as drafts. Published and archived versions are immutable. Publishing archives the previous published version for the same key/channel/locale. Preview renders the selected version with supplied sample data without sending. |
+| Announcements | `GET/POST /v1/admin/announcements`, `GET/PATCH /:announcementId`, `GET /:announcementId/preview`, `POST /:announcementId/send` and `/cancel` | `announcements.manage` | Announcements target active users with an explicit marketing opt-in (`notificationPreferences.marketing=true`), optionally filtered by role and user IDs. Preview returns an estimate and sample recipients. Send requires `confirm=true`; the worker queues one notification per recipient, deduplicated by announcement and user. Cancel skips pending queued deliveries. |
+
+Media assets that are still referenced are never deleted. Orphan cleanup is
+safe to run repeatedly. The announcement worker runs with
+`node scripts/process-announcements.js` and is exposed in job health as
+`announcements:process`.
 
 ### Job health
 

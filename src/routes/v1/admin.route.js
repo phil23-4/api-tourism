@@ -14,6 +14,9 @@ const webhookAdminRoute = require('./webhookAdmin.route');
 const jobsRoute = require('./jobs.route');
 const supportReadRoute = require('./supportRead.route');
 const analyticsRoute = require('./analytics.route');
+const notificationTemplateRoute = require('./notificationTemplate.route');
+const announcementRoute = require('./announcement.route');
+const mediaRoute = require('./media.route');
 
 const router = express.Router();
 
@@ -36,5 +39,8 @@ router.use('/webhooks', webhookAdminRoute);
 router.use('/jobs', jobsRoute);
 router.use('/support-tickets', supportReadRoute);
 router.use('/analytics', analyticsRoute);
+router.use('/notification-templates', notificationTemplateRoute);
+router.use('/announcements', announcementRoute);
+router.use('/media', mediaRoute);
 
 module.exports = router;

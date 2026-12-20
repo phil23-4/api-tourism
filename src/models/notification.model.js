@@ -41,6 +41,8 @@ const notificationSchema = new Schema(
     lockId: { type: String, default: null },
     sentAt: { type: Date, default: null },
     lastError: { type: String, default: null },
+    retryCount: { type: Number, default: 0, min: 0 },
+    lastRetryAt: { type: Date, default: null },
     dedupeKey: { type: String, required: true, unique: true, index: true },
     booking: { type: Schema.Types.ObjectId, ref: 'Booking', default: null, index: true },
     user: { type: Schema.Types.ObjectId, ref: 'User', default: null, index: true },
