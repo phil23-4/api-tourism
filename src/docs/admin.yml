@@ -332,6 +332,33 @@ paths:
         '200':
           description: Dashboard summary
 
+  /admin/overview:
+    get:
+      summary: Permission-filtered operational overview counters
+      description: >-
+        Returns only the approvals, support, webhooks, exports, and jobs facets
+        for which the caller holds the matching read permission. Callers with
+        no matching permission receive 403.
+      tags: [Admin]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Overview counters permitted for the caller
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  overview:
+                    $ref: '#/components/schemas/AdminOverview'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /admin/notifications:
     get:
       summary: Admin activity/notification feed backed by audit events

@@ -509,8 +509,10 @@ refer to the matrix above.
 | DELETE | `/v1/restore-requests/purge/:resourceType/:id` | Auth | `manageUsers` |
 | GET | `/v1/audit-events` | Auth | `manageUsers` |
 | GET | `/v1/admin/summary` | Auth | `manageUsers` (admin) |
+| GET | `/v1/admin/overview` | Auth | one or more of `approvals.read`, `support.read`, `webhooks.read`, `exports.read`, `jobs.read` |
 | GET | `/v1/admin/notifications` | Auth | `manageUsers` (admin) |
 | GET | `/v1/admin/bulk-operations` | Auth | `operations.read` |
+| GET | `/v1/admin/bulk-operations/actions` | Auth | `operations.read` |
 | POST | `/v1/admin/bulk-operations` | Auth | `operations.create` |
 | GET | `/v1/admin/bulk-operations/:operationId` | Auth | `operations.read` |
 | POST | `/v1/admin/bulk-operations/:operationId/retry` | Auth | `operations.create` |
@@ -1834,6 +1836,68 @@ Admin (`manageUsers`). Admin activity/notification feed from the audit trail,
 newest first. Query `page`, `limit` (≤ 100, default 20). Returns
 `{ status, notifications: { results, page, limit, totalPages, totalResults } }`.
 
+### `GET /v1/admin/overview`
+
+Authenticated. This is the permission-filtered operational overview; it does
+not replace the broader legacy `summary` endpoint. The caller receives a facet
+only when they hold its read permission:
+
+| Facet | Required permission |
+| --- | --- |
+| `approvals` | `approvals.read` |
+| `support` | `support.read` |
+| `webhooks` | `webhooks.read` |
+| `exports` | `exports.read` |
+| `jobs` | `jobs.read` |
+
+A caller with at least one facet gets only those keys under `counters`. A
+caller with none receives `403 PERMISSION_DENIED`, rather than zeroed data for
+facets they cannot read. The response is `Cache-Control: private, no-store`.
+`generatedAt` is captured before the independent counts run; the counts are not
+a single transaction snapshot.
+
+```json
+{
+  "status": "success",
+  "overview": {
+    "generatedAt": "2026-12-20T09:00:00.000Z",
+    "counters": {
+      "approvals": { "pending": 2, "expiringSoon": 1 },
+      "support": {
+        "unassigned": 3,
+        "byStatus": { "new": 2, "open": 2, "pending": 1, "resolved": 1, "closed": 1 }
+      },
+      "webhooks": {
+        "byStatus": { "processing": 2, "processed": 3, "failed": 2, "ignored": 1 }
+      },
+      "exports": {
+        "byStatus": { "queued": 2, "processing": 1, "completed": 4, "failed": 1, "expired": 2 }
+      },
+      "jobs": {
+        "byStatus": { "healthy": 2, "running": 1, "stale": 1, "degraded": 1, "never_run": 4 },
+        "activeLocks": 1
+      }
+    }
+  }
+}
+```
+
+Count definitions:
+
+- `approvals.pending` is every record currently in `pending`. `expiringSoon`
+  is the subset whose `expiresAt` is after `generatedAt` and no more than 24
+  hours later.
+- `support.byStatus` is zero-filled with every support status. `unassigned`
+  counts tickets with no assignee in `new`, `open`, or `pending`.
+- `webhooks.byStatus` is zero-filled with `processing`, `processed`, `failed`,
+  and `ignored`. Processing is the raw status count; webhook workers do not
+  currently define an age-based recovery threshold.
+- `exports.byStatus` is zero-filled with every export status; `processing` is
+  the raw status count rather than an age-based staleness classification.
+- `jobs.byStatus` is zero-filled with the same derived values as
+  `GET /v1/admin/jobs`; `activeLocks` counts lock records whose expiry is still
+  in the future.
+
 ## Operational read surfaces
 
 These endpoints are read-only and return paginated results. Reads do not change
@@ -1850,6 +1914,56 @@ state or create audit events.
 Support replies are available as an admin write workflow described below.
 Public support intake, assignment, and manual status writes remain separate
 workflows.
+
+### Bulk action catalogue
+
+`GET /v1/admin/bulk-operations/actions` requires `operations.read` and returns
+the registered actions in key order. It returns only actions whose
+action-specific `permissions` the caller holds; route-level `operations.read`
+is required to discover actions and `operations.create` is still required to
+invoke one. A read-only operator can therefore inspect the catalogue without
+being able to start an operation. The response is `Cache-Control: private,
+no-store` because its contents depend on the caller.
+
+Each descriptor includes `key`, `label`, `description`, `resourceType`,
+`permissions`, `maxItems`, `supportsDryRun`, `requiredApprovals`,
+`approvalTtlHours`, `requiresApproval`, and JSON Schema objects named
+`selectionSchema` and `optionsSchema`. `requiresApproval` is `true`, `false`,
+or `"conditional"`. `permissions` contains action-specific permissions only;
+an empty array means no extra permission is required beyond the route checks.
+
+The two schemas are generated from the same Joi validators used by create and
+use JSON Schema conventions (`required`, `minLength`, `minItems`,
+`additionalProperties`, and so on). They describe validation constraints and
+defaults, not resolver behavior. A missing action schema is represented as an
+open object because the request body already requires an object.
+
+```json
+{
+  "status": "success",
+  "actions": [
+    {
+      "key": "deletion_batches.restore",
+      "label": "Restore deletion batch",
+      "description": "Restore a soft-deleted batch through the four-eyes approval workflow.",
+      "resourceType": "deletion_batch",
+      "permissions": ["deletionBatches.manage"],
+      "requiresApproval": true,
+      "requiredApprovals": 1,
+      "approvalTtlHours": 24,
+      "maxItems": 1000,
+      "supportsDryRun": true,
+      "selectionSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["batchId"],
+        "properties": { "batchId": { "type": "string", "minLength": 1, "maxLength": 100 } }
+      },
+      "optionsSchema": { "type": "object", "additionalProperties": true }
+    }
+  ]
+}
+```
 
 ## Admin write workflows
 

@@ -15,4 +15,10 @@ const getNotifications = catchAsync(async (req, res) => {
   res.status(httpStatus.OK).json({ status: 'success', notifications });
 });
 
-module.exports = { getSummary, getNotifications };
+const getOverview = catchAsync(async (req, res) => {
+  const overview = await adminService.getOverviewCounters(req.user);
+  res.set('Cache-Control', 'private, no-store');
+  res.status(httpStatus.OK).json({ status: 'success', overview });
+});
+
+module.exports = { getSummary, getOverview, getNotifications };

@@ -24,6 +24,8 @@ router
     bulkOperationController.create
   );
 
+router.get('/actions', auth(), authorize('operations.read'), bulkOperationController.getActions);
+
 router.get(
   '/:operationId',
   auth(),

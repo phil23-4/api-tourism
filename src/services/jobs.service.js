@@ -13,6 +13,8 @@ const JOB_SCHEDULES = {
   'announcements:process': { intervalSeconds: 60, description: 'Queue and send due announcements' },
 };
 
+const JOB_STATUSES = ['healthy', 'running', 'stale', 'degraded', 'never_run'];
+
 const toMillis = (value) => (value ? new Date(value).getTime() : null);
 
 const deriveStatus = ({ heartbeat, schedule, lock, now }) => {
@@ -113,4 +115,4 @@ const getJob = async (name) => {
   };
 };
 
-module.exports = { JOB_SCHEDULES, listJobs, getJob };
+module.exports = { JOB_SCHEDULES, JOB_STATUSES, listJobs, getJob };

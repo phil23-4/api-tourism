@@ -18,6 +18,12 @@ const create = catchAsync(async (req, res) => {
   return res.status(httpStatus.ACCEPTED).json({ status: 'success', operation: result });
 });
 
+const getActions = catchAsync(async (req, res) => {
+  const actions = await bulkOperationService.listActionCatalogue({ actor: req.user });
+  res.set('Cache-Control', 'private, no-store');
+  res.status(httpStatus.OK).json({ status: 'success', actions });
+});
+
 const list = catchAsync(async (req, res) => {
   const operations = await bulkOperationService.listOperations({
     status: req.query.status,
@@ -54,4 +60,4 @@ const cancel = catchAsync(async (req, res) => {
   res.status(httpStatus.ACCEPTED).json({ status: 'success', operation });
 });
 
-module.exports = { create, list, get, retry, cancel };
+module.exports = { create, getActions, list, get, retry, cancel };

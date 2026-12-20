@@ -20,6 +20,8 @@ const resolveItems = async ({ selection }) => {
 
 registerAction({
   key: 'deletion_batches.restore',
+  label: 'Restore deletion batch',
+  description: 'Restore a soft-deleted batch through the four-eyes approval workflow.',
   resourceType: 'deletion_batch',
   permission: 'deletionBatches.manage',
   requiresApproval: true,
@@ -32,6 +34,8 @@ registerAction({
 
 registerAction({
   key: 'deletion_batches.purge',
+  label: 'Purge deletion batch',
+  description: 'Purge an eligible deletion batch through the four-eyes approval workflow.',
   resourceType: 'deletion_batch',
   permission: 'deletionBatches.manage',
   requiresApproval: true,

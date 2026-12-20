@@ -1,6 +1,7 @@
 const httpStatus = require('http-status');
 const config = require('../../config/config');
 const ApiError = require('../../utils/ApiError');
+const { describeJoiSchema } = require('./schemaDescriptor');
 
 const definitions = new Map();
 
@@ -20,6 +21,8 @@ const normalizeDefinition = (definition) => {
     permission = null,
     selectionSchema = null,
     optionsSchema = null,
+    label = key,
+    description = null,
   } = definition;
   if (!key || typeof key !== 'string') throw invalid('Bulk action key is required');
   if (!resourceType || typeof resourceType !== 'string') throw invalid('Bulk action resourceType is required');
@@ -40,8 +43,16 @@ const normalizeDefinition = (definition) => {
   if (permission !== null && typeof permission !== 'string') {
     throw invalid('Bulk action permission must be a permission key or null');
   }
+  if (typeof label !== 'string' || !label.trim()) throw invalid('Bulk action label must be a non-empty string');
+  if (description !== null && typeof description !== 'string') {
+    throw invalid('Bulk action description must be a string or null');
+  }
+  const selectionJsonSchema = describeJoiSchema(selectionSchema, `${key}.selection`);
+  const optionsJsonSchema = describeJoiSchema(optionsSchema, `${key}.options`);
   return Object.freeze({
     key,
+    label: label.trim(),
+    description,
     resourceType,
     resolveItems,
     executeItem,
@@ -52,6 +63,8 @@ const normalizeDefinition = (definition) => {
     permission,
     selectionSchema,
     optionsSchema,
+    selectionJsonSchema,
+    optionsJsonSchema,
   });
 };
 
@@ -74,11 +87,22 @@ const requireAction = (key) => {
 };
 
 const listActions = () =>
-  [...definitions.values()].map(({ key, resourceType, requiresApproval }) => ({
-    key,
-    resourceType,
-    requiresApproval: typeof requiresApproval === 'function' ? 'conditional' : requiresApproval,
-  }));
+  [...definitions.values()]
+    .sort((left, right) => left.key.localeCompare(right.key))
+    .map((action) => ({
+      key: action.key,
+      label: action.label,
+      description: action.description,
+      resourceType: action.resourceType,
+      permissions: action.permission ? [action.permission] : [],
+      requiresApproval: typeof action.requiresApproval === 'function' ? 'conditional' : action.requiresApproval,
+      requiredApprovals: action.requiredApprovals,
+      approvalTtlHours: action.approvalTtlHours,
+      maxItems: action.maxItems,
+      supportsDryRun: true,
+      selectionSchema: action.selectionJsonSchema,
+      optionsSchema: action.optionsJsonSchema,
+    }));
 
 const clearActionsForTests = () => definitions.clear();
 

@@ -68,6 +68,36 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /admin/bulk-operations/actions:
+    get:
+      summary: List operations the caller may invoke
+      description: >-
+        Returns registered bulk actions filtered by their action-specific
+        permissions. Creating a non-dry-run operation still requires
+        operations.create. Selection and option schemas are derived from the
+        validators used by create.
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Permission-filtered bulk action descriptors
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  actions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BulkActionDescriptor'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /admin/bulk-operations/{operationId}:
     get:
       summary: Get a bulk operation and its items

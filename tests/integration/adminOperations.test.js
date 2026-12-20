@@ -3,7 +3,7 @@ const httpStatus = require('http-status');
 const Joi = require('joi');
 const app = require('../../src/app');
 const setupTestDB = require('../utils/setupTestDB');
-const { ApprovalRequest, AuditEvent, BulkOperation, BulkOperationItem } = require('../../src/models');
+const { ApprovalRequest, AuditEvent, BulkOperation, BulkOperationItem, Role } = require('../../src/models');
 const bulkOperationService = require('../../src/services/bulkOperation.service');
 const approvalService = require('../../src/services/approval.service');
 const { registerAction, unregisterAction } = require('../../src/services/operations/actionRegistry');
@@ -216,6 +216,108 @@ describe('Administrative bulk operations', () => {
     const res = await start({ action: 'test.complete', selection: { ids: ['one'] } }, userOneAccessToken).expect(
       httpStatus.FORBIDDEN
     );
+    expect(res.body.errorCode).toBe('PERMISSION_DENIED');
+  });
+
+  test('catalogues registered actions with descriptors and filters by action permission', async () => {
+    await Role.create({ key: 'operationsViewer', name: 'Operations viewer', permissions: ['operations.read'] });
+    await insertUsers([admin, { ...userOne, role: 'operationsViewer' }]);
+    registerAction({
+      key: 'test.restricted',
+      label: 'Restricted test action',
+      description: 'Only operators allowed to cancel operations may see this action.',
+      resourceType: 'test_record',
+      permission: 'operations.cancel',
+      requiresApproval: ({ itemCount }) => itemCount > 1,
+      requiredApprovals: 2,
+      approvalTtlHours: 12,
+      maxItems: 5,
+      selectionSchema: Joi.object({
+        ids: Joi.array().items(Joi.string().min(1)).min(1).required(),
+      }),
+      optionsSchema: Joi.object({ notify: Joi.boolean().default(false) }),
+      resolveItems: async ({ selection }) => selection.ids.map((resourceId) => ({ resourceId })),
+      executeItem: async ({ item }) => ({ handled: item.resourceId }),
+    });
+
+    try {
+      const all = await request(app)
+        .get('/v1/admin/bulk-operations/actions')
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .expect(httpStatus.OK);
+      expect(all.headers['cache-control']).toBe('private, no-store');
+      const byKey = Object.fromEntries(all.body.actions.map((action) => [action.key, action]));
+      const actionKeys = all.body.actions.map((action) => action.key);
+      expect(actionKeys).toEqual([...actionKeys].sort());
+
+      expect(byKey['deletion_batches.restore']).toMatchObject({
+        label: 'Restore deletion batch',
+        resourceType: 'deletion_batch',
+        permissions: ['deletionBatches.manage'],
+        requiresApproval: true,
+        supportsDryRun: true,
+      });
+      expect(byKey['test.restricted']).toMatchObject({
+        label: 'Restricted test action',
+        description: 'Only operators allowed to cancel operations may see this action.',
+        permissions: ['operations.cancel'],
+        requiresApproval: 'conditional',
+        requiredApprovals: 2,
+        approvalTtlHours: 12,
+        maxItems: 5,
+        supportsDryRun: true,
+        selectionSchema: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['ids'],
+          properties: {
+            ids: {
+              type: 'array',
+              minItems: 1,
+              items: { type: 'string', minLength: 1 },
+            },
+          },
+        },
+        optionsSchema: {
+          type: 'object',
+          additionalProperties: false,
+          properties: { notify: { type: 'boolean', default: false } },
+        },
+      });
+      expect(byKey['test.complete']).toMatchObject({
+        permissions: [],
+        requiresApproval: false,
+        selectionSchema: {
+          type: 'object',
+          properties: {
+            ids: {
+              type: 'array',
+              items: { type: 'string', minLength: 1 },
+            },
+          },
+        },
+      });
+
+      const visible = await request(app)
+        .get('/v1/admin/bulk-operations/actions')
+        .set('Authorization', `Bearer ${userOneAccessToken}`)
+        .expect(httpStatus.OK);
+      const visibleKeys = visible.body.actions.map((action) => action.key);
+      expect(visibleKeys).toEqual(expect.arrayContaining(['test.complete', 'test.approval']));
+      expect(visibleKeys).not.toContain('test.restricted');
+      expect(visibleKeys).not.toContain('deletion_batches.restore');
+      expect(visible.body.actions.every((action) => action.permissions.length === 0)).toBe(true);
+    } finally {
+      unregisterAction('test.restricted');
+    }
+  });
+
+  test('requires the operations read permission to view the action catalogue', async () => {
+    await insertUsers([userOne]);
+    const res = await request(app)
+      .get('/v1/admin/bulk-operations/actions')
+      .set('Authorization', `Bearer ${userOneAccessToken}`)
+      .expect(httpStatus.FORBIDDEN);
     expect(res.body.errorCode).toBe('PERMISSION_DENIED');
   });
 });
