@@ -12,6 +12,7 @@ const settlementReportSchema = new Schema(
     source: { type: String, trim: true, maxlength: 254, default: 'manual' },
     rowCount: { type: Number, default: 0, min: 0 },
     checksum: { type: String, required: true },
+    fileSha256: { type: String, default: null },
     status: { type: String, enum: ['imported', 'processed', 'failed'], default: 'imported', index: true },
     importedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     importedAt: { type: Date, default: Date.now },

@@ -18,11 +18,13 @@ const canonicalize = (value) => {
   return value;
 };
 
-const requestHash = (req) =>
-  crypto
-    .createHash('sha256')
-    .update(JSON.stringify({ method: req.method, path: req.originalUrl || req.url, body: canonicalize(req.body || {}) }))
-    .digest('hex');
+const requestHash = (req) => {
+  const payload = { method: req.method, path: req.originalUrl || req.url, body: canonicalize(req.body || {}) };
+  if (req.file && req.file.buffer) {
+    payload.fileSha256 = crypto.createHash('sha256').update(req.file.buffer).digest('hex');
+  }
+  return crypto.createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+};
 
 const idempotency = async (req, res, next) => {
   const key = req.get(HEADER);

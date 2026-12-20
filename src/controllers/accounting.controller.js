@@ -2,7 +2,6 @@ const httpStatus = require('http-status');
 const catchAsync = require('../utils/catchAsync');
 const ApiError = require('../utils/ApiError');
 const { exportService } = require('../services');
-const { listExporters } = require('../services/exports/registry');
 
 const assertAccountingKind = (kind) => {
   if (!String(kind || '').startsWith('accounting.')) {
@@ -17,7 +16,9 @@ const assertAccountingKind = (kind) => {
 };
 
 const exporters = catchAsync(async (req, res) => {
-  const available = listExporters().filter((exporter) => exporter.kind.startsWith('accounting.'));
+  const available = (await exportService.listExportCatalogue({ actor: req.user })).filter((exporter) =>
+    exporter.kind.startsWith('accounting.')
+  );
   res.status(httpStatus.OK).json({ status: 'success', exporters: available });
 });
 
@@ -36,6 +37,7 @@ const create = catchAsync(async (req, res) => {
 const list = catchAsync(async (req, res) => {
   if (req.query.kind) assertAccountingKind(req.query.kind);
   const exports = await exportService.listExports({
+    actor: req.user,
     status: req.query.status,
     kind: req.query.kind,
     kindPrefix: 'accounting.',
@@ -47,7 +49,7 @@ const list = catchAsync(async (req, res) => {
 });
 
 const get = catchAsync(async (req, res) => {
-  const exportJob = await exportService.getExport(req.params.exportId);
+  const exportJob = await exportService.getExport(req.params.exportId, req.user);
   if (!exportJob.kind.startsWith('accounting.')) {
     throw new ApiError(httpStatus.NOT_FOUND, 'Accounting export not found', true, '', 'ACCOUNTING_EXPORT_NOT_FOUND');
   }
@@ -55,7 +57,7 @@ const get = catchAsync(async (req, res) => {
 });
 
 const download = catchAsync(async (req, res, next) => {
-  const exportJob = await exportService.getExport(req.params.exportId);
+  const exportJob = await exportService.getExport(req.params.exportId, req.user, 'export');
   if (!exportJob.kind.startsWith('accounting.')) {
     throw new ApiError(httpStatus.NOT_FOUND, 'Accounting export not found', true, '', 'ACCOUNTING_EXPORT_NOT_FOUND');
   }

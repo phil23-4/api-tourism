@@ -5,6 +5,7 @@ const { registerExporter } = require('./registry');
 registerExporter({
   kind: 'audit.events',
   permission: 'audit.export',
+  readPermission: 'audit.read',
   description: 'Append-only audit events for a date range',
   filtersSchema: Joi.object({
     from: Joi.date().iso(),

@@ -7,11 +7,12 @@ const { ExportJob } = require('../models');
 const ApiError = require('../utils/ApiError');
 const auditService = require('./audit.service');
 const roleService = require('./role.service');
-const { requireExporter, getExporter } = require('./exports/registry');
+const { requireExporter, getExporter, listExporters } = require('./exports/registry');
 const { csvHeader, csvRow, jsonlRow, contentTypeFor } = require('./exports/serializers');
 // Register the built-in exporters. Feature modules add their exporters the same way.
 require('./exports/audit.exporter');
 require('./exports/accounting.exporter');
+require('./exports/operational.exporter');
 
 const bucket = () => new mongoose.mongo.GridFSBucket(mongoose.connection.db, { bucketName: 'exports' });
 
@@ -19,6 +20,18 @@ const assertCanUseExporter = async (actor, exporter) => {
   if (!exporter.permission) return;
   const allowed = await roleService.userHasPermissions(actor, [exporter.permission]);
   if (!allowed) throw new ApiError(httpStatus.FORBIDDEN, 'Forbidden', true, '', 'PERMISSION_DENIED');
+};
+
+const assertCanReadExporter = async (actor, exporter) => {
+  const permission = exporter.readPermission || exporter.permission;
+  if (!permission) return;
+  const allowed = await roleService.userHasPermissions(actor, [permission]);
+  if (!allowed) throw new ApiError(httpStatus.FORBIDDEN, 'Forbidden', true, '', 'PERMISSION_DENIED');
+};
+
+const listExportCatalogue = async ({ actor }) => {
+  const granted = await roleService.getUserPermissions(actor);
+  return listExporters().filter((exporter) => granted.has(exporter.readPermission || exporter.permission));
 };
 
 const validateFilters = (exporter, filters) => {
@@ -65,22 +78,35 @@ const createExport = async ({ kind, format = 'csv', filters = {}, actor, request
   return job;
 };
 
-const getExport = async (exportId) => {
+const getExport = async (exportId, actor, access = 'read') => {
   const job = await ExportJob.findById(exportId).populate('requestedBy', 'username email role');
   if (!job) throw new ApiError(httpStatus.NOT_FOUND, 'Export job not found', true, '', 'EXPORT_NOT_FOUND');
+  const exporter = getExporter(job.kind);
+  if (!exporter) {
+    throw new ApiError(httpStatus.FORBIDDEN, 'Forbidden', true, '', 'PERMISSION_DENIED');
+  }
+  if (access === 'export') await assertCanUseExporter(actor, exporter);
+  else await assertCanReadExporter(actor, exporter);
   return job;
 };
 
-const listExports = async ({ status, kind, kindPrefix, requestedBy, page = 1, limit = 25 } = {}) => {
+const listExports = async ({ actor, status, kind, kindPrefix, requestedBy, page = 1, limit = 25 } = {}) => {
   const safePage = Math.max(1, Number(page) || 1);
   const safeLimit = Math.min(100, Math.max(1, Number(limit) || 25));
   const filter = {};
   if (status) filter.status = status;
-  if (kind) filter.kind = kind;
-  else if (kindPrefix) {
-    const escaped = String(kindPrefix).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    // eslint-disable-next-line security/detect-non-literal-regexp
-    filter.kind = new RegExp(`^${escaped}`);
+  const granted = await roleService.getUserPermissions(actor);
+  const accessibleKinds = listExporters()
+    .filter((exporter) => granted.has(exporter.readPermission || exporter.permission))
+    .map((exporter) => exporter.kind);
+  if (kind) {
+    if (getExporter(kind) && !accessibleKinds.includes(kind)) {
+      throw new ApiError(httpStatus.FORBIDDEN, 'Forbidden', true, '', 'PERMISSION_DENIED');
+    }
+    filter.kind = kind;
+  } else {
+    const kinds = kindPrefix ? accessibleKinds.filter((entry) => entry.startsWith(kindPrefix)) : accessibleKinds;
+    filter.kind = { $in: kinds };
   }
   if (requestedBy) filter.requestedBy = requestedBy;
   const [results, totalResults] = await Promise.all([
@@ -244,7 +270,7 @@ const cleanupExpired = async ({ now = new Date(), limit = 100 } = {}) => {
 };
 
 const getExportDownload = async ({ exportId, actor }) => {
-  const job = await getExport(exportId);
+  const job = await getExport(exportId, actor, 'export');
   if (job.status === 'expired') {
     throw new ApiError(httpStatus.GONE, 'Export file has expired', true, '', 'EXPORT_EXPIRED');
   }
@@ -263,8 +289,6 @@ const getExportDownload = async ({ exportId, actor }) => {
     );
     throw new ApiError(httpStatus.GONE, 'Export file is no longer available', true, '', 'EXPORT_FILE_MISSING');
   }
-  const exporter = getExporter(job.kind);
-  if (exporter) await assertCanUseExporter(actor, exporter);
   await auditService.recordAuditSafe({
     action: 'export.downloaded',
     resourceType: 'export_job',
@@ -282,6 +306,7 @@ const getExportDownload = async ({ exportId, actor }) => {
 
 module.exports = {
   createExport,
+  listExportCatalogue,
   getExport,
   listExports,
   processQueued,

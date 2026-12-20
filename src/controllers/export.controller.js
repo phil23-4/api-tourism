@@ -13,8 +13,14 @@ const create = catchAsync(async (req, res) => {
   res.status(httpStatus.ACCEPTED).json({ status: 'success', exportJob: job });
 });
 
+const listExporters = catchAsync(async (req, res) => {
+  const exporters = await exportService.listExportCatalogue({ actor: req.user });
+  res.status(httpStatus.OK).json({ status: 'success', exporters });
+});
+
 const list = catchAsync(async (req, res) => {
   const exports = await exportService.listExports({
+    actor: req.user,
     status: req.query.status,
     kind: req.query.kind,
     requestedBy: req.query.requestedBy,
@@ -25,7 +31,7 @@ const list = catchAsync(async (req, res) => {
 });
 
 const get = catchAsync(async (req, res) => {
-  const exportJob = await exportService.getExport(req.params.exportId);
+  const exportJob = await exportService.getExport(req.params.exportId, req.user);
   res.status(httpStatus.OK).json({ status: 'success', exportJob });
 });
 
@@ -40,4 +46,4 @@ const download = catchAsync(async (req, res, next) => {
   stream.pipe(res);
 });
 
-module.exports = { create, list, get, download };
+module.exports = { create, listExporters, list, get, download };

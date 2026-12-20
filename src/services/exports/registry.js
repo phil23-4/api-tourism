@@ -11,18 +11,24 @@ const registerExporter = (definition) => {
   const {
     kind,
     permission,
+    readPermission = permission,
     iterate,
     columns,
     filtersSchema = null,
     formats = ['csv', 'jsonl'],
     maxRows = config.exports.maxRows,
     description = null,
+    schemaVersion = 1,
   } = definition;
   if (!kind || typeof kind !== 'string') throw invalid('Exporter kind is required');
   if (!permission || typeof permission !== 'string') throw invalid('Exporter permission is required');
+  if (!readPermission || typeof readPermission !== 'string') throw invalid('Exporter readPermission is required');
   if (typeof iterate !== 'function') throw invalid('Exporter iterate must be an async iterable function');
   if (!Array.isArray(columns) || !columns.length) throw invalid('Exporter columns are required');
   if (!Array.isArray(formats) || !formats.length) throw invalid('Exporter formats are required');
+  if (!Number.isInteger(schemaVersion) || schemaVersion < 1) {
+    throw invalid('Exporter schemaVersion must be a positive integer');
+  }
   if (!Number.isInteger(maxRows) || maxRows < 1) throw invalid('Exporter maxRows must be a positive integer');
   const normalizedColumns = columns.map((column) => {
     if (typeof column === 'string') return { key: column, label: column };
@@ -32,12 +38,14 @@ const registerExporter = (definition) => {
   const normalized = Object.freeze({
     kind,
     permission,
+    readPermission,
     iterate,
     columns: normalizedColumns,
     filtersSchema,
     formats,
     maxRows,
     description,
+    schemaVersion,
   });
   exporters.set(kind, normalized);
   return normalized;
@@ -56,11 +64,13 @@ const requireExporter = (kind) => {
 };
 
 const listExporters = () =>
-  [...exporters.values()].map(({ kind, permission, formats, description }) => ({
+  [...exporters.values()].map(({ kind, permission, readPermission, formats, description, schemaVersion }) => ({
     kind,
     permission,
+    readPermission,
     formats,
     description,
+    schemaVersion,
   }));
 
 const clearExportersForTests = () => exporters.clear();

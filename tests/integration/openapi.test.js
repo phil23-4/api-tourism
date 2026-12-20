@@ -20,6 +20,8 @@ describe('OpenAPI artifact', () => {
     expect(res.body.paths['/admin/reports/{reportKey}/run']).toBeDefined();
     expect(res.body.paths['/admin/report-views/{viewId}/run']).toBeDefined();
     expect(res.body.paths['/admin/analytics/ledger-summary']).toBeDefined();
+    expect(res.body.paths['/admin/exports/exporters']).toBeDefined();
+    expect(res.body.paths['/admin/reconciliation/imports/csv']).toBeDefined();
     expect(res.body.components.schemas.Error.properties.errorCode).toBeDefined();
     expect(res.body.components.schemas.EffectivePermissions).toBeDefined();
     expect(res.body.components.schemas.BulkActionDescriptor).toBeDefined();
@@ -27,5 +29,6 @@ describe('OpenAPI artifact', () => {
     expect(res.body.components.schemas.ReportDefinition).toBeDefined();
     expect(res.body.components.schemas.ReportRun).toBeDefined();
     expect(res.body.components.schemas.SavedReportView).toBeDefined();
+    expect(res.body.components.schemas.ExportKind).toBeDefined();
   });
 });
