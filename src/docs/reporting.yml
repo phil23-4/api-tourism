@@ -1,0 +1,377 @@
+paths:
+  /admin/reports:
+    get:
+      summary: List report definitions available to the caller
+      tags: [Analytics]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Permission-filtered report definitions with defaults and versions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  reports:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ReportDefinition'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/reports/{reportKey}/run:
+    get:
+      summary: Run a report with server-resolved defaults
+      description: >-
+        Parameters are validated by the selected definition. If neither from/to
+        nor relativeRange is supplied, the definition's relative default is
+        evaluated at run time. Supplied dates are absolute and exclusive at to.
+      tags: [Analytics]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: reportKey
+          required: true
+          schema:
+            type: string
+          example: ledger.summary
+        - in: query
+          name: from
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: to
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: relativeRange
+          schema:
+            type: string
+            enum: ['7d', '30d', '90d', '180d', '365d']
+          description: Relative to the current time; cannot be combined with from or to.
+        - in: query
+          name: timezone
+          schema:
+            type: string
+            default: Africa/Harare
+          description: IANA timezone used for report bucketing.
+        - in: query
+          name: currency
+          schema:
+            type: string
+            enum: [USD, ZiG]
+        - in: query
+          name: granularity
+          schema:
+            type: string
+            enum: [day, week, month]
+            default: day
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+      responses:
+        '200':
+          description: Report data with fully resolved parameters
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  report:
+                    $ref: '#/components/schemas/ReportRun'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/analytics/ledger-summary:
+    get:
+      summary: Ledger movements including promotions and gift cards
+      description: >-
+        Additive reporting view. Operating cash keeps the legacy definition;
+        promotions and gift-card liability movements are reported separately and
+        are never added to net operating cash. Gift-card redemption is a tender
+        movement, not new cash or revenue.
+      tags: [Analytics]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: from
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: to
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: relativeRange
+          schema:
+            type: string
+            enum: ['7d', '30d', '90d', '180d', '365d']
+        - in: query
+          name: timezone
+          schema:
+            type: string
+            default: Africa/Harare
+        - in: query
+          name: currency
+          schema:
+            type: string
+            enum: [USD, ZiG]
+        - in: query
+          name: granularity
+          schema:
+            type: string
+            enum: [day, week, month]
+            default: day
+      responses:
+        '200':
+          description: Per-currency points and totals for cash, promotions, and gift-card movements
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  report:
+                    $ref: '#/components/schemas/ReportRun'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/report-views:
+    get:
+      summary: List the caller's saved report views
+      tags: [Analytics]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: reportKey
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The caller's private saved views, default first
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  views:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SavedReportView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      summary: Create a private saved report view
+      tags: [Analytics]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reportKey, name]
+              properties:
+                reportKey:
+                  type: string
+                name:
+                  type: string
+                  maxLength: 100
+                parameters:
+                  type: object
+                  additionalProperties: true
+                  description: Validated by the named report definition.
+                isDefault:
+                  type: boolean
+                  default: false
+      responses:
+        '201':
+          description: Saved view
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  view:
+                    $ref: '#/components/schemas/SavedReportView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/report-views/{viewId}:
+    get:
+      summary: Get one of the caller's saved report views
+      tags: [Analytics]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: viewId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Saved view
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  view:
+                    $ref: '#/components/schemas/SavedReportView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      summary: Rename, change, refresh, or set the default for a saved view
+      tags: [Analytics]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: viewId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                name:
+                  type: string
+                  maxLength: 100
+                parameters:
+                  type: object
+                  additionalProperties: true
+                  description: Revalidated against the current definition and refreshes definitionVersion.
+                isDefault:
+                  type: boolean
+      responses:
+        '200':
+          description: Updated saved view
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  view:
+                    $ref: '#/components/schemas/SavedReportView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      summary: Delete one of the caller's saved report views
+      tags: [Analytics]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: viewId
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/report-views/{viewId}/run:
+    get:
+      summary: Run a saved report view with relative dates resolved now
+      tags: [Analytics]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: viewId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Report data and the saved view that produced it
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  report:
+                    $ref: '#/components/schemas/ReportRun'
+                  view:
+                    $ref: '#/components/schemas/SavedReportView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'

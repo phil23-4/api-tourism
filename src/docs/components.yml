@@ -486,6 +486,81 @@ components:
                   type: integer
                   minimum: 0
 
+    ReportDefinition:
+      type: object
+      required: [key, label, description, permission, version, timezone, defaults]
+      properties:
+        key:
+          type: string
+          example: ledger.summary
+        label:
+          type: string
+        description:
+          type: string
+        permission:
+          type: string
+          example: analytics.read
+        version:
+          type: integer
+          minimum: 1
+        timezone:
+          type: string
+          example: Africa/Harare
+        defaults:
+          type: object
+          additionalProperties: true
+          description: Defaults resolved by the server when a parameter is omitted.
+
+    ReportRun:
+      type: object
+      required: [key, version, parameters, data]
+      properties:
+        key:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+        parameters:
+          type: object
+          additionalProperties: true
+          description: Fully resolved parameters for this run, including dates and the effective timezone.
+        data:
+          type: object
+          additionalProperties: true
+
+    SavedReportView:
+      type: object
+      required:
+        - id
+        - owner
+        - reportKey
+        - name
+        - parameters
+        - definitionVersion
+        - isDefault
+        - stale
+      properties:
+        id:
+          type: string
+        owner:
+          type: string
+        reportKey:
+          type: string
+        name:
+          type: string
+        parameters:
+          type: object
+          additionalProperties: true
+          description: Explicit saved inputs only; omitted defaults are resolved at run time.
+        definitionVersion:
+          type: integer
+          minimum: 1
+        isDefault:
+          type: boolean
+        stale:
+          type: boolean
+          description: True when the current report definition version no longer matches the view.
+
     PaginationMeta:
       type: object
       properties:

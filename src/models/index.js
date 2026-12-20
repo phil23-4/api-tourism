@@ -46,3 +46,4 @@ module.exports.ReconciliationRun = require('./reconciliationRun.model');
 module.exports.ReconciliationException = require('./reconciliationException.model');
 module.exports.Invoice = require('./invoice.model');
 module.exports.CreditNote = require('./creditNote.model');
+module.exports.SavedReportView = require('./savedReportView.model');

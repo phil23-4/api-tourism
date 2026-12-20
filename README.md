@@ -52,6 +52,9 @@ and an append-only audit trail.
   resolution tracking.
 - Booking-snapshot invoices and credit notes plus `accounting.ledger`,
   `accounting.invoices`, and `accounting.credit-notes` CSV/JSONL exports.
+- Versioned report definitions with server-resolved defaults, a ledger movement
+  summary that separates promotional and gift-card movements from operating
+  cash, and private saved report views.
 - Denormalized rating caches kept in sync whenever reviews change.
 
 **Identity and access**

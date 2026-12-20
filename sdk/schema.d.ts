@@ -390,6 +390,38 @@ export interface AdminOverview {
   };
 }
 
+export interface ReportDefinition {
+  key: string;
+  label: string;
+  description: string;
+  permission: string;
+  version: number;
+  timezone: string;
+  /** Defaults resolved by the server when a parameter is omitted. */
+  defaults: Record<string, unknown>;
+}
+
+export interface ReportRun {
+  key: string;
+  version: number;
+  /** Fully resolved parameters for this run, including dates and the effective timezone. */
+  parameters: Record<string, unknown>;
+  data: Record<string, unknown>;
+}
+
+export interface SavedReportView {
+  id: string;
+  owner: string;
+  reportKey: string;
+  name: string;
+  /** Explicit saved inputs only; omitted defaults are resolved at run time. */
+  parameters: Record<string, unknown>;
+  definitionVersion: number;
+  isDefault: boolean;
+  /** True when the current report definition version no longer matches the view. */
+  stale: boolean;
+}
+
 export interface PaginationMeta {
   page?: number;
   limit?: number;

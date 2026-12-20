@@ -26,14 +26,14 @@ const rate = (numerator, denominator) => (denominator ? Math.round((numerator / 
 
 const baseRangePayload = (range) => ({ from: range.from, to: range.to });
 
-const revenueOverTime = async ({ from, to, granularity = 'day', currency } = {}) => {
+const revenueOverTime = async ({ from, to, granularity = 'day', currency, timezone = 'UTC' } = {}) => {
   const range = resolveRange({ from, to });
   const match = {
     createdAt: { $gte: range.from, $lt: range.to },
     type: { $in: ['charge', 'refund', 'payout', 'adjustment'] },
   };
   if (currency) match.currency = currency;
-  const trunc = { date: '$createdAt', unit: granularity, timezone: 'UTC' };
+  const trunc = { date: '$createdAt', unit: granularity, timezone };
   if (granularity === 'week') trunc.startOfWeek = 'monday';
   const rows = await LedgerEntry.aggregate([
     { $match: match },
@@ -112,6 +112,137 @@ const revenueOverTime = async ({ from, to, granularity = 'day', currency } = {})
     currency: currency || null,
     currencies: result,
   };
+};
+
+const emptyLedgerSummary = () => ({
+  cash: {
+    chargesMinor: 0,
+    refundsMinor: 0,
+    payoutsMinor: 0,
+    adjustmentsInMinor: 0,
+    adjustmentsOutMinor: 0,
+    netOperatingCashMinor: 0,
+  },
+  promotions: { discountMinor: 0, count: 0 },
+  giftCards: {
+    issuedMinor: 0,
+    redeemedMinor: 0,
+    voidedMinor: 0,
+    netLiabilityMovementMinor: 0,
+  },
+});
+
+const applyLedgerSummaryRow = (totals, row) => {
+  const { type, direction } = row._id;
+  if (type === 'charge') totals.cash.chargesMinor += row.amountMinor;
+  if (type === 'refund') totals.cash.refundsMinor += row.amountMinor;
+  if (type === 'payout') totals.cash.payoutsMinor += row.amountMinor;
+  if (type === 'adjustment' && direction === 'in') totals.cash.adjustmentsInMinor += row.amountMinor;
+  if (type === 'adjustment' && direction === 'out') totals.cash.adjustmentsOutMinor += row.amountMinor;
+  if (type === 'promo_discount') {
+    totals.promotions.discountMinor += row.amountMinor;
+    totals.promotions.count += row.count;
+  }
+  if (type === 'gift_card_issue') totals.giftCards.issuedMinor += row.amountMinor;
+  if (type === 'gift_card_redeem') totals.giftCards.redeemedMinor += row.amountMinor;
+  if (type === 'gift_card_void') totals.giftCards.voidedMinor += row.amountMinor;
+};
+
+const finalizeLedgerSummary = (totals) => ({
+  ...totals,
+  cash: {
+    ...totals.cash,
+    netOperatingCashMinor:
+      totals.cash.chargesMinor +
+      totals.cash.adjustmentsInMinor -
+      totals.cash.refundsMinor -
+      totals.cash.payoutsMinor -
+      totals.cash.adjustmentsOutMinor,
+  },
+  giftCards: {
+    ...totals.giftCards,
+    netLiabilityMovementMinor: totals.giftCards.issuedMinor - totals.giftCards.redeemedMinor - totals.giftCards.voidedMinor,
+  },
+});
+
+const addLedgerSummaryTotals = (target, source) => {
+  target.cash.chargesMinor += source.cash.chargesMinor;
+  target.cash.refundsMinor += source.cash.refundsMinor;
+  target.cash.payoutsMinor += source.cash.payoutsMinor;
+  target.cash.adjustmentsInMinor += source.cash.adjustmentsInMinor;
+  target.cash.adjustmentsOutMinor += source.cash.adjustmentsOutMinor;
+  target.promotions.discountMinor += source.promotions.discountMinor;
+  target.promotions.count += source.promotions.count;
+  target.giftCards.issuedMinor += source.giftCards.issuedMinor;
+  target.giftCards.redeemedMinor += source.giftCards.redeemedMinor;
+  target.giftCards.voidedMinor += source.giftCards.voidedMinor;
+};
+
+/**
+ * Summarize ledger movements without changing the legacy operating-cash
+ * definition. Promotions are a non-cash memo and gift-card redemptions are a
+ * tender movement rather than new cash or revenue.
+ */
+const ledgerSummary = async ({ from, to, currency, timezone = 'UTC', granularity = 'day' } = {}) => {
+  const range = resolveRange({ from, to });
+  const domain = [
+    'charge',
+    'refund',
+    'payout',
+    'adjustment',
+    'promo_discount',
+    'gift_card_issue',
+    'gift_card_redeem',
+    'gift_card_void',
+  ];
+  const match = {
+    createdAt: { $gte: range.from, $lt: range.to },
+    type: { $in: domain },
+  };
+  if (currency) match.currency = currency;
+  const trunc = { date: '$createdAt', unit: granularity, timezone };
+  if (granularity === 'week') trunc.startOfWeek = 'monday';
+  const rows = await LedgerEntry.aggregate([
+    { $match: match },
+    {
+      $group: {
+        _id: {
+          currency: '$currency',
+          period: { $dateTrunc: trunc },
+          type: '$type',
+          direction: '$direction',
+        },
+        amountMinor: { $sum: '$amountMinor' },
+        count: { $sum: 1 },
+      },
+    },
+    { $sort: { '_id.currency': 1, '_id.period': 1 } },
+  ]);
+
+  const currencies = new Map();
+  rows.forEach((row) => {
+    const { currency: rowCurrency, period } = row._id;
+    if (!currencies.has(rowCurrency)) currencies.set(rowCurrency, { currency: rowCurrency, points: new Map() });
+    const entry = currencies.get(rowCurrency);
+    const periodKey = period.toISOString();
+    if (!entry.points.has(periodKey)) entry.points.set(periodKey, { period, ...emptyLedgerSummary() });
+    applyLedgerSummaryRow(entry.points.get(periodKey), row);
+  });
+
+  const result = [...currencies.values()]
+    .sort((left, right) => left.currency.localeCompare(right.currency))
+    .map((entry) => {
+      const points = [...entry.points.values()]
+        .sort((left, right) => left.period - right.period)
+        .map((point) => finalizeLedgerSummary(point));
+      const totals = points.reduce((sum, point) => {
+        addLedgerSummaryTotals(sum, point);
+        return sum;
+      }, emptyLedgerSummary());
+      return { currency: entry.currency, points, totals: finalizeLedgerSummary(totals) };
+    });
+
+  return { ...baseRangePayload(range), timezone, granularity, currency: currency || null, currencies: result };
 };
 
 const paymentAttributionStages = (match) => [
@@ -434,6 +565,7 @@ const guideEarnings = async ({ from, to, currency, limit = 100 } = {}) => {
 
 module.exports = {
   revenueOverTime,
+  ledgerSummary,
   topTours,
   topDestinations,
   bookingConversion,

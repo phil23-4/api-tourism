@@ -4,6 +4,7 @@ const authorize = require('../../middlewares/authorize');
 const validate = require('../../middlewares/validate');
 const analyticsValidation = require('../../validations/analytics.validation');
 const analyticsController = require('../../controllers/analytics.controller');
+const reportingController = require('../../controllers/reporting.controller');
 
 const router = express.Router();
 
@@ -15,5 +16,6 @@ router.get('/top-destinations', validate(analyticsValidation.topDestinations), a
 router.get('/conversion', validate(analyticsValidation.conversion), analyticsController.conversion);
 router.get('/cancellations', validate(analyticsValidation.cancellations), analyticsController.cancellations);
 router.get('/guide-earnings', validate(analyticsValidation.guideEarnings), analyticsController.guideEarnings);
+router.get('/ledger-summary', reportingController.ledgerSummary);
 
 module.exports = router;

@@ -16,9 +16,16 @@ describe('OpenAPI artifact', () => {
     expect(res.body.paths['/users/me/permissions']).toBeDefined();
     expect(res.body.paths['/admin/overview']).toBeDefined();
     expect(res.body.paths['/admin/bulk-operations/actions']).toBeDefined();
+    expect(res.body.paths['/admin/reports']).toBeDefined();
+    expect(res.body.paths['/admin/reports/{reportKey}/run']).toBeDefined();
+    expect(res.body.paths['/admin/report-views/{viewId}/run']).toBeDefined();
+    expect(res.body.paths['/admin/analytics/ledger-summary']).toBeDefined();
     expect(res.body.components.schemas.Error.properties.errorCode).toBeDefined();
     expect(res.body.components.schemas.EffectivePermissions).toBeDefined();
     expect(res.body.components.schemas.BulkActionDescriptor).toBeDefined();
     expect(res.body.components.schemas.AdminOverview).toBeDefined();
+    expect(res.body.components.schemas.ReportDefinition).toBeDefined();
+    expect(res.body.components.schemas.ReportRun).toBeDefined();
+    expect(res.body.components.schemas.SavedReportView).toBeDefined();
   });
 });

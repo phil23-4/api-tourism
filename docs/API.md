@@ -550,6 +550,15 @@ refer to the matrix above.
 | GET | `/v1/admin/analytics/conversion` | Auth | `analytics.read` |
 | GET | `/v1/admin/analytics/cancellations` | Auth | `analytics.read` |
 | GET | `/v1/admin/analytics/guide-earnings` | Auth | `analytics.read` |
+| GET | `/v1/admin/analytics/ledger-summary` | Auth | `analytics.read` |
+| GET | `/v1/admin/reports` | Auth | `analytics.read` |
+| GET | `/v1/admin/reports/:reportKey/run` | Auth | `analytics.read` |
+| GET | `/v1/admin/report-views` | Auth | `analytics.read` |
+| POST | `/v1/admin/report-views` | Auth | `analytics.read` |
+| GET | `/v1/admin/report-views/:viewId` | Auth | `analytics.read` (owner) |
+| PATCH | `/v1/admin/report-views/:viewId` | Auth | `analytics.read` (owner) |
+| DELETE | `/v1/admin/report-views/:viewId` | Auth | `analytics.read` (owner) |
+| GET | `/v1/admin/report-views/:viewId/run` | Auth | `analytics.read` (owner) |
 
 Geo endpoints are listed in their resource sections; nested tours/reviews share
 the same handlers as their flat counterparts.
@@ -2081,10 +2090,11 @@ endpoints remain unchanged in this slice and do not yet include those types.
 
 ## Analytics foundations
 
-All analytics endpoints accept `from` and `to` ISO timestamps, default to the
-last 30 days, use an exclusive `to` bound, and operate in UTC. Ranges are limited
-to 3660 days. `currency` is optional; when omitted, results are split by
-currency.
+The legacy analytics endpoints in this section accept `from` and `to` ISO
+timestamps, default to the last 30 days, use an exclusive `to` bound, and
+operate in UTC. Ranges are limited to 3660 days. `currency` is optional; when
+omitted, results are split by currency. They remain unchanged; the reporting
+endpoints described below use the report-definition registry and its defaults.
 
 - **Revenue** (`/revenue`) aggregates ledger entries. `revenueMinor = charges +
   adjustments in - refunds - adjustments out`, `netCashMinor = revenueMinor -
@@ -2103,6 +2113,138 @@ currency.
   has no commission entitlement model yet.
 
 All rates are fractions from 0 to 1 rounded to four decimal places.
+
+## Reporting defaults and saved views
+
+The report registry declares each report's permission, version, defaults,
+timezone, Joi-validated parameter schema, and executor. The six legacy analytics
+reports and the ledger summary are available through this registry:
+
+| Key | Purpose |
+| --- | --- |
+| `analytics.revenue` | Operating cash movements over time |
+| `analytics.top-tours` | Tours ranked by net collected revenue |
+| `analytics.top-destinations` | Destinations ranked by net collected revenue |
+| `analytics.conversion` | Booking-stage counts and rates |
+| `analytics.cancellations` | Cancellation and refund rates |
+| `analytics.guide-earnings` | Paid earnings by recipient |
+| `ledger.summary` | Cash, promotional, and gift-card ledger movements |
+
+All currently require `analytics.read`. `GET /v1/admin/reports` lists only the
+definitions the caller can run, with their `key`, `label`, `description`,
+`permission`, `version`, `timezone`, and server defaults. Executor functions are
+never serialized.
+
+### Report parameters and defaults
+
+`GET /v1/admin/reports/:reportKey/run` accepts the report-specific parameters.
+All reports accept the range controls:
+
+- `from` / `to`: absolute ISO timestamps; `to` is exclusive. If only one is
+  supplied, the missing bound is resolved from the default range or the current
+  time as appropriate.
+- `relativeRange`: `7d`, `30d`, `90d`, `180d`, or `365d`. It is resolved against
+  the current time at each run and cannot be combined with `from`/`to`.
+- `timezone`: any valid IANA timezone; default `Africa/Harare`. The resolved
+  timezone is used for day/week/month ledger bucket boundaries.
+
+When no range is supplied the default is a relative `30d`. Ranges are limited
+to 3660 days and must have `from < to`. Currency is optional on every report
+except conversion and means all currencies when omitted. Revenue, top-tour,
+top-destination, and guide-earnings reports accept `limit` (with report-specific
+maxima); revenue and ledger summary accept `granularity` of `day`, `week`, or
+`month`. Defaults are applied on the server and returned in the response; a
+missing default is not inferred from the process timezone.
+
+The response contains the fully resolved parameters and report data:
+
+```json
+{
+  "status": "success",
+  "report": {
+    "key": "ledger.summary",
+    "version": 1,
+    "parameters": {
+      "from": "2026-11-20T09:00:00.000Z",
+      "to": "2026-12-20T09:00:00.000Z",
+      "relativeRange": "30d",
+      "timezone": "Africa/Harare",
+      "granularity": "day"
+    },
+    "data": { "currencies": [] }
+  }
+}
+```
+
+Invalid vocabulary, conflicting range controls, an out-of-bounds range, or an
+invalid IANA timezone returns `400 INVALID_REPORT_PARAMETERS`. An unknown report
+key returns `404 REPORT_NOT_FOUND`. Legacy `/v1/admin/analytics/*` routes do
+not pass through this resolver and keep their existing UTC behavior.
+
+### Ledger movement summary
+
+`GET /v1/admin/analytics/ledger-summary` and
+`GET /v1/admin/reports/ledger.summary/run` execute the same definition and
+return the same `{ status, report }` envelope. The summary is grouped by
+currency and by period, with `points` (only periods with activity) and
+`totals` (zero when no movements match). Each bucket has three separate groups:
+
+- `cash`: `chargesMinor`, `refundsMinor`, `payoutsMinor`,
+  `adjustmentsInMinor`, `adjustmentsOutMinor`, and
+  `netOperatingCashMinor = charges + adjustments in - refunds - payouts -
+  adjustments out`. This preserves the legacy operating-cash definition.
+- `promotions`: `discountMinor` and `count` for `promo_discount` ledger
+  entries. This is a non-cash contra-revenue memo and is not subtracted from
+  `netOperatingCashMinor`.
+- `giftCards`: `issuedMinor`, `redeemedMinor`, `voidedMinor`, and
+  `netLiabilityMovementMinor = issued - redeemed - voided`. A redemption is a
+  stored-value tender movement, not new cash or revenue, and is never added to
+  charges. There is no current `gift_card_purchase` ledger type.
+
+`currency` and `granularity` filter the buckets. Dates use the same exclusive
+`to` bound and range validation as other reports. Missing currency means every
+currency is returned separately; amounts from different currencies are never
+added.
+
+### Saved views
+
+Saved views are private reporting presets. They store the caller's explicit
+filter inputs, a report reference, and the report-definition version; they do
+not store ownership supplied by a request body, computed results, or secrets.
+All view routes require `analytics.read` and operate only on records whose
+`owner` is the caller. Another user's view is reported as
+`404 REPORT_VIEW_NOT_FOUND`.
+
+| Method | Path | Behaviour |
+| --- | --- | --- |
+| GET | `/v1/admin/report-views` | List the caller's views, default first; optional `reportKey` filter |
+| POST | `/v1/admin/report-views` | Create `{ reportKey, name, parameters, isDefault }`; returns 201 |
+| GET | `/v1/admin/report-views/:viewId` | Read one owned view |
+| PATCH | `/v1/admin/report-views/:viewId` | Update `name`, `parameters`, and/or `isDefault` |
+| DELETE | `/v1/admin/report-views/:viewId` | Delete an owned view; returns 204 |
+| GET | `/v1/admin/report-views/:viewId/run` | Execute using stored parameters and the current time |
+
+`parameters` accepts the same fields as the report's run query and is validated
+against the current definition before it is stored. Only explicitly supplied
+inputs are stored. Relative ranges stay relative and omitted defaults are
+resolved at run time, so a saved "last 30 days" view stays relative. An absolute
+`from`/`to` pair is stored as supplied. An empty `parameters` object is valid
+and means "all defaults".
+
+Names are trimmed, whitespace-collapsed, and unique case-insensitively per
+owner and report. A conflicting name returns `409 REPORT_VIEW_NAME_TAKEN`. One
+default view per owner and report is enforced by a unique partial index;
+creating or promoting a new default clears the previous one. Each owner may
+have at most 50 views (`409 REPORT_VIEW_LIMIT`).
+
+Lists include `definitionVersion`, `isDefault`, and a computed `stale` flag.
+If the report definition version changes, a view remains listed as stale and
+running it returns `409 REPORT_VIEW_STALE` rather than silently reinterpreting
+its parameters. Sending a `PATCH` with `parameters` (including `{}`) revalidates
+against the current definition, refreshes `definitionVersion`, and clears
+`stale`. Other updates do not silently refresh a stale view. Writes are audited
+as `report_view.created`, `report_view.updated`, and `report_view.deleted`;
+reads are not audited.
 
 ## Admin security and role management
 
