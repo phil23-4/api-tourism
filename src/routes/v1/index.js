@@ -16,6 +16,8 @@ const refundRoute = require('./refund.route');
 const payoutRoute = require('./payout.route');
 const notificationRoute = require('./notification.route');
 const adminRoute = require('./admin.route');
+const supportPublicRoute = require('./supportPublic.route');
+const publicInvoiceRoute = require('./publicInvoice.route');
 const payoutAccountRoute = require('./payoutAccount.route');
 const config = require('../../config/config');
 
@@ -86,6 +88,14 @@ const defaultRoutes = [
   {
     path: '/payout-accounts',
     route: payoutAccountRoute,
+  },
+  {
+    path: '/support',
+    route: supportPublicRoute,
+  },
+  {
+    path: '/public/invoices',
+    route: publicInvoiceRoute,
   },
 ];
 

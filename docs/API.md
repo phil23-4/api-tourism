@@ -545,6 +545,17 @@ refer to the matrix above.
 | GET | `/v1/admin/jobs/:name` | Auth | `jobs.read` |
 | GET | `/v1/admin/support-tickets` | Auth | `support.read` |
 | GET | `/v1/admin/support-tickets/:ticketId` | Auth | `support.read` |
+| PATCH | `/v1/admin/support-tickets/:ticketId` | Auth | `support.manage` |
+| POST | `/v1/support/tickets` | Public or Auth | — |
+| GET | `/v1/support/tickets/:ticketId` | Public token or Auth | — |
+| POST | `/v1/support/tickets/:ticketId/messages` | Public token or Auth | — |
+| GET | `/v1/users/me/invoices` | Auth | — |
+| GET | `/v1/users/me/invoices/:invoiceId` | Auth | — |
+| GET/POST | `/v1/users/me/invoices/:invoiceId/share-links` | Auth | — |
+| DELETE | `/v1/users/me/invoices/:invoiceId/share-links/:shareId` | Auth | — |
+| GET | `/v1/public/invoices/:token` | Public capability | — |
+| GET | `/v1/users/me/announcements` | Auth | — |
+| POST | `/v1/users/me/announcements/:announcementId/read` | Auth | — |
 | GET | `/v1/admin/analytics/revenue` | Auth | `analytics.read` |
 | GET | `/v1/admin/analytics/top-tours` | Auth | `analytics.read` |
 | GET | `/v1/admin/analytics/top-destinations` | Auth | `analytics.read` |
@@ -1580,6 +1591,31 @@ HMAC-signed user/scope pair and sets the corresponding preference to `false`.
 It returns a small HTML confirmation page. Invalid or malformed tokens return
 `400 INVALID_UNSUBSCRIBE_TOKEN`.
 
+### Announcement inbox
+
+Authenticated. Each recipient of a sent announcement gets an
+`AnnouncementDelivery` receipt, independent of whether the queued email later
+succeeds, fails, or is skipped by preference. Receipts are written only after
+the recipient's notification is queued during `processDueAnnouncements`, so a
+draft, scheduled future announcement, or cancelled-before-send announcement has
+no inbox items. Users who already have an item keep it if their marketing
+preference or role changes later. There is no backfill for announcements sent
+before this feature existed.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/v1/users/me/announcements` | Cursor-paginated deliveries, newest first, plus `unreadCount` |
+| POST | `/v1/users/me/announcements/:announcementId/read` | Idempotently set `readAt` and return the unread count |
+
+List query: `cursor` (opaque) and `limit` (1–50, default 20). The response is
+`{ status, results, nextCursor, unreadCount }`. Each item contains `id`,
+`announcementId`, `title`, `body`, `deliveredAt`, and `readAt`; it does not
+include the admin audience, delivery queue, or recipient IDs. Read state is
+per-recipient; another user's delivery is `404 INBOX_ITEM_NOT_FOUND`. An
+invalid cursor is `400 INVALID_INBOX_CURSOR`. The inbox response is
+`Cache-Control: private, no-store`. Both endpoints act only on the signed-in
+user and reading them does not create audit events.
+
 ## Review endpoints
 
 A review has `review` (trimmed, then 10–500 characters), `rating` (1–5, one decimal), `user`,
@@ -1922,8 +1958,55 @@ state or create audit events.
 | Support tickets | `/v1/admin/support-tickets`, `/:ticketId` | `support.read` | Filters by status, priority, source, assignee, user, booking, or requester email; detail returns a paginated message thread |
 
 Support replies are available as an admin write workflow described below.
-Public support intake, assignment, and manual status writes remain separate
-workflows.
+Public intake and requester access are available without a staff permission;
+assignment, priority, and manual status writes require `support.manage`.
+
+### Public support intake and requester workflow
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| POST | `/v1/support/tickets` | Public, or Bearer to link an account | Create a ticket and first customer-visible message |
+| GET | `/v1/support/tickets/:ticketId` | Owner Bearer or `X-Support-Access-Token` | Read the requester-safe ticket thread |
+| POST | `/v1/support/tickets/:ticketId/messages` | Owner Bearer or `X-Support-Access-Token` | Add a requester follow-up |
+
+Intake accepts `subject`, `message`, optional `category` (`booking`, `payment`,
+`account`, `tour`, `other`), and requester `name`/`email`/`phone`. Signed-in
+callers are linked to the ticket and use their account email; an anonymous
+caller must provide `email`. Clients cannot submit a status, priority, assignee,
+internal tags, or user ID — those fields are stripped.
+
+Guests receive a 256-bit opaque `accessToken` once in the creation response.
+Only its SHA-256 hash is stored, with a 30-day expiry. Subsequent access sends
+it in `X-Support-Access-Token`; the token is scoped to that ticket. Missing,
+expired, revoked, and wrong tokens all return `404 SUPPORT_TICKET_NOT_FOUND`.
+Signed-in owners use their normal Bearer token. The public projection includes
+only the ticket reference/subject/category/status, requester display name, and
+customer-visible messages; it excludes assignee, priority, internal tags,
+staff references, and all internal message rows. A queued
+`support.ticket_received` email acknowledges the reference and, for guests,
+includes an access link with the token in the URL fragment.
+
+New tickets start in `new`. A requester follow-up from `new`, `pending`, or
+`resolved` moves the ticket to `open`; closed tickets reject requester replies
+with `409 SUPPORT_TICKET_CLOSED`. Staff use:
+
+`PATCH /v1/admin/support-tickets/:ticketId` (`support.manage`) with at least
+one of `assigneeId` (Mongo ObjectId or `null`), `priority`, or `status`. An optional
+`expectedStatus` makes the optimistic check explicit; a stale current status
+returns `409 SUPPORT_TICKET_STALE`. Allowed transitions are:
+
+- `new` → `open`, `pending`, `resolved`, `closed`
+- `open` → `pending`, `resolved`, `closed`
+- `pending` → `open`, `resolved`, `closed`
+- `resolved` → `open`, `pending`, `closed`
+- `closed` is terminal
+
+Assignees must be active accounts with `support.read`. Status and assignment
+changes are audited (`support.ticket_status_changed`,
+`support.ticket_assigned`) without copying message bodies. Priority changes are
+audited as `support.ticket_priority_changed`. The staff list also accepts a
+`category` filter. Public intake is bounded to 20 requests/hour/IP in
+production and 10 recent tickets/hour per requester email in the service.
 
 ### Bulk action catalogue
 
@@ -2137,6 +2220,42 @@ The `promo_discount`, `gift_card_issue`, `gift_card_redeem`, and
 `gift_card_void` ledger types are available to accounting exports. The legacy
 revenue analytics endpoint is unchanged; `ledger.summary` reports these
 movements separately without adding them to net operating cash.
+
+### Traveller invoices and share links
+
+Authenticated travellers can read their own invoices without an admin
+permission:
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/v1/users/me/invoices` | Paginated list of the caller's invoices |
+| GET | `/v1/users/me/invoices/:invoiceId` | Invoice snapshot plus issued credit notes |
+| GET | `/v1/users/me/invoices/:invoiceId/share-links` | List link metadata without tokens |
+| POST | `/v1/users/me/invoices/:invoiceId/share-links` | Create a link; the token is returned once |
+| DELETE | `/v1/users/me/invoices/:invoiceId/share-links/:shareId` | Revoke a link; returns 204 |
+
+Reads use the invoice's `user` owner field and return
+`404 INVOICE_NOT_FOUND` for another user's invoice. The projection contains the
+saved snapshot fields (`invoiceNumber`, status, currency, subtotal, discount,
+total, paid/credited/balance amounts, line items, billing name/email, dates, and
+issued credit notes) but omits `createdBy`, `updatedBy`, metadata, and internal
+user/booking objects. The owner list includes `billingEmail`; the public share
+view does not.
+
+Creating a link accepts optional `expiresInDays` (integer 1–90, default 30) and
+returns `{ id, invoiceId, expiresAt, revokedAt, active, createdAt, token }`.
+The token is 256 bits of CSPRNG output; only a SHA-256 hash is stored. List and
+revoke responses never return it. A link is valid only while it is not revoked
+and `expiresAt` is in the future; expiry, revocation, and unknown tokens all
+return `404 INVOICE_SHARE_NOT_FOUND`.
+
+`GET /v1/public/invoices/:token` is unauthenticated. It returns `{ invoice,
+share: { expiresAt } }` with `Cache-Control: no-store` and
+`Referrer-Policy: no-referrer`. The public invoice omits its internal `id`,
+`booking`, `billingEmail`, and internal credit-note references, but still shows
+a `void` status for an invoice closed after the link was created. Share tokens
+in this path are redacted from request logs. Creation and revocation are
+audited; viewing is not.
 
 ### Operational exports and access
 

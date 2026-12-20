@@ -4,6 +4,7 @@ const { Schema } = mongoose;
 const { toJSON, paginate } = require('./plugins');
 
 const SUPPORT_TICKET_STATUSES = ['new', 'open', 'pending', 'resolved', 'closed'];
+const SUPPORT_TICKET_CATEGORIES = ['booking', 'payment', 'account', 'tour', 'other'];
 
 const requesterSchema = new Schema(
   {
@@ -24,6 +25,7 @@ const supportTicketSchema = new Schema(
       index: true,
     },
     subject: { type: String, required: true, trim: true, maxlength: 200 },
+    category: { type: String, enum: SUPPORT_TICKET_CATEGORIES, default: 'other', index: true },
     status: {
       type: String,
       enum: SUPPORT_TICKET_STATUSES,
@@ -48,6 +50,10 @@ const supportTicketSchema = new Schema(
     resolvedAt: { type: Date, default: null },
     closedAt: { type: Date, default: null },
     metadata: { type: Schema.Types.Mixed, default: {} },
+    accessTokenHash: { type: String, default: null, select: false },
+    accessTokenIssuedAt: { type: Date, default: null, select: false },
+    accessTokenExpiresAt: { type: Date, default: null, select: false },
+    accessTokenRevokedAt: { type: Date, default: null, select: false },
   },
   { timestamps: true }
 );
@@ -59,7 +65,9 @@ supportTicketSchema.index({ status: 1, updatedAt: -1 });
 supportTicketSchema.index({ assignee: 1, status: 1, updatedAt: -1 });
 supportTicketSchema.index({ 'requester.email': 1, createdAt: -1 });
 supportTicketSchema.index({ createdAt: -1 });
+supportTicketSchema.index({ accessTokenHash: 1 }, { sparse: true });
 
 const SupportTicket = mongoose.model('SupportTicket', supportTicketSchema);
 module.exports = SupportTicket;
 module.exports.SUPPORT_TICKET_STATUSES = SUPPORT_TICKET_STATUSES;
+module.exports.SUPPORT_TICKET_CATEGORIES = SUPPORT_TICKET_CATEGORIES;

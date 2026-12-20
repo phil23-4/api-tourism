@@ -22,6 +22,10 @@ describe('OpenAPI artifact', () => {
     expect(res.body.paths['/admin/analytics/ledger-summary']).toBeDefined();
     expect(res.body.paths['/admin/exports/exporters']).toBeDefined();
     expect(res.body.paths['/admin/reconciliation/imports/csv']).toBeDefined();
+    expect(res.body.paths['/support/tickets']).toBeDefined();
+    expect(res.body.paths['/users/me/invoices']).toBeDefined();
+    expect(res.body.paths['/public/invoices/{token}']).toBeDefined();
+    expect(res.body.paths['/users/me/announcements']).toBeDefined();
     expect(res.body.components.schemas.Error.properties.errorCode).toBeDefined();
     expect(res.body.components.schemas.EffectivePermissions).toBeDefined();
     expect(res.body.components.schemas.BulkActionDescriptor).toBeDefined();
@@ -30,5 +34,8 @@ describe('OpenAPI artifact', () => {
     expect(res.body.components.schemas.ReportRun).toBeDefined();
     expect(res.body.components.schemas.SavedReportView).toBeDefined();
     expect(res.body.components.schemas.ExportKind).toBeDefined();
+    expect(res.body.components.schemas.PublicSupportTicket).toBeDefined();
+    expect(res.body.components.schemas.TravellerInvoice).toBeDefined();
+    expect(res.body.components.schemas.InboxItem).toBeDefined();
   });
 });

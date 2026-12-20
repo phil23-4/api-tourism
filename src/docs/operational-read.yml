@@ -345,6 +345,51 @@ paths:
           description: Ticket metadata, linked records, and paginated messages
         '404':
           description: Support ticket not found
+    patch:
+      summary: Assign, reprioritise, or transition a support ticket
+      description: >-
+        Enforces the server-side status transition table and an optimistic
+        check against the current status (or expectedStatus when supplied).
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: ticketId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                status:
+                  type: string
+                  enum: [new, open, pending, resolved, closed]
+                expectedStatus:
+                  type: string
+                  enum: [new, open, pending, resolved, closed]
+                priority:
+                  type: string
+                  enum: [low, normal, high, urgent]
+                assigneeId:
+                  type: string
+                  nullable: true
+      responses:
+        '200':
+          description: Updated support ticket
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
 
   /admin/analytics/revenue:
     get:

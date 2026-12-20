@@ -13,4 +13,14 @@ const reply = catchAsync(async (req, res) => {
   res.status(httpStatus.CREATED).json({ status: 'success', ...result });
 });
 
-module.exports = { reply };
+const update = catchAsync(async (req, res) => {
+  const ticket = await supportService.updateTicketWorkflow({
+    ticketId: req.params.ticketId,
+    updates: req.body,
+    actor: req.user,
+    requestId: req.id,
+  });
+  res.status(httpStatus.OK).json({ status: 'success', ticket });
+});
+
+module.exports = { reply, update };

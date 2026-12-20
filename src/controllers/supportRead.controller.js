@@ -5,6 +5,7 @@ const { supportReadService } = require('../services');
 const list = catchAsync(async (req, res) => {
   const tickets = await supportReadService.listTickets({
     status: req.query.status,
+    category: req.query.category,
     priority: req.query.priority,
     source: req.query.source,
     assignee: req.query.assignee,

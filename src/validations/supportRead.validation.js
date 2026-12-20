@@ -4,6 +4,7 @@ const { objectId } = require('./custom.validation');
 const listTickets = {
   query: Joi.object().keys({
     status: Joi.string().valid('new', 'open', 'pending', 'resolved', 'closed'),
+    category: Joi.string().valid('booking', 'payment', 'account', 'tour', 'other'),
     priority: Joi.string().valid('low', 'normal', 'high', 'urgent'),
     source: Joi.string().valid('contact', 'booking_inquiry', 'email', 'admin', 'other'),
     assignee: Joi.string().custom(objectId),

@@ -433,6 +433,82 @@ export interface ExportKind {
   description?: string | null;
 }
 
+export interface PublicSupportMessage {
+  id?: string;
+  direction?: "inbound" | "outbound";
+  channel?: string;
+  authorName?: string | null;
+  subject?: string | null;
+  body?: string;
+  createdAt?: string;
+}
+
+export interface PublicSupportTicket {
+  id: string;
+  reference: string;
+  subject: string;
+  category: "booking" | "payment" | "account" | "tour" | "other";
+  status: "new" | "open" | "pending" | "resolved" | "closed";
+  requester: {
+    name?: string | null;
+  };
+  createdAt?: string;
+  updatedAt?: string;
+  lastMessageAt?: string | null;
+  messages: PublicSupportMessage[];
+}
+
+export interface TravellerInvoice {
+  /** Omitted from public share-link responses. */
+  id?: string;
+  invoiceNumber?: string;
+  /** Omitted from public share-link responses. */
+  booking?: string;
+  currency?: "USD" | "ZiG";
+  status?: string;
+  subtotalMinor?: number;
+  discountMinor?: number;
+  totalMinor?: number;
+  amountPaidMinor?: number;
+  creditedMinor?: number;
+  balanceMinor?: number;
+  billingName?: string | null;
+  /** Present only on owner-scoped responses. */
+  billingEmail?: string;
+  lines?: {
+    description?: string;
+    quantity?: number;
+    unitAmountMinor?: number;
+    totalMinor?: number;
+    kind?: string;
+  }[];
+  dueAt?: string | null;
+  issuedAt?: string;
+  paidAt?: string | null;
+  voidedAt?: string | null;
+  creditNotes?: Record<string, unknown>[];
+}
+
+export interface InvoiceShareLink {
+  id?: string;
+  invoiceId?: string;
+  expiresAt?: string;
+  revokedAt?: string | null;
+  createdAt?: string;
+  active?: boolean;
+  /** Returned once when the link is created; never stored or listed. */
+  token?: string;
+}
+
+export interface InboxItem {
+  id?: string;
+  announcementId?: string;
+  title?: string;
+  body?: string;
+  deliveredAt?: string;
+  readAt?: string | null;
+}
+
 export interface PaginationMeta {
   page?: number;
   limit?: number;

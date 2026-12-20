@@ -76,11 +76,12 @@ const renderSupportReply = (notification) => {
 
 const renderSupportTicketReceived = (notification) => {
   const { payload = {}, channel } = notification;
+  const accessLine = payload.accessUrl ? `\n\nView or reply to your request: ${payload.accessUrl}` : '';
   return {
     subject: payload.subject || 'We received your message',
     text: `Dear ${payload.customerName || 'traveller'},\n\nWe have received your support request${
       payload.ticketReference ? ` (${payload.ticketReference})` : ''
-    }. Our team will reply as soon as possible.${preferencesFooter(payload, channel)}`,
+    }. Our team will reply as soon as possible.${accessLine}${preferencesFooter(payload, channel)}`,
   };
 };
 

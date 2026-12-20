@@ -35,3 +35,7 @@ module.exports.reconciliationController = require('./reconciliation.controller')
 module.exports.invoiceController = require('./invoice.controller');
 module.exports.accountingController = require('./accounting.controller');
 module.exports.reportingController = require('./reporting.controller');
+module.exports.supportPublicController = require('./supportPublic.controller');
+module.exports.userInvoiceController = require('./userInvoice.controller');
+module.exports.publicInvoiceController = require('./publicInvoice.controller');
+module.exports.userAnnouncementController = require('./userAnnouncement.controller');

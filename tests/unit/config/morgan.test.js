@@ -16,4 +16,9 @@ describe('morgan redactUrl', () => {
     expect(redactUrl('/v1/attractions?page=2&limit=10')).toBe('/v1/attractions?page=2&limit=10');
     expect(redactUrl('/v1/attractions')).toBe('/v1/attractions');
   });
+
+  test('redacts public invoice capability tokens in path segments', () => {
+    expect(redactUrl('/v1/public/invoices/secret-token?x=1')).toBe('/v1/public/invoices/[REDACTED]?x=1');
+    expect(redactUrl('/v1/public/invoices/secret-token')).toBe('/v1/public/invoices/[REDACTED]');
+  });
 });

@@ -33,3 +33,6 @@ module.exports.depositScheduleValidation = require('./depositSchedule.validation
 module.exports.reconciliationValidation = require('./reconciliation.validation');
 module.exports.invoiceValidation = require('./invoice.validation');
 module.exports.reportingValidation = require('./reporting.validation');
+module.exports.supportPublicValidation = require('./supportPublic.validation');
+module.exports.userInvoiceValidation = require('./userInvoice.validation');
+module.exports.userAnnouncementValidation = require('./userAnnouncement.validation');

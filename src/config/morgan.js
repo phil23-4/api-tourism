@@ -8,7 +8,8 @@ morgan.token('requestId', (req) => req.id || '-');
 const SENSITIVE_QUERY_PARAM =
   /([?&](?:token|access_token|accessToken|refresh_token|refreshToken|resetToken|verifyToken)=)[^&#]*/gi;
 
-const redactUrl = (url = '') => url.replace(SENSITIVE_QUERY_PARAM, '$1[REDACTED]');
+const redactUrl = (url = '') =>
+  url.replace(SENSITIVE_QUERY_PARAM, '$1[REDACTED]').replace(/(\/public\/invoices\/)[^/?#]+/gi, '$1[REDACTED]');
 
 morgan.token('safeUrl', (req) => redactUrl(req.originalUrl));
 

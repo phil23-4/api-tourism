@@ -66,6 +66,10 @@ and an append-only audit trail.
   password resets.
 - A self-service effective-permission endpoint backed by the same resolver as
   authorization, plus domain read permissions reserved for operational exports.
+- Public support intake with scoped requester access and staff assignment,
+  priority, and status workflows.
+- Traveller-scoped invoice and credit-note reads with revocable public share
+  links, plus a per-recipient announcement inbox with read state.
 - One profile per user with photo upload and nested contact/emergency details.
 - Review reporting and an admin moderation queue with hide/restore status.
 - Admin dashboard summary and activity feed backed by the audit trail.

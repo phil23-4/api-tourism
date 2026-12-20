@@ -1,7 +1,7 @@
 /* eslint-disable no-await-in-loop, no-restricted-syntax, no-continue */
 const httpStatus = require('http-status');
 const config = require('../config/config');
-const { Announcement, Notification, User } = require('../models');
+const { Announcement, AnnouncementDelivery, Notification, User } = require('../models');
 const ApiError = require('../utils/ApiError');
 const auditService = require('./audit.service');
 const notificationService = require('./notification.service');
@@ -263,6 +263,11 @@ const processAnnouncement = async (announcement, now) => {
         user: user._id,
         respectPreferences: true,
       });
+      await AnnouncementDelivery.updateOne(
+        { announcement: claimed._id, user: user._id },
+        { $setOnInsert: { deliveredAt: new Date() } },
+        { upsert: true, setDefaultsOnInsert: true }
+      );
       processed += 1;
     }
     const queuedCount = await Notification.countDocuments({

@@ -4,6 +4,7 @@ const ApiError = require('../utils/ApiError');
 
 const listTickets = async ({
   status,
+  category,
   priority,
   source,
   assignee,
@@ -19,6 +20,7 @@ const listTickets = async ({
   const safeLimit = Math.min(100, Math.max(1, Number(limit) || 25));
   const filter = {};
   if (status) filter.status = status;
+  if (category) filter.category = category;
   if (priority) filter.priority = priority;
   if (source) filter.source = source;
   if (assignee) filter.assignee = assignee;

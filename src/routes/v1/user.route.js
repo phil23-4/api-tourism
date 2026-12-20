@@ -5,11 +5,15 @@ const authorize = require('../../middlewares/authorize');
 const userValidation = require('../../validations/user.validation');
 const userController = require('../../controllers/user.controller');
 const profileRoute = require('./profile.route');
+const userInvoiceRoute = require('./userInvoice.route');
+const userAnnouncementRoute = require('./userAnnouncement.route');
 
 const router = express.Router();
 
 router.use('/profile', profileRoute);
 router.use('/:profileId/profile', profileRoute);
+router.use('/me/invoices', userInvoiceRoute);
+router.use('/me/announcements', userAnnouncementRoute);
 router.get('/me', auth('manageUser'), validate(userValidation.getUser), userController.getUser);
 router.get('/me/reviews', auth('manageReviews'), validate(userValidation.getReviews), userController.getReviews);
 router.get('/me/permissions', auth(), userController.getMyPermissions);
