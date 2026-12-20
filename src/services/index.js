@@ -41,3 +41,4 @@ module.exports.giftCardService = require('./giftCard.service');
 module.exports.depositScheduleService = require('./depositSchedule.service');
 module.exports.reconciliationService = require('./reconciliation.service');
 module.exports.invoiceService = require('./invoice.service');
+module.exports.reportingService = require('./reporting.service');

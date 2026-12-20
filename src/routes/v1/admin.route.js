@@ -23,6 +23,8 @@ const depositScheduleRoute = require('./depositSchedule.route');
 const reconciliationRoute = require('./reconciliation.route');
 const invoiceRoute = require('./invoice.route');
 const accountingRoute = require('./accounting.route');
+const reportRoute = require('./report.route');
+const reportViewRoute = require('./reportView.route');
 
 const router = express.Router();
 
@@ -55,5 +57,7 @@ router.use('/deposit-schedules', depositScheduleRoute);
 router.use('/reconciliation', reconciliationRoute);
 router.use('/invoices', invoiceRoute);
 router.use('/accounting', accountingRoute);
+router.use('/reports', reportRoute);
+router.use('/report-views', reportViewRoute);
 
 module.exports = router;

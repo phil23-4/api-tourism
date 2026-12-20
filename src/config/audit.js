@@ -94,6 +94,9 @@ const auditActions = [
   'export.failed',
   'export.downloaded',
   'export.expired',
+  'report_view.created',
+  'report_view.updated',
+  'report_view.deleted',
   'job.lock_released',
 
   // Notifications and templates
@@ -184,6 +187,7 @@ const auditResourceTypes = [
   'bulk_operation',
   'approval_request',
   'export_job',
+  'saved_report_view',
   'notification',
   'notification_template',
   'support_ticket',

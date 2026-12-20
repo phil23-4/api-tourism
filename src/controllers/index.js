@@ -34,3 +34,4 @@ module.exports.depositScheduleController = require('./depositSchedule.controller
 module.exports.reconciliationController = require('./reconciliation.controller');
 module.exports.invoiceController = require('./invoice.controller');
 module.exports.accountingController = require('./accounting.controller');
+module.exports.reportingController = require('./reporting.controller');

@@ -32,3 +32,4 @@ module.exports.giftCardValidation = require('./giftCard.validation');
 module.exports.depositScheduleValidation = require('./depositSchedule.validation');
 module.exports.reconciliationValidation = require('./reconciliation.validation');
 module.exports.invoiceValidation = require('./invoice.validation');
+module.exports.reportingValidation = require('./reporting.validation');
