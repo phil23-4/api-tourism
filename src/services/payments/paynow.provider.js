@@ -192,7 +192,13 @@ const initiateFields = ({ payment, user, method, phone, returnUrl }) => {
     { name: 'id', value: config.payments.paynow.integrationId },
     { name: 'reference', value: payment.reference },
     { name: 'amount', value: amountToMajor(payment.amountMinor) },
-    { name: 'additionalinfo', value: `Booking ${payment.booking} (${payment.reference})` },
+    {
+      name: 'additionalinfo',
+      value:
+        payment.metadata && payment.metadata.giftCardOrderId
+          ? `Gift card order (${payment.reference})`
+          : `Booking ${payment.booking} (${payment.reference})`,
+    },
     { name: 'returnurl', value: returnUrl || config.payments.paynow.returnUrl },
     { name: 'resulturl', value: config.payments.paynow.resultUrl },
     { name: 'authemail', value: user && user.email ? user.email : '' },

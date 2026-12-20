@@ -68,6 +68,22 @@ const publicAccessLimiter = rateLimit({
   handler: handler('Too many public access attempts, please try again later'),
 });
 
+const giftCardPurchaseLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 20,
+  skipSuccessfulRequests: false,
+  skip: () => !isProduction(),
+  handler: handler('Too many gift-card order attempts, please try again later'),
+});
+
+const giftCardBalanceLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  skipSuccessfulRequests: false,
+  skip: () => !isProduction(),
+  handler: handler('Too many gift-card balance attempts, please try again later'),
+});
+
 module.exports = {
   authLimiter,
   restoreLimiter,
@@ -75,4 +91,6 @@ module.exports = {
   uploadLimiter,
   supportIntakeLimiter,
   publicAccessLimiter,
+  giftCardPurchaseLimiter,
+  giftCardBalanceLimiter,
 };

@@ -93,6 +93,22 @@ const renderAnnouncement = (notification) => {
   };
 };
 
+const renderGiftCardPurchased = (notification) => {
+  const { payload = {}, channel } = notification;
+  const amount = payload.amountMinor ? `${Number(payload.amountMinor) / 100} ${payload.currency || ''}`.trim() : 'a';
+  return {
+    subject: 'You received a gift card',
+    text: `Dear ${
+      payload.customerName || 'traveller'
+    },\n\nA gift card worth ${amount} is ready for you.\n\nGift card code: ${
+      payload.giftCardCode || ''
+    }\n\nKeep this code private. It can be redeemed against eligible bookings until the expiry date.${preferencesFooter(
+      payload,
+      channel
+    )}`,
+  };
+};
+
 const renderGeneric = (notification) => {
   const { payload = {}, channel } = notification;
   return {
@@ -110,6 +126,7 @@ module.exports = {
   'booking.refunded': renderBooking,
   'support.ticket_received': renderSupportTicketReceived,
   'support.reply': renderSupportReply,
+  'gift_card.purchased': renderGiftCardPurchased,
   announcement: renderAnnouncement,
   'system.generic': renderGeneric,
 };

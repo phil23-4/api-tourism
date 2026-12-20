@@ -103,6 +103,19 @@ const recordGiftCardIssue = (giftCard, actor) =>
     metadata: { giftCard: giftCard._id },
   });
 
+const recordGiftCardPurchase = (order, actor) =>
+  createEntry({
+    dedupeKey: `gift_card_purchase:${order._id}`,
+    type: 'gift_card_purchase',
+    direction: 'in',
+    account: 'platform_cash',
+    amountMinor: order.amountMinor,
+    currency: order.currency,
+    description: `Gift card order ${order.reference} paid`,
+    createdBy: actor && actor.id,
+    metadata: { giftCardOrder: order._id, provider: order.provider, providerPaymentId: order.providerPaymentId || null },
+  });
+
 const recordGiftCardRedemption = (giftCard, booking, transaction, actor) =>
   createEntry({
     dedupeKey: `gift_card_redeem:${transaction._id}`,
@@ -189,6 +202,7 @@ module.exports = {
   recordAdjustment,
   recordPromoDiscount,
   recordGiftCardIssue,
+  recordGiftCardPurchase,
   recordGiftCardRedemption,
   recordGiftCardVoid,
   summarize,

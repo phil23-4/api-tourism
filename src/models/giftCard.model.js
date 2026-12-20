@@ -17,6 +17,7 @@ const giftCardSchema = new Schema(
     issuedTo: { type: Schema.Types.ObjectId, ref: 'User', default: null, index: true },
     expiresAt: { type: Date, default: null, index: true },
     issuedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    sourceOrder: { type: Schema.Types.ObjectId, ref: 'GiftCardOrder', default: null },
     voidedAt: { type: Date, default: null },
     voidReason: { type: String, trim: true, maxlength: 500, default: null },
     metadata: { type: Schema.Types.Mixed, default: {} },
@@ -28,6 +29,10 @@ giftCardSchema.plugin(toJSON);
 giftCardSchema.plugin(paginate);
 
 giftCardSchema.index({ status: 1, expiresAt: 1 });
+giftCardSchema.index(
+  { sourceOrder: 1 },
+  { unique: true, partialFilterExpression: { sourceOrder: { $type: 'objectId' } }, name: 'gift_card_source_order_unique' }
+);
 
 const GiftCard = mongoose.model('GiftCard', giftCardSchema);
 module.exports = GiftCard;

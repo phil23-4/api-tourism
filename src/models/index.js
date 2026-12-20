@@ -49,3 +49,4 @@ module.exports.CreditNote = require('./creditNote.model');
 module.exports.SavedReportView = require('./savedReportView.model');
 module.exports.InvoiceShareLink = require('./invoiceShareLink.model');
 module.exports.AnnouncementDelivery = require('./announcementDelivery.model');
+module.exports.GiftCardOrder = require('./giftCardOrder.model');

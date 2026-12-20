@@ -22,6 +22,7 @@ const normalize = (entry) => ({
   amountMinor: entry.amountMinor,
   amountReceivedMinor: entry.amountReceivedMinor || 0,
   amountCapturableMinor: entry.amountCapturableMinor || 0,
+  clientSecret: entry.clientSecret || null,
   failureCode: entry.failureCode || null,
   failureMessage: entry.failureMessage || null,
   raw: entry,
@@ -38,6 +39,7 @@ const createPayment = async ({ payment }) => {
     amountReceivedMinor: 0,
     amountCapturableMinor: 0,
     providerReference: payment.reference,
+    clientSecret: payment.provider === 'stripe' ? `mock_pi_${payment._id}_secret_test` : null,
   };
   intents.set(keyForPayment(payment), entry);
 
@@ -63,7 +65,7 @@ const createPayment = async ({ payment }) => {
 
   return {
     ...normalize(entry),
-    clientSecret: `mock_pi_${payment._id}_secret_test`,
+    clientSecret: entry.clientSecret,
     redirectUrl: null,
     instructions: null,
   };

@@ -17,6 +17,11 @@ const generateCode = () => {
   return `GIFT-${hex.slice(0, 4)}-${hex.slice(4, 8)}-${hex.slice(8, 12)}`;
 };
 
+const generatePurchaseCode = () => {
+  const hex = crypto.randomBytes(16).toString('hex').toUpperCase();
+  return `GIFT-${hex.match(/.{4}/g).join('-')}`;
+};
+
 const invalidCard = (message, code = 'GIFT_CARD_INVALID') => new ApiError(httpStatus.BAD_REQUEST, message, true, '', code);
 
 const issueGiftCard = async ({ payload, actor, requestId = null }) => {
@@ -35,6 +40,7 @@ const issueGiftCard = async ({ payload, actor, requestId = null }) => {
       issuedTo: payload.issuedTo || null,
       expiresAt: payload.expiresAt || null,
       issuedBy: actor ? actor._id || actor.id : null,
+      sourceOrder: payload.sourceOrder || null,
       metadata: payload.metadata || {},
     });
   } catch (error) {
@@ -335,6 +341,7 @@ const redeemForBooking = async ({ bookingId, code, actor, requestId = null }) =>
 
 module.exports = {
   generateCode,
+  generatePurchaseCode,
   normalizeCode,
   issueGiftCard,
   getGiftCard,
