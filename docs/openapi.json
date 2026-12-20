@@ -7554,6 +7554,53 @@
         }
       }
     },
+    "/admin/notification-templates/{templateId}/resend": {
+      "post": {
+        "summary": "Queue a one-off delivery of a published template",
+        "tags": [
+          "Operations"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TemplateId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "recipient"
+                ],
+                "properties": {
+                  "recipient": {
+                    "type": "string"
+                  },
+                  "payload": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Notification queued through the outbox for the supplied recipient"
+          },
+          "409": {
+            "description": "Template is not published"
+          }
+        }
+      }
+    },
     "/admin/announcements": {
       "get": {
         "summary": "List announcements",

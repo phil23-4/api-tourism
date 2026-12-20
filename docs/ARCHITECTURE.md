@@ -535,7 +535,8 @@ queued messages as well as new ones.
 
 Notification templates are versioned per key/channel/locale. Drafts can be
 previewed, then published; publishing archives the previous version so the
-resolver always has one active copy. Announcements target active users with an
+resolver always has one active copy. A published template can also queue a
+one-off resend through the outbox. Announcements target active users with an
 explicit `notificationPreferences.marketing` opt-in, optionally filtered by
 role or user IDs. Sending requires an explicit confirmation and a worker queues
 one deduplicated email notification per recipient. Cancelling an announcement

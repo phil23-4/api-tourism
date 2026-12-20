@@ -1,8 +1,10 @@
 const httpStatus = require('http-status');
+const crypto = require('crypto');
 const { NotificationTemplate } = require('../models');
 const ApiError = require('../utils/ApiError');
 const { interpolate } = require('./notifications/interpolation');
 const auditService = require('./audit.service');
+const notificationService = require('./notification.service');
 
 const invalidTemplate = (message, code = 'NOTIFICATION_TEMPLATE_INVALID') =>
   new ApiError(httpStatus.BAD_REQUEST, message, true, '', code);
@@ -183,6 +185,46 @@ const previewTemplate = async ({ templateId, payload = {} }) => {
   };
 };
 
+const resendTemplate = async ({ templateId, recipient, payload = {}, actor, requestId = null }) => {
+  const template = await getTemplate(templateId);
+  if (template.status !== 'published') {
+    throw new ApiError(
+      httpStatus.CONFLICT,
+      'Only published templates can be sent',
+      true,
+      '',
+      'NOTIFICATION_TEMPLATE_NOT_PUBLISHED'
+    );
+  }
+  if (template.channel === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(recipient || ''))) {
+    throw new ApiError(
+      httpStatus.BAD_REQUEST,
+      'A valid email recipient is required',
+      true,
+      '',
+      'TEMPLATE_RECIPIENT_INVALID'
+    );
+  }
+  const notification = await notificationService.enqueueGenericNotification({
+    type: 'system.generic',
+    channel: template.channel,
+    recipient,
+    template: template.key,
+    payload,
+    dedupeKey: `template-resend:${template._id}:${crypto.randomUUID()}`,
+    locale: template.locale,
+    respectPreferences: false,
+  });
+  await auditTemplate({
+    action: 'notification_template.resent',
+    template,
+    actor,
+    requestId,
+    metadata: { notificationId: String(notification._id), recipient, channel: template.channel },
+  });
+  return notification;
+};
+
 module.exports = {
   listTemplates,
   getTemplate,
@@ -191,4 +233,5 @@ module.exports = {
   publishTemplate,
   archiveTemplate,
   previewTemplate,
+  resendTemplate,
 };

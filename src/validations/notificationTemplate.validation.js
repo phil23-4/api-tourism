@@ -70,4 +70,12 @@ const previewTemplate = {
     .default({}),
 };
 
-module.exports = { listTemplates, templateId, createTemplate, updateTemplate, previewTemplate };
+const resendTemplate = {
+  ...templateId,
+  body: Joi.object().keys({
+    recipient: Joi.string().trim().min(3).max(254).required(),
+    payload: Joi.object().unknown(true).default({}),
+  }),
+};
+
+module.exports = { listTemplates, templateId, createTemplate, updateTemplate, previewTemplate, resendTemplate };

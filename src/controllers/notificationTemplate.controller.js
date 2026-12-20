@@ -64,4 +64,15 @@ const preview = catchAsync(async (req, res) => {
   res.status(httpStatus.OK).json({ status: 'success', preview: rendered });
 });
 
-module.exports = { list, get, create, update, publish, archive, preview };
+const resend = catchAsync(async (req, res) => {
+  const notification = await notificationTemplateService.resendTemplate({
+    templateId: req.params.templateId,
+    recipient: req.body.recipient,
+    payload: req.body.payload || {},
+    actor: req.user,
+    requestId: req.id,
+  });
+  res.status(httpStatus.ACCEPTED).json({ status: 'success', notification });
+});
+
+module.exports = { list, get, create, update, publish, archive, preview, resend };

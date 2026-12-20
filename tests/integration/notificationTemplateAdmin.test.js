@@ -2,7 +2,7 @@ const request = require('supertest');
 const httpStatus = require('http-status');
 const app = require('../../src/app');
 const setupTestDB = require('../utils/setupTestDB');
-const { AuditEvent, NotificationTemplate } = require('../../src/models');
+const { AuditEvent, Notification, NotificationTemplate } = require('../../src/models');
 const templateResolver = require('../../src/services/notifications/templateResolver');
 const { insertUsers, admin, userOne } = require('../fixtures/user.fixture');
 const { adminAccessToken, userOneAccessToken } = require('../fixtures/token.fixture');
@@ -44,6 +44,12 @@ describe('Notification template administration', () => {
       text: 'Message: We fixed it.',
       status: 'draft',
     });
+    const unpublished = await request(app)
+      .post(`/v1/admin/notification-templates/${firstId}/resend`)
+      .set('Authorization', `Bearer ${adminAccessToken}`)
+      .send({ recipient: 'traveller@example.com', payload: { customerName: 'Tendai', message: 'Draft send' } })
+      .expect(httpStatus.CONFLICT);
+    expect(unpublished.body.errorCode).toBe('NOTIFICATION_TEMPLATE_NOT_PUBLISHED');
 
     const published = await request(app)
       .post(`/v1/admin/notification-templates/${firstId}/publish`)
@@ -63,6 +69,21 @@ describe('Notification template administration', () => {
       subject: 'Hello Tendai',
       text: 'Message: Published copy',
     });
+
+    const resent = await request(app)
+      .post(`/v1/admin/notification-templates/${firstId}/resend`)
+      .set('Authorization', `Bearer ${adminAccessToken}`)
+      .send({ recipient: 'traveller@example.com', payload: { customerName: 'Tendai', message: 'Resent copy' } })
+      .expect(httpStatus.ACCEPTED);
+    expect(resent.body.notification).toMatchObject({
+      type: 'system.generic',
+      channel: 'email',
+      recipient: 'traveller@example.com',
+      template: 'support.reply.admin',
+      status: 'pending',
+      respectPreferences: false,
+    });
+    expect(await Notification.countDocuments({ template: 'support.reply.admin' })).toBe(1);
 
     await request(app)
       .patch(`/v1/admin/notification-templates/${firstId}`)

@@ -61,5 +61,13 @@ router.post(
   validate(notificationTemplateValidation.previewTemplate),
   notificationTemplateController.preview
 );
+router.post(
+  '/:templateId/resend',
+  auth(),
+  authorize('templates.manage'),
+  idempotency,
+  validate(notificationTemplateValidation.resendTemplate),
+  notificationTemplateController.resend
+);
 
 module.exports = router;
