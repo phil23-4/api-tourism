@@ -15,3 +15,5 @@ module.exports.adminValidation = require('./admin.validation');
 module.exports.bulkOperationValidation = require('./bulkOperation.validation');
 module.exports.approvalValidation = require('./approval.validation');
 module.exports.exportValidation = require('./export.validation');
+module.exports.roleValidation = require('./role.validation');
+module.exports.securityValidation = require('./security.validation');

@@ -158,6 +158,16 @@ const envVarsSchema = Joi.object()
     SENTRY_ENVIRONMENT: Joi.string().empty('').optional().description('Sentry environment; defaults to NODE_ENV'),
     RELEASE: Joi.string().empty('').optional().description('Release identifier attached to Sentry events'),
     AUDIT_RETENTION_DAYS: Joi.number().integer().min(1).default(365),
+    MFA_ISSUER: Joi.string().trim().max(100).default('Zim Tourism'),
+    MFA_ENCRYPTION_KEY: Joi.string()
+      .empty('')
+      .min(32)
+      .optional()
+      .description('Optional key used to encrypt TOTP secrets; defaults to the JWT secret with domain separation'),
+    ADMIN_IP_ALLOWLIST_STATIC_CIDRS: Joi.string()
+      .empty('')
+      .optional()
+      .description('Comma-separated CIDRs always allowed to satisfy the admin IP policy'),
     BULK_OPERATION_MAX_ITEMS: Joi.number().integer().min(1).max(10000).default(1000),
     APPROVAL_DEFAULT_TTL_HOURS: Joi.number().integer().min(1).max(720).default(24),
     EXPORT_RETENTION_DAYS: Joi.number().integer().min(1).max(365).default(7),
@@ -241,6 +251,12 @@ const parseCurrencies = (value) =>
   value
     .split(',')
     .map((currency) => currency.trim())
+    .filter(Boolean);
+
+const parseList = (value = '') =>
+  value
+    .split(',')
+    .map((entry) => entry.trim())
     .filter(Boolean);
 
 // Tests never call a live payment gateway. The mock provider is selected for
@@ -342,6 +358,13 @@ module.exports = {
   exports: {
     retentionDays: envVars.EXPORT_RETENTION_DAYS,
     maxRows: envVars.EXPORT_MAX_ROWS,
+  },
+  mfa: {
+    issuer: envVars.MFA_ISSUER,
+    encryptionKey: envVars.MFA_ENCRYPTION_KEY || envVars.JWT_SECRET,
+  },
+  security: {
+    adminIpAllowlistStaticCidrs: parseList(envVars.ADMIN_IP_ALLOWLIST_STATIC_CIDRS),
   },
   clientUrl,
   publicApiUrl,

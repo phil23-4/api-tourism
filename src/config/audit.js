@@ -128,11 +128,19 @@ const auditActions = [
   // Security policy
   'security.mfa_enabled',
   'security.mfa_disabled',
+  'security.mfa_policy_updated',
+  'security.mfa_challenge_created',
+  'security.mfa_challenge_failed',
+  'security.mfa_recovery_code_used',
+  'security.mfa_recovery_codes_regenerated',
   'security.sso_identity_created',
   'security.sso_identity_deleted',
   'security.ip_allowlist_updated',
+  'security.ip_access_denied',
   'security.session_policy_updated',
   'security.audit_retention_updated',
+  'security.policy_updated',
+  'security.audit_export_created',
 
   // Announcements and campaigns
   'announcement.created',

@@ -2,6 +2,7 @@ const httpStatus = require('http-status');
 const { User, Token } = require('../models');
 const ApiError = require('../utils/ApiError');
 const { tokenTypes } = require('../config/tokens');
+const roleService = require('./role.service');
 
 /**
  * Create a user
@@ -11,6 +12,9 @@ const { tokenTypes } = require('../config/tokens');
 const createUser = async (userBody) => {
   if (await User.isEmailTaken(userBody.email)) {
     throw new ApiError(httpStatus.CONFLICT, 'Email already taken', true, '', 'EMAIL_TAKEN');
+  }
+  if (userBody.role && !(await roleService.roleExists(userBody.role))) {
+    throw new ApiError(httpStatus.BAD_REQUEST, 'Role not found', true, '', 'ROLE_NOT_FOUND');
   }
   return User.create(userBody);
 };
@@ -118,16 +122,32 @@ const updateUserById = async (userId, updateBody) => {
  * @param {string} role
  * @returns {Promise<Object>}
  */
-const updateUserRole = async (userId, role) => {
+const updateUserRole = async (userId, role, actor = null) => {
   const user = await getUserById(userId);
   const previousRole = user.role;
+  if (!(await roleService.roleExists(role))) {
+    throw new ApiError(httpStatus.BAD_REQUEST, 'Role not found', true, '', 'ROLE_NOT_FOUND');
+  }
   if (previousRole === role) {
     return { user, previousRole, changed: false, sessionsRevoked: 0 };
   }
-  if (previousRole === 'admin' && role !== 'admin') {
-    const otherAdmins = await User.countDocuments({ role: 'admin', _id: { $ne: user._id } });
-    if (otherAdmins === 0) {
-      throw new ApiError(httpStatus.CONFLICT, 'Cannot remove the last admin account', true, '', 'LAST_ADMIN');
+  const targetPermissions = [...(await roleService.getGrantedPermissions(role))];
+  if (actor) {
+    await roleService.assertActorCanGrant(actor, targetPermissions);
+    const previousPermissions = await roleService.getGrantedPermissions(previousRole);
+    await roleService.assertActorCanManage(actor, [...previousPermissions]);
+  }
+  if (
+    roleService.roleCanManageRoles([...(await roleService.getGrantedPermissions(previousRole))]) &&
+    !roleService.roleCanManageRoles(targetPermissions)
+  ) {
+    const managerKeys = await roleService.getManagerRoleKeys();
+    const otherManagers = await User.countDocuments({
+      role: { $in: managerKeys },
+      _id: { $ne: user._id },
+    });
+    if (otherManagers === 0) {
+      throw new ApiError(httpStatus.CONFLICT, 'Cannot remove the last role manager account', true, '', 'LAST_ADMIN');
     }
   }
   user.role = role;

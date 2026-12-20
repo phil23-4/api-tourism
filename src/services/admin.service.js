@@ -10,7 +10,7 @@ const {
   ReviewReport,
   User,
 } = require('../models');
-const { roles } = require('../config/roles');
+const roleService = require('./role.service');
 
 const toCountMap = (rows) => Object.fromEntries(rows.filter((row) => row._id).map((row) => [row._id, row.count]));
 
@@ -24,6 +24,7 @@ const recentAuditEvents = (limit = 10) => AuditEvent.find().sort({ createdAt: -1
  * @returns {Promise<Object>}
  */
 const getSummary = async () => {
+  const roleDefinitions = await roleService.listRoles();
   const [
     totalUsers,
     roleCounts,
@@ -44,7 +45,7 @@ const getSummary = async () => {
     recentActivity,
   ] = await Promise.all([
     User.countDocuments({}),
-    Promise.all(roles.map(async (role) => ({ role, count: await User.countDocuments({ role }) }))),
+    Promise.resolve(roleDefinitions.map((role) => ({ role: role.key, count: role.userCount }))),
     ReviewReport.countDocuments({ status: 'pending' }),
     Review.countDocuments({ status: 'flagged' }),
     Review.countDocuments({ status: 'hidden' }),

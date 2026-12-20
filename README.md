@@ -212,7 +212,7 @@ settings) is documented with defaults in
 
 | Group | Base path | Highlights |
 | --- | --- | --- |
-| Auth | `/v1/auth` | Register, login, logout, refresh, sessions, forgot/reset/change password, verify email, account restore |
+| Auth | `/v1/auth` | Register, login, MFA, logout, refresh, sessions, forgot/reset/change password, verify email, account restore |
 | Users | `/v1/users` | Admin CRUD, role changes, password resets, session review/revocation, `/me`, own reviews, deactivation |
 | Profiles | `/v1/profiles` | One profile per user, owner or admin access, photo upload |
 | Destinations | `/v1/destinations` | CRUD, radius and distance queries, cascading delete |
@@ -221,7 +221,7 @@ settings) is documented with defaults in
 | Reviews | `/v1/reviews` (+ nested) | One review per user per target, cached ratings, reporting and admin moderation queue |
 | Restore requests | `/v1/restore-requests` | Owner requests, admin decisions, deleted listing, purge |
 | Audit events | `/v1/audit-events` | Admin-only append-only trail |
-| Admin | `/v1/admin` | Dashboard summary, activity feed, bulk operations, four-eyes approvals, and exports |
+| Admin | `/v1/admin` | Dashboard summary, activity feed, role management, security policy, bulk operations, four-eyes approvals, and exports |
 | Payout accounts | `/v1/payout-accounts` | Stripe Connect Express onboarding and status sync |
 | Health | `/health`, `/ready` | Unversioned liveness and readiness probes |
 
@@ -240,8 +240,15 @@ The full rights matrix and the self-service rules for `/users/:userId` are in
 New administrative routes use granular permissions such as `operations.create`,
 `approvals.decide`, and `exports.download`. The permission catalogue lives in
 `src/config/permissions.js`; built-in roles are seeded into the `Role`
-collection at startup. The legacy rights above remain supported while routes
-migrate.
+collection at startup. Custom roles, per-role permission changes, and role
+assignment are available through `/v1/admin/roles`; the legacy rights above
+remain supported on built-in roles while routes migrate.
+
+Administrators can configure TOTP MFA requirements, an admin IP allowlist,
+session lifetimes/idle timeout/concurrent-session limits, and audit retention
+through `/v1/admin/security/policy`. When a policy applies, authenticated
+requests are gated immediately; MFA enrollment remains reachable at
+`/v1/auth/mfa/*`.
 
 ## Project structure
 

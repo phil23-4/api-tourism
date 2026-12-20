@@ -6,6 +6,8 @@ const adminController = require('../../controllers/admin.controller');
 const bulkOperationRoute = require('./bulkOperation.route');
 const approvalRoute = require('./approval.route');
 const exportRoute = require('./export.route');
+const roleRoute = require('./role.route');
+const securityRoute = require('./security.route');
 
 const router = express.Router();
 
@@ -20,5 +22,7 @@ router.get(
 router.use('/bulk-operations', bulkOperationRoute);
 router.use('/approvals', approvalRoute);
 router.use('/exports', exportRoute);
+router.use('/roles', roleRoute);
+router.use('/security', securityRoute);
 
 module.exports = router;

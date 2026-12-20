@@ -196,10 +196,10 @@ const deleteMyAccount = catchAsync(async (req, res) => {
  * Change another user's role (admin only).
  */
 const updateUserRole = catchAsync(async (req, res) => {
-  assertAdmin(req);
   const { user, previousRole, changed, sessionsRevoked } = await userService.updateUserRole(
     req.params.userId,
-    req.body.role
+    req.body.role,
+    req.user
   );
   if (changed) {
     await auditService.recordAuditSafe({

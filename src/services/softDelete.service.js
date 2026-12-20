@@ -1,12 +1,12 @@
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const httpStatus = require('http-status');
-const config = require('../config/config');
 const {
   Attraction,
-  AuditEvent,
   DeletionBatch,
   Destination,
+  MfaChallenge,
+  MfaCredential,
   Profile,
   RestoreRequest,
   Review,
@@ -16,6 +16,7 @@ const {
 } = require('../models');
 const ApiError = require('../utils/ApiError');
 const uploadService = require('./upload.service');
+const auditService = require('./audit.service');
 
 const MODELS = {
   user: User,
@@ -36,30 +37,7 @@ const getModel = (type) => {
 
 const isAdmin = (actor) => actor && actor.role === 'admin';
 
-const recordAudit = async ({
-  action,
-  resourceType,
-  resourceId,
-  actor,
-  requestId,
-  batchId,
-  parentResourceId,
-  reason,
-  metadata,
-}) =>
-  AuditEvent.create({
-    action,
-    resourceType,
-    resourceId,
-    actorId: actor && actor.id,
-    actorRole: actor && actor.role,
-    requestId,
-    batchId,
-    parentResourceId,
-    reason,
-    metadata,
-    expireAt: new Date(Date.now() + config.softDelete.auditRetentionDays * 24 * 60 * 60 * 1000),
-  });
+const recordAudit = (event) => auditService.recordAudit(event);
 
 const uniqueById = (docs) => [...new Map(docs.map((doc) => [doc._id.toString(), doc])).values()];
 
@@ -273,6 +251,7 @@ const deleteResource = async ({ type, id, actor, reason, requestId, batchId: req
       );
       // Reviews remain publicly visible when their author is deleted.
       await Token.deleteMany({ user: doc._id });
+      await MfaChallenge.deleteMany({ user: doc._id });
       await User.updateOne({ _id: doc._id }, { $unset: { profile: 1 } });
     }
     if (type === 'profile') {
@@ -580,6 +559,8 @@ const purgeResource = async ({ type, id, actor, requestId, retentionDays }) => {
         });
       }
       await Token.deleteMany({ user: doc._id });
+      await MfaCredential.deleteMany({ user: doc._id });
+      await MfaChallenge.deleteMany({ user: doc._id });
       const randomPassword = await bcrypt.hash(crypto.randomUUID(), 10);
       await User.updateOne(
         { _id: doc._id },
@@ -604,6 +585,10 @@ const purgeResource = async ({ type, id, actor, requestId, retentionDays }) => {
       });
       return { anonymized: true, purgedCount: batch.profile ? 1 : 0 };
     }
+  }
+  if (type === 'user') {
+    await MfaCredential.deleteMany({ user: doc._id });
+    await MfaChallenge.deleteMany({ user: doc._id });
   }
   const purgeOrder = [
     ...batch.reviews.map((item) => ({ type: 'review', doc: item })),

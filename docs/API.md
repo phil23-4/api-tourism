@@ -149,9 +149,9 @@ Notes:
 - Ownership checks are enforced in the service/controller layer in addition to
   rights: reviews require the original author (or admin for delete/moderation),
   profiles require the owner or an admin, restore requests require the owner or
-  an admin. Admin-only per-user actions (role changes, password resets, session
-  management) re-check the admin role explicitly because the auth middleware
-  lets callers through on their own `:userId`.
+  an admin. Admin-only per-user actions (password resets and session management)
+  re-check the admin role explicitly because the auth middleware lets callers
+  through on their own `:userId`; role assignment now uses `roles.manage`.
 
 ### Granular permissions
 
@@ -161,10 +161,17 @@ legacy right names. Permissions are defined in `src/config/permissions.js`
 `exports.create`, and `audit.export`). A `Role` document stores a role's
 permissions, while the legacy rights above remain accepted during migration.
 The built-in roles are synchronized from code at application startup. Custom
-roles can be stored in the collection, but assigning them to users is a
-separate follow-up. Unlike `auth()`, `authorize()` never grants access because
-the caller's id matches a `:userId` parameter; ownership stays an explicit
-service-layer check.
+roles can be created, edited, and assigned through `/v1/admin/roles` and the
+existing `PATCH /v1/users/:userId/role` route. Custom roles may only contain
+the granular permission catalogue; legacy rights remain on the built-in roles
+while older routes migrate. Unlike `auth()`, `authorize()` never grants access
+because the caller's id matches a `:userId` parameter; ownership stays an
+explicit service-layer check.
+
+When the security policy enables an admin IP allowlist or requires MFA for a
+role, `auth()` blocks affected authenticated requests before the route runs.
+MFA enrollment routes under `/v1/auth/mfa/` remain reachable so an administrator
+can enroll, but the admin IP policy still applies to them.
 
 ## Conventions
 
@@ -379,6 +386,12 @@ refer to the matrix above.
 | GET | `/v1/docs` | Public, development only | — |
 | POST | `/v1/auth/register` | Public | — |
 | POST | `/v1/auth/login` | Public | — |
+| POST | `/v1/auth/mfa/verify` | Public + challenge token | — |
+| GET | `/v1/auth/mfa/status` | Auth | — |
+| POST | `/v1/auth/mfa/setup` | Auth | — |
+| POST | `/v1/auth/mfa/confirm` | Auth | — |
+| POST | `/v1/auth/mfa/disable` | Auth | — |
+| POST | `/v1/auth/mfa/recovery-codes` | Auth | — |
 | POST | `/v1/auth/logout` | Public (valid refresh token) | — |
 | POST | `/v1/auth/refresh-tokens` | Public (valid refresh token) | — |
 | POST | `/v1/auth/forgot-password` | Public | — |
@@ -399,7 +412,7 @@ refer to the matrix above.
 | GET | `/v1/users/:userId` | Auth | `getUsers` or self |
 | PATCH | `/v1/users/:userId` | Auth | `manageUsers` or self |
 | DELETE | `/v1/users/:userId` | Auth | `manageUsers` or self |
-| PATCH | `/v1/users/:userId/role` | Auth | `manageUsers` (admin) |
+| PATCH | `/v1/users/:userId/role` | Auth | `roles.manage` |
 | POST | `/v1/users/:userId/reset-password` | Auth | `manageUsers` (admin) |
 | GET | `/v1/users/:userId/sessions` | Auth | `manageUsers` (admin) |
 | DELETE | `/v1/users/:userId/sessions` | Auth | `manageUsers` (admin) |
@@ -502,6 +515,15 @@ refer to the matrix above.
 | POST | `/v1/admin/exports` | Auth | `exports.create` |
 | GET | `/v1/admin/exports/:exportId` | Auth | `exports.read` |
 | GET | `/v1/admin/exports/:exportId/download` | Auth | `exports.download` |
+| GET | `/v1/admin/security/policy` | Auth | `security.read` |
+| PATCH | `/v1/admin/security/policy` | Auth | `security.manage` |
+| POST | `/v1/admin/security/audit-exports` | Auth | `audit.export` |
+| GET | `/v1/admin/roles` | Auth | `roles.read` |
+| GET | `/v1/admin/roles/permissions` | Auth | `roles.read` |
+| POST | `/v1/admin/roles` | Auth | `roles.manage` |
+| GET | `/v1/admin/roles/:roleKey` | Auth | `roles.read` |
+| PATCH | `/v1/admin/roles/:roleKey` | Auth | `roles.manage` |
+| DELETE | `/v1/admin/roles/:roleKey` | Auth | `roles.manage` |
 
 Geo endpoints are listed in their resource sections; nested tours/reviews share
 the same handlers as their flat counterparts.
@@ -586,6 +608,29 @@ Response `200` with `{ user, tokens }`. Invalid credentials or a deactivated
 account return `401 Incorrect email or password`. The `email` field is a plain
 required string: malformed addresses are treated as invalid credentials (`401`),
 not validation errors (`400`).
+
+If MFA is enabled, login returns `202` with `{ mfaRequired: true, mfaToken, expiresAt }`
+instead of tokens. Submit the token and a TOTP or recovery code to
+`POST /v1/auth/mfa/verify`. If the policy requires MFA for the account's role
+but the user has not enrolled, login still returns tokens with
+`mfaEnrollmentRequired: true`, but authenticated routes other than the MFA
+enrollment endpoints are denied until enrollment completes.
+
+### MFA endpoints
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| POST | `/v1/auth/mfa/verify` | Public + challenge token | Exchange a login challenge and second factor for tokens |
+| GET | `/v1/auth/mfa/status` | Auth | Current enrollment and recovery-code count |
+| POST | `/v1/auth/mfa/setup` | Auth | Start TOTP setup; requires the current password and returns a secret and `otpauth` URI |
+| POST | `/v1/auth/mfa/confirm` | Auth | Confirm a TOTP code and return one-time recovery codes |
+| POST | `/v1/auth/mfa/disable` | Auth | Disable MFA; requires the current password and a TOTP or recovery code |
+| POST | `/v1/auth/mfa/recovery-codes` | Auth | Regenerate recovery codes using the current password and a second factor |
+
+TOTP codes are accepted within a one-step clock window and a step cannot be
+reused. Recovery codes are stored as hashes and consumed on use. Confirming or
+disabling MFA revokes every other refresh session. A role required to use MFA
+by policy cannot disable it until the policy changes.
 
 ### `POST /v1/auth/logout`
 
@@ -1685,8 +1730,9 @@ Audit actions include `content.deleted`, `content.restored`, `content.purged`,
 `auth.account_restore_requested`, `auth.account_restore_confirmed`,
 `auth.session_revoked`, `auth.sessions_revoked`, `booking.*`, `payment.*`,
 `refund.*`, `payout.*`, and `payout_account.*`.
-Records expire after `AUDIT_RETENTION_DAYS`
-(default 365) via a TTL index.
+Records expire via a TTL index using the policy's `audit.retentionDays`
+(default `AUDIT_RETENTION_DAYS`, 365). Changing the policy recalculates
+`expireAt` for existing events relative to their `createdAt`.
 
 ## Admin endpoints
 
@@ -1715,6 +1761,50 @@ Admin (`manageUsers`). Returns dashboard counters:
 Admin (`manageUsers`). Admin activity/notification feed from the audit trail,
 newest first. Query `page`, `limit` (≤ 100, default 20). Returns
 `{ status, notifications: { results, page, limit, totalPages, totalResults } }`.
+
+## Admin security and role management
+
+### `GET/PATCH /v1/admin/security/policy`
+
+Requires `security.read` / `security.manage`. The singleton policy controls:
+
+- **MFA**: roles that must enroll (`mfa.requiredRoles`), challenge expiry
+  (`challengeExpiryMinutes`), and attempts (`maxAttempts`).
+- **Admin IP policy**: `adminIpAllowlist.enabled`, allowed CIDRs, and roles it
+  applies to. `ADMIN_IP_ALLOWLIST_STATIC_CIDRS` is an environment-controlled
+  emergency allowlist.
+- **Session policy**: access and refresh lifetimes, idle timeout, and maximum
+  active sessions. Idle timeout is enforced on access and refresh requests;
+  excess sessions are removed when a new session is issued.
+- **Audit retention**: `audit.retentionDays`, applied to existing and future
+  events.
+
+Policy changes are audited. Enabling the admin IP policy without a CIDR (or
+static environment CIDR) is rejected. A CIDR change takes effect immediately
+for subsequent requests. Defaults preserve existing behavior: no MFA-required
+roles, the IP allowlist disabled, no idle timeout, unlimited active sessions,
+and `AUDIT_RETENTION_DAYS` retention.
+
+### `POST /v1/admin/security/audit-exports`
+
+Requires `audit.export`. Creates an async export job for `audit.events`; download
+it through the normal `/v1/admin/exports/:exportId/download` route after the
+exports worker completes. Creating the export is itself audited.
+
+### Role endpoints
+
+| Method | Path | Permission | Purpose |
+| --- | --- | --- | --- |
+| GET | `/v1/admin/roles` | `roles.read` | List built-in and custom roles with user counts |
+| GET | `/v1/admin/roles/permissions` | `roles.read` | Permission catalogue grouped for administration UIs |
+| GET | `/v1/admin/roles/:roleKey` | `roles.read` | One role |
+| POST | `/v1/admin/roles` | `roles.manage` | Create a custom role from granular permissions |
+| PATCH | `/v1/admin/roles/:roleKey` | `roles.manage` | Rename or change permissions of a custom role |
+| DELETE | `/v1/admin/roles/:roleKey` | `roles.manage` | Delete an unassigned custom role |
+
+Built-in roles are immutable. A manager cannot grant or manage permissions they
+do not hold, and cannot remove the last role manager. Assign roles with
+`PATCH /v1/users/:userId/role`, which also revokes the target's sessions.
 
 ## Route mounting and aliases
 

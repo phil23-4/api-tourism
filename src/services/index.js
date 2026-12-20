@@ -24,3 +24,5 @@ module.exports.roleService = require('./role.service');
 module.exports.bulkOperationService = require('./bulkOperation.service');
 module.exports.approvalService = require('./approval.service');
 module.exports.exportService = require('./export.service');
+module.exports.securityPolicyService = require('./securityPolicy.service');
+module.exports.mfaService = require('./mfa.service');

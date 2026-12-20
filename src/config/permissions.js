@@ -15,6 +15,7 @@ const permissionGroups = [
       { key: 'roles.manage', label: 'Create and change roles', risk: 'high' },
       { key: 'audit.read', label: 'View audit events', risk: 'medium' },
       { key: 'audit.export', label: 'Export audit events', risk: 'high' },
+      { key: 'security.read', label: 'View security policy', risk: 'high' },
       { key: 'security.manage', label: 'Manage security policy', risk: 'high' },
     ],
   },

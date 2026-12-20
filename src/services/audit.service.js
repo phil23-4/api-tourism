@@ -1,6 +1,6 @@
-const config = require('../config/config');
 const logger = require('../config/logger');
 const { AuditEvent } = require('../models');
+const securityPolicyService = require('./securityPolicy.service');
 
 const actorDetails = (actor) => {
   if (!actor) return { actorId: null, actorRole: null };
@@ -26,8 +26,9 @@ const recordAudit = async ({
   parentResourceId = null,
   reason = null,
   metadata = {},
-}) =>
-  AuditEvent.create({
+}) => {
+  const policy = await securityPolicyService.getPolicy();
+  return AuditEvent.create({
     action,
     resourceType,
     resourceId,
@@ -37,8 +38,9 @@ const recordAudit = async ({
     parentResourceId,
     reason,
     metadata,
-    expireAt: new Date(Date.now() + config.softDelete.auditRetentionDays * 24 * 60 * 60 * 1000),
+    expireAt: new Date(Date.now() + policy.audit.retentionDays * 24 * 60 * 60 * 1000),
   });
+};
 
 /**
  * Best-effort audit write: a logging/audit outage must not break login,
@@ -59,4 +61,19 @@ const recordAuditSafe = async (event) => {
   }
 };
 
-module.exports = { recordAudit, recordAuditSafe };
+/**
+ * Recalculate the TTL for existing events after an audit-retention policy
+ * change. Expiry is relative to each event's createdAt, so shortening the
+ * policy can retire old events immediately.
+ * @param {number} retentionDays
+ * @returns {Promise<number>}
+ */
+const applyRetentionPolicy = async (retentionDays) => {
+  const ttlMs = retentionDays * 24 * 60 * 60 * 1000;
+  const result = await AuditEvent.updateMany({}, [{ $set: { expireAt: { $add: ['$createdAt', ttlMs] } } }], {
+    updatePipeline: true,
+  });
+  return result.matchedCount || 0;
+};
+
+module.exports = { recordAudit, recordAuditSafe, applyRetentionPolicy };

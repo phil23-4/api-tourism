@@ -16,3 +16,5 @@ module.exports.payoutAccountController = require('./payoutAccount.controller');
 module.exports.bulkOperationController = require('./bulkOperation.controller');
 module.exports.approvalController = require('./approval.controller');
 module.exports.exportController = require('./export.controller');
+module.exports.roleController = require('./role.controller');
+module.exports.securityController = require('./security.controller');

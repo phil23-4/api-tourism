@@ -63,4 +63,11 @@ const revokeAllSessions = async (userId, { exceptSessionId = null } = {}) => {
   return result.deletedCount || 0;
 };
 
-module.exports = { listSessions, revokeSession, revokeAllSessions };
+const isIdleExpired = (session, idleTimeoutMinutes, now = new Date()) => {
+  if (!session || !idleTimeoutMinutes) return false;
+  const lastActivity = new Date(session.lastUsedAt || session.createdAt || 0).getTime();
+  if (!lastActivity) return false;
+  return now.getTime() - lastActivity > idleTimeoutMinutes * 60 * 1000;
+};
+
+module.exports = { listSessions, revokeSession, revokeAllSessions, isIdleExpired };

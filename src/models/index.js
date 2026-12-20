@@ -27,3 +27,6 @@ module.exports.BulkOperation = require('./bulkOperation.model');
 module.exports.BulkOperationItem = require('./bulkOperationItem.model');
 module.exports.ApprovalRequest = require('./approvalRequest.model');
 module.exports.ExportJob = require('./exportJob.model');
+module.exports.SecurityPolicy = require('./securityPolicy.model');
+module.exports.MfaCredential = require('./mfaCredential.model');
+module.exports.MfaChallenge = require('./mfaChallenge.model');

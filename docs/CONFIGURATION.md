@@ -103,6 +103,9 @@ than the real proxy chain, or clients can spoof `X-Forwarded-For`.
 | `MONGODB_SERVER_SELECTION_TIMEOUT_MS` | No | `5000` | Server selection timeout per attempt |
 | `DELETED_RETENTION_DAYS` | No | `90` | How long soft-deleted records remain restorable before purge |
 | `AUDIT_RETENTION_DAYS` | No | `365` | Audit-event lifetime (TTL index) |
+| `MFA_ISSUER` | No | `Zim Tourism` | Issuer label in generated TOTP `otpauth` URIs |
+| `MFA_ENCRYPTION_KEY` | No | JWT secret fallback | Key used to encrypt TOTP secrets and hash recovery codes; use a dedicated secret in production |
+| `ADMIN_IP_ALLOWLIST_STATIC_CIDRS` | No | — | Comma-separated CIDRs always allowed when the admin IP policy is enabled (break-glass path) |
 | `BULK_OPERATION_MAX_ITEMS` | No | `1000` | Maximum targets resolved for one bulk action |
 | `APPROVAL_DEFAULT_TTL_HOURS` | No | `24` | Default lifetime of a four-eyes approval request |
 | `EXPORT_RETENTION_DAYS` | No | `7` | How long completed export files remain downloadable |
