@@ -77,6 +77,7 @@ const errorHandler = (err, req, res, next) => {
     code: statusCode,
     errorCode: statusCode === err.statusCode && err.errorCode ? err.errorCode : codeForStatus(statusCode),
     message,
+    ...(err.isOperational && err.details !== undefined && { details: err.details }),
     ...(config.env === 'development' && { stack: err.stack }),
   };
 

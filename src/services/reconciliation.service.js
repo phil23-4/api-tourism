@@ -12,6 +12,7 @@ const {
   SettlementReport,
 } = require('../models');
 const ApiError = require('../utils/ApiError');
+const { parseReconciliationCsv } = require('../utils/reconciliationCsv');
 const auditService = require('./audit.service');
 
 const PAYOUT_PROVIDER = { stripe: 'stripe_connect', paynow: 'paynow' };
@@ -99,6 +100,7 @@ const importReport = async ({ payload, actor, requestId = null }) => {
       source: payload.source || 'manual',
       rowCount: payload.entries.length,
       checksum,
+      fileSha256: payload.fileSha256 || null,
       status: 'imported',
       importedBy: actor ? actor._id || actor.id : null,
       importedAt: new Date(),
@@ -140,6 +142,37 @@ const importReport = async ({ payload, actor, requestId = null }) => {
     metadata: { provider: report.provider, rowCount: report.rowCount, periodStart, periodEnd },
   });
   return report;
+};
+
+const importCsvReport = async ({ file, provider, periodStart, periodEnd, source = null, actor, requestId = null }) => {
+  if (!file || !file.buffer) {
+    throw new ApiError(
+      httpStatus.BAD_REQUEST,
+      'A CSV file is required in the file field',
+      true,
+      '',
+      'RECONCILIATION_CSV_FILE_REQUIRED'
+    );
+  }
+  const parsed = parseReconciliationCsv({
+    buffer: file.buffer,
+    provider,
+    periodStart,
+    periodEnd,
+  });
+  return importReport({
+    payload: {
+      provider,
+      periodStart: parsed.periodStart,
+      periodEnd: parsed.periodEnd,
+      source: source || 'csv-upload',
+      entries: parsed.entries,
+      fileSha256: parsed.fileSha256,
+      metadata: { sourceFormat: 'csv' },
+    },
+    actor,
+    requestId,
+  });
 };
 
 const getReport = async (reportId) => {
@@ -532,6 +565,7 @@ const resolveException = async ({ exceptionId, resolution, actor, requestId = nu
 
 module.exports = {
   importReport,
+  importCsvReport,
   getReport,
   listReports,
   getRun,

@@ -56,6 +56,22 @@ const importReport = {
     }),
 };
 
+const importCsvReport = {
+  body: Joi.object()
+    .keys({
+      provider: Joi.string().valid('stripe', 'paynow').required(),
+      periodStart: Joi.date().iso().required(),
+      periodEnd: Joi.date().iso().required(),
+      source: Joi.string().trim().max(254).allow(null, ''),
+    })
+    .custom((value, helpers) => {
+      if (new Date(value.periodStart) >= new Date(value.periodEnd)) {
+        return helpers.message('periodStart must be before periodEnd');
+      }
+      return value;
+    }),
+};
+
 const listReports = {
   query: Joi.object().keys({
     provider: Joi.string().valid('stripe', 'paynow'),
@@ -112,6 +128,7 @@ module.exports = {
   runId,
   exceptionId,
   importReport,
+  importCsvReport,
   listReports,
   runReconciliation,
   listRuns,

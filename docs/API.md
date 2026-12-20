@@ -523,6 +523,7 @@ refer to the matrix above.
 | POST | `/v1/admin/approvals/:approvalId/reject` | Auth | `approvals.decide` |
 | GET | `/v1/admin/exports` | Auth | `exports.read` |
 | POST | `/v1/admin/exports` | Auth | `exports.create` |
+| GET | `/v1/admin/exports/exporters` | Auth | `exports.read` |
 | GET | `/v1/admin/exports/:exportId` | Auth | `exports.read` |
 | GET | `/v1/admin/exports/:exportId/download` | Auth | `exports.download` |
 | GET | `/v1/admin/security/policy` | Auth | `security.read` |
@@ -2049,6 +2050,7 @@ flow.
 | Method | Path | Permission | Purpose |
 | --- | --- | --- | --- |
 | POST | `/v1/admin/reconciliation/imports` | `reconciliation.manage` | Import a provider settlement report as JSON rows |
+| POST | `/v1/admin/reconciliation/imports/csv` | `reconciliation.manage` | Import a provider settlement report from a multipart UTF-8 CSV file |
 | GET | `/v1/admin/reconciliation/reports` | `reconciliation.read` | List reports |
 | GET | `/v1/admin/reconciliation/reports/:reportId` | `reconciliation.read` | Inspect a report |
 | POST | `/v1/admin/reconciliation/runs` | `reconciliation.manage` | Match a report against payments, refunds, payouts, and ledger entries |
@@ -2065,6 +2067,53 @@ time. Import is idempotent by provider/period/checksum. A run reports
 `status_mismatch`, `missing_ledger_entry`, and (optionally)
 `unreported_local_record` exceptions. Totals and difference are grouped by
 currency.
+
+### CSV reconciliation import
+
+`POST /v1/admin/reconciliation/imports/csv` accepts multipart form data with a
+single `file` plus `provider` (`stripe` or `paynow`), `periodStart`,
+`periodEnd`, and optional `source`. It requires `reconciliation.manage`.
+`periodEnd` is exclusive. The upload is limited to 5 MiB and 5,000 data rows;
+only UTF-8 CSV is accepted (a UTF-8 BOM is allowed). Successful imports create
+the same normalized `SettlementReport`/`SettlementEntry` records as the JSON
+import and then use the normal reconciliation-run flow.
+
+The file is RFC 4180 CSV with a header row using exact column names. Required columns:
+`providerTransactionId`, `type`, `amountMinor`, `currency`, `status`,
+`occurredAt`. Optional columns: `feeMinor` and `reference`. Columns may be in
+any order; required columns must all be present, optional columns may be
+omitted, and unknown or duplicate columns are rejected. There is no `metadata`
+column in v1. Cells may be quoted, may contain commas or embedded newlines,
+and are trimmed. Required values are never inferred.
+
+```csv
+providerTransactionId,type,amountMinor,currency,status,occurredAt,feeMinor,reference
+pay_000123,payment,1250,USD,settled,2026-01-15T10:00:00+02:00,75,"Booking, January"
+pay_000124,refund,500,USD,settled,2026-01-16T09:00:00Z,0,refund-one
+```
+
+- `type` is `payment`, `refund`, or `payout`; `status` is `settled`, `pending`,
+  `reversed`, or `failed`; `currency` is `USD` or `ZiG`.
+- `amountMinor` is a positive canonical integer in minor units, with no sign,
+  decimal, separator, or exponent. `feeMinor` is optional, defaults to zero,
+  and is non-negative. Values must fit a safe integer.
+- `occurredAt` is ISO 8601 with an explicit `Z` or offset, normalized to UTC,
+  and must lie inside `[periodStart, periodEnd)`. IDs are trimmed text and
+  preserve leading zeros. `reference` is optional and limited to 200
+  characters.
+- A duplicate `(type, providerTransactionId)` pair in one file is rejected.
+  Empty files, header-only files, malformed quoting, control characters,
+  invalid UTF-8, wrong row widths, and rows over the limits are rejected.
+
+The entire file is validated before anything is written. Failure returns
+`400 RECONCILIATION_CSV_INVALID` with `details.errors` (at most 100 entries,
+each `{ row, column, code, message }`) and `details.truncated`; row numbers
+start at 1 for the header. No report or settlement entry is created when any
+row fails. The uploaded bytes' SHA-256 is stored as `fileSha256`; canonical
+report deduplication still applies, so re-importing the same provider/period/
+rows returns `409 SETTLEMENT_REPORT_DUPLICATE`. `Idempotency-Key` includes the
+file digest: retrying the same file replays the prior response, while reusing
+the key with different bytes returns `409 IDEMPOTENCY_KEY_REUSED`.
 
 ### Invoices, credit notes, and accounting exports
 
@@ -2084,9 +2133,61 @@ Accounting exporters are `accounting.ledger`, `accounting.invoices`, and
 worker. Invoice payment/credit state refreshes after successful payments and
 gift-card redemptions. Voiding is permitted only before payments or credits.
 
-The new `promo_discount`, `gift_card_issue`, `gift_card_redeem`, and
-`gift_card_void` ledger types are exported for accounting. Existing analytics
-endpoints remain unchanged in this slice and do not yet include those types.
+The `promo_discount`, `gift_card_issue`, `gift_card_redeem`, and
+`gift_card_void` ledger types are available to accounting exports. The legacy
+revenue analytics endpoint is unchanged; `ledger.summary` reports these
+movements separately without adding them to net operating cash.
+
+### Operational exports and access
+
+The generic export API exposes five additional CSV/JSONL kinds through the
+existing export worker. `GET /v1/admin/exports/exporters` returns only kinds
+whose exporter `readPermission` the caller holds; each entry includes `kind`,
+`permission`, `readPermission`, supported `formats`, `description`, and
+`schemaVersion` (currently `1`).
+
+| Kind | Export/read permission | Allow-listed content |
+| --- | --- | --- |
+| `operations.bookings` | `bookings.read` | Booking IDs, user/tour IDs, lifecycle/payment state, amount snapshots, and lifecycle timestamps. Customer notes and cancellation terms are excluded. |
+| `operations.payments` | `payments.read` | Payment reference, provider/method, amounts, status, purpose, provider payment ID, and lifecycle timestamps. Provider payloads, authorization codes, metadata, redirect details, and idempotency keys are excluded. |
+| `operations.payouts` | `payouts.read` | Payout reference, recipient/booking/requester IDs, amount, currency, provider, provider transfer ID, status, and timestamps. Internal notes and provider account details are excluded. |
+| `operations.people` | `people.read` | Account ID, username, email, role, verification/active flags, and creation time. Password hashes, MFA/session data, preferences, and profile details are excluded. |
+| `operations.reviews` | `reviews.read` | Review content, rating, author snapshot username, target IDs, status, report count, moderation timestamp, and creation time. Moderation reasons/report records and moderator IDs are excluded. |
+
+The generic routes require their existing route permissions:
+`exports.create` to queue, `exports.read` for list/detail, and
+`exports.download` to download. In addition, the exporter's `permission` is
+required to create/download a kind, and its `readPermission` is required to
+discover/list/inspect it. For the `operations.*` kinds the two permissions are
+the same (for example `bookings.read`). Accounting kinds use
+`accounting.export` for create/download and `accounting.read` for discovery;
+audit events use `audit.export`/`audit.read`.
+
+The same policy applies to every read path, not just creation. `GET
+/v1/admin/exports` filters jobs to kinds the caller may read; requesting a
+known but forbidden kind returns `403 PERMISSION_DENIED`. `GET
+/v1/admin/exports/:exportId` and the download route re-evaluate current
+permissions, so revoking a role immediately blocks an already-created job.
+Jobs whose exporter kind is no longer registered are omitted and their
+metadata/download returns `403`. The accounting and audit-specific routes also
+enforce their respective read/export permissions.
+
+Shared filters are `from`/`to` on `createdAt` with an exclusive `to` bound;
+`from` must precede `to` when both are supplied. Additional filters:
+
+- bookings: `status`, `paymentStatus`, `refundStatus`, `currency`, `tour`,
+  `user`, `departureFrom`, `departureTo` (departure date is `[from, to)`).
+- payments: `status`, `provider`, `method`, `currency`, `purpose`, `booking`,
+  `user`.
+- payouts: `status`, `provider`, `currency`, `recipient`, `booking`.
+- people: `role`, `active`, `isEmailVerified`.
+- reviews: `status`, `rating`, `minRating`, `maxRating`, `tour`, `attraction`,
+  `user`.
+
+Rows have stable `createdAt` + `_id` ordering and use the existing CSV
+formula-prefix protection or JSONL serializers. Unknown filters are stripped
+by the exporter filter validator. The row cap remains `EXPORT_MAX_ROWS`; a
+larger match fails the job with `EXPORT_ROW_LIMIT`.
 
 ## Analytics foundations
 

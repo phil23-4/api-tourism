@@ -11,6 +11,19 @@ const importReport = catchAsync(async (req, res) => {
   res.status(httpStatus.CREATED).json({ status: 'success', report });
 });
 
+const importCsvReport = catchAsync(async (req, res) => {
+  const report = await reconciliationService.importCsvReport({
+    file: req.file,
+    provider: req.body.provider,
+    periodStart: req.body.periodStart,
+    periodEnd: req.body.periodEnd,
+    source: req.body.source,
+    actor: req.user,
+    requestId: req.id,
+  });
+  res.status(httpStatus.CREATED).json({ status: 'success', report });
+});
+
 const listReports = catchAsync(async (req, res) => {
   const reports = await reconciliationService.listReports({
     provider: req.query.provider,
@@ -81,6 +94,7 @@ const resolveException = catchAsync(async (req, res) => {
 
 module.exports = {
   importReport,
+  importCsvReport,
   listReports,
   getReport,
   run,

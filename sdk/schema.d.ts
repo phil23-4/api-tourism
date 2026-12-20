@@ -422,6 +422,17 @@ export interface SavedReportView {
   stale: boolean;
 }
 
+export interface ExportKind {
+  kind: string;
+  /** Permission required to create or download this export kind. */
+  permission: string;
+  /** Permission required to discover or inspect this export kind. */
+  readPermission: string;
+  formats: "csv" | "jsonl"[];
+  schemaVersion: number;
+  description?: string | null;
+}
+
 export interface PaginationMeta {
   page?: number;
   limit?: number;

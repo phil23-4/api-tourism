@@ -13,6 +13,8 @@ router
   .get(auth(), authorize('exports.read'), validate(exportValidation.listExports), exportController.list)
   .post(auth(), authorize('exports.create'), idempotency, validate(exportValidation.createExport), exportController.create);
 
+router.get('/exporters', auth(), authorize('exports.read'), exportController.listExporters);
+
 router.get('/:exportId', auth(), authorize('exports.read'), validate(exportValidation.getExport), exportController.get);
 
 router.get(

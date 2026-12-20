@@ -561,6 +561,31 @@ components:
           type: boolean
           description: True when the current report definition version no longer matches the view.
 
+    ExportKind:
+      type: object
+      required: [kind, permission, readPermission, formats, schemaVersion]
+      properties:
+        kind:
+          type: string
+          example: operations.bookings
+        permission:
+          type: string
+          description: Permission required to create or download this export kind.
+        readPermission:
+          type: string
+          description: Permission required to discover or inspect this export kind.
+        formats:
+          type: array
+          items:
+            type: string
+            enum: [csv, jsonl]
+        schemaVersion:
+          type: integer
+          minimum: 1
+        description:
+          type: string
+          nullable: true
+
     PaginationMeta:
       type: object
       properties:

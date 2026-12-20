@@ -256,6 +256,52 @@ paths:
         '200':
           description: Booking credit, gift card balance, and transaction
 
+  /admin/reconciliation/imports/csv:
+    post:
+      summary: Import a provider settlement report from CSV
+      description: >-
+        Multipart upload with one UTF-8 CSV file. The complete file is
+        validated before any report is written. A successful import uses the
+        same canonical report deduplication and reconciliation flow as the JSON
+        import.
+      tags: [Finance]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [provider, periodStart, periodEnd, file]
+              properties:
+                provider:
+                  type: string
+                  enum: [stripe, paynow]
+                periodStart:
+                  type: string
+                  format: date-time
+                periodEnd:
+                  type: string
+                  format: date-time
+                source:
+                  type: string
+                  maxLength: 254
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Settlement report imported
+        '400':
+          description: Invalid CSV or import parameters; details.errors carries row-level codes
+        '409':
+          description: Duplicate settlement report or idempotency-key reuse
+        '413':
+          description: CSV file exceeds the upload size limit
+        '415':
+          description: Uploaded file is not an accepted CSV content type
+
   /admin/reconciliation/imports:
     post:
       summary: Import a provider settlement report

@@ -260,6 +260,35 @@ paths:
         '200':
           description: Request rejected and linked operation stopped
 
+  /admin/exports/exporters:
+    get:
+      summary: List export kinds the caller may inspect
+      description: >-
+        Requires exports.read. Kinds are filtered by each exporter's
+        readPermission; creating or downloading a kind additionally requires
+        its export permission and the matching generic export permission.
+      tags: [Operations]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Accessible export kinds with schema versions and formats
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  exporters:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ExportKind'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /admin/exports:
     get:
       summary: List export jobs

@@ -71,6 +71,8 @@ and an append-only audit trail.
 - Admin dashboard summary and activity feed backed by the audit trail.
 - A permission-filtered operational overview for approvals, support, webhooks,
   exports, and scheduled-job health, plus a discoverable bulk action catalogue.
+- Permission-scoped operational CSV/JSONL exports for bookings, payments,
+  payouts, people, and reviews, plus strict UTF-8 CSV settlement imports.
 - Stripe Connect Express onboarding for guide/operator payout accounts.
 - Admin write workflows for failed notification retries, support-ticket replies,
   retained webhook replays, media asset references and orphan cleanup,

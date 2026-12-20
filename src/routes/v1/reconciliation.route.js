@@ -3,11 +3,22 @@ const auth = require('../../middlewares/auth');
 const authorize = require('../../middlewares/authorize');
 const idempotency = require('../../middlewares/idempotency');
 const validate = require('../../middlewares/validate');
+const { singleCsvFile } = require('../../utils/multer');
 const reconciliationValidation = require('../../validations/reconciliation.validation');
 const reconciliationController = require('../../controllers/reconciliation.controller');
 
 const router = express.Router();
+const uploadCsv = singleCsvFile('file');
 
+router.post(
+  '/imports/csv',
+  auth(),
+  authorize('reconciliation.manage'),
+  uploadCsv,
+  idempotency,
+  validate(reconciliationValidation.importCsvReport),
+  reconciliationController.importCsvReport
+);
 router.post(
   '/imports',
   auth(),

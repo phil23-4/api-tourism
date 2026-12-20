@@ -10,6 +10,8 @@ const uploadConfig = {
   allowedMimeTypes: ['image/jpeg', 'image/png', 'image/gif', 'image/webp'],
 };
 
+const csvMimeTypes = ['text/csv', 'application/csv', 'text/plain', 'application/vnd.ms-excel', 'application/octet-stream'];
+
 const fileFilter = (req, file, cb) => {
   if (uploadConfig.allowedMimeTypes.includes(file.mimetype)) {
     return cb(null, true);
@@ -17,10 +19,10 @@ const fileFilter = (req, file, cb) => {
   return cb(new ApiError(httpStatus.UNSUPPORTED_MEDIA_TYPE, `Unsupported file type: ${file.mimetype}`));
 };
 
-const mapMulterError = (err, { maxBytes = uploadConfig.limits.fileSize } = {}) => {
+const mapMulterError = (err, { maxBytes = uploadConfig.limits.fileSize, maxFiles = uploadConfig.limits.files } = {}) => {
   const messages = {
     LIMIT_FILE_SIZE: `File too large. Maximum size is ${maxBytes / 1024 / 1024}MB`,
-    LIMIT_FILE_COUNT: `Maximum ${uploadConfig.limits.files} files allowed`,
+    LIMIT_FILE_COUNT: `Maximum ${maxFiles} files allowed`,
     LIMIT_UNEXPECTED_FILE: `Unexpected file field: ${err.field || 'unknown'}`,
   };
 
@@ -60,8 +62,32 @@ const multipleFiles = (folder, fields) => (req, res, next) => {
   return handleUpload(upload, req, res, next);
 };
 
+const singleCsvFile =
+  (fieldName = 'file', { maxBytes = uploadConfig.limits.fileSize } = {}) =>
+  (req, res, next) => {
+    const upload = multer({
+      storage: multer.memoryStorage(),
+      limits: { fileSize: maxBytes, files: 1 },
+      fileFilter: (request, file, cb) => {
+        if (csvMimeTypes.includes(file.mimetype)) return cb(null, true);
+        return cb(
+          new ApiError(
+            httpStatus.UNSUPPORTED_MEDIA_TYPE,
+            'Unsupported file type. Upload a UTF-8 text/csv file',
+            true,
+            '',
+            'UNSUPPORTED_MEDIA_TYPE'
+          )
+        );
+      },
+    }).single(fieldName);
+
+    return handleUpload(upload, req, res, next, { maxBytes, maxFiles: 1 });
+  };
+
 module.exports = {
   uploadConfig,
   singleFile,
+  singleCsvFile,
   multipleFiles,
 };

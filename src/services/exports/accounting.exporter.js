@@ -16,6 +16,7 @@ const ledgerTypes = [
 registerExporter({
   kind: 'accounting.ledger',
   permission: 'accounting.export',
+  readPermission: 'accounting.read',
   description: 'Immutable general-ledger entries including promotions and gift-card movements',
   filtersSchema: Joi.object({
     from: Joi.date().iso(),
@@ -81,6 +82,7 @@ registerExporter({
 registerExporter({
   kind: 'accounting.invoices',
   permission: 'accounting.export',
+  readPermission: 'accounting.read',
   description: 'Issued invoices with discount, payment, credit, and balance snapshots',
   filtersSchema: Joi.object({
     from: Joi.date().iso(),
@@ -145,6 +147,7 @@ registerExporter({
 registerExporter({
   kind: 'accounting.credit-notes',
   permission: 'accounting.export',
+  readPermission: 'accounting.read',
   description: 'Issued credit notes linked to invoices',
   filtersSchema: Joi.object({
     from: Joi.date().iso(),
