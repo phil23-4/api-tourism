@@ -116,6 +116,50 @@ const recordGiftCardPurchase = (order, actor) =>
     metadata: { giftCardOrder: order._id, provider: order.provider, providerPaymentId: order.providerPaymentId || null },
   });
 
+const recordGiftCardReversal = (reversal, actor) => {
+  const entries = [
+    createEntry({
+      dedupeKey: `gift_card_reversal_cash:${reversal._id}`,
+      type: 'gift_card_reversal',
+      direction: 'out',
+      account: 'platform_cash',
+      amountMinor: reversal.amountMinor,
+      currency: reversal.currency,
+      description: `Gift-card order ${reversal.order} ${reversal.kind} reversal`,
+      createdBy: actor && (actor._id || actor.id),
+      metadata: {
+        giftCardOrder: reversal.order,
+        giftCard: reversal.giftCard,
+        providerReversalId: reversal.providerReversalId,
+        kind: reversal.kind,
+        appliedMinor: reversal.appliedMinor,
+        shortfallMinor: reversal.shortfallMinor,
+      },
+    }),
+  ];
+  if (reversal.appliedMinor > 0) {
+    entries.push(
+      createEntry({
+        dedupeKey: `gift_card_reversal_liability:${reversal._id}`,
+        type: 'gift_card_reversal',
+        direction: 'out',
+        account: 'gift_card_liability',
+        amountMinor: reversal.appliedMinor,
+        currency: reversal.currency,
+        description: `Gift-card liability reversed for order ${reversal.order}`,
+        createdBy: actor && (actor._id || actor.id),
+        metadata: {
+          giftCardOrder: reversal.order,
+          giftCard: reversal.giftCard,
+          providerReversalId: reversal.providerReversalId,
+          kind: reversal.kind,
+        },
+      })
+    );
+  }
+  return Promise.all(entries);
+};
+
 const recordGiftCardRedemption = (giftCard, booking, transaction, actor) =>
   createEntry({
     dedupeKey: `gift_card_redeem:${transaction._id}`,
@@ -203,6 +247,7 @@ module.exports = {
   recordPromoDiscount,
   recordGiftCardIssue,
   recordGiftCardPurchase,
+  recordGiftCardReversal,
   recordGiftCardRedemption,
   recordGiftCardVoid,
   summarize,

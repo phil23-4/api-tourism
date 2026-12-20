@@ -529,7 +529,7 @@ export interface GiftCardClaim {
 export interface GiftCardOrder {
   id?: string;
   reference?: string;
-  status?: "pending_payment" | "paid" | "fulfilled" | "failed" | "cancelled" | "expired";
+  status?: "pending_payment" | "paid" | "fulfilled" | "failed" | "cancelled" | "expired" | "reversed";
   amountMinor?: number;
   currency?: "USD" | "ZiG";
   provider?: "stripe" | "paynow";
@@ -539,6 +539,9 @@ export interface GiftCardOrder {
   createdAt?: string;
   paidAt?: string | null;
   fulfilledAt?: string | null;
+  reversedMinor?: number;
+  shortfallMinor?: number;
+  reversedAt?: string | null;
   giftCard?: GiftCardClaim;
   failureCode?: string | null;
 }
@@ -551,6 +554,21 @@ export interface GiftCardCheckout {
   instructions?: string | null;
   authorizationCode?: string | null;
   authorizationExpires?: string | null;
+}
+
+export interface GiftCardOrderException {
+  id?: string;
+  order?: string;
+  giftCard?: string;
+  provider?: "stripe" | "paynow";
+  kind?: "refund" | "chargeback";
+  providerReversalId?: string;
+  shortfallMinor?: number;
+  currency?: "USD" | "ZiG";
+  status?: "open" | "resolved";
+  resolution?: string | null;
+  resolvedBy?: string | null;
+  resolvedAt?: string | null;
 }
 
 export interface PaginationMeta {

@@ -57,7 +57,8 @@ and an append-only audit trail.
   cash, and private saved report views.
 - Public gift-card purchase orders with verified Checkout webhook fulfilment,
   idempotent source-order issuance, liability-separated ledger postings, and a
-  claim-protected balance lookup.
+  claim-protected balance lookup; refunds and chargebacks reduce unspent value
+  and surface any spent-value shortfall as a finance exception.
 - Denormalized rating caches kept in sync whenever reviews change.
 
 **Identity and access**

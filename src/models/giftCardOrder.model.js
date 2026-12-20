@@ -3,7 +3,7 @@ const mongoose = require('mongoose');
 const { Schema } = mongoose;
 const { toJSON, paginate } = require('./plugins');
 
-const GIFT_CARD_ORDER_STATUSES = ['pending_payment', 'paid', 'fulfilled', 'failed', 'cancelled', 'expired'];
+const GIFT_CARD_ORDER_STATUSES = ['pending_payment', 'paid', 'fulfilled', 'failed', 'cancelled', 'expired', 'reversed'];
 
 const giftCardOrderSchema = new Schema(
   {
@@ -33,6 +33,9 @@ const giftCardOrderSchema = new Schema(
     failedAt: { type: Date, default: null },
     cancelledAt: { type: Date, default: null },
     expiredAt: { type: Date, default: null },
+    reversedMinor: { type: Number, default: 0, min: 0 },
+    shortfallMinor: { type: Number, default: 0, min: 0 },
+    reversedAt: { type: Date, default: null },
     giftCard: { type: Schema.Types.ObjectId, ref: 'GiftCard', default: null, index: true },
     receiptTokenHash: { type: String, required: true, unique: true, index: true },
     receiptTokenExpiresAt: { type: Date, required: true },

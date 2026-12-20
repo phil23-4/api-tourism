@@ -560,6 +560,8 @@ refer to the matrix above.
 | POST | `/v1/gift-cards/orders` | Public | — |
 | GET | `/v1/gift-cards/orders/:orderId` | Public receipt token | — |
 | POST | `/v1/gift-cards/balance` | Public | — |
+| GET | `/v1/admin/gift-card-orders/exceptions` | Auth | `giftcards.manage` |
+| POST | `/v1/admin/gift-card-orders/exceptions/:exceptionId/resolve` | Auth | `giftcards.manage` |
 | GET | `/v1/admin/analytics/revenue` | Auth | `analytics.read` |
 | GET | `/v1/admin/analytics/top-tours` | Auth | `analytics.read` |
 | GET | `/v1/admin/analytics/top-destinations` | Auth | `analytics.read` |
@@ -2176,9 +2178,8 @@ order, records `gift_card_purchase` (platform cash) and `gift_card_issue`
 the `gift_card.purchased` recipient email, and marks the order `fulfilled`.
 Duplicate or out-of-order webhook deliveries are idempotent. A later successful
 event after a failed attempt is still honoured. `scripts/reconcile-payments.js`
-also recovers stale pending orders and interrupted fulfilment. Provider
-refunds/chargebacks for gift-card orders are not automated in this release and
-remain a manual finance workflow.
+also recovers stale pending orders and interrupted fulfilment. Verified provider
+refunds and chargebacks are mapped back to the order as described below.
 
 Publicly purchased card codes use 128 bits of CSPRNG output. `POST
 /v1/gift-cards/balance` requires the code and the purchaser or recipient email;
@@ -2187,6 +2188,41 @@ or mismatched pairs all return the same `404 GIFT_CARD_NOT_FOUND`. An active
 card already past `expiresAt` becomes `expired` and reports zero redeemable
 balance. Requests are rate-limited in production and neither codes nor emails
 are written to the response.
+
+### Gift-card refunds and chargebacks
+
+Verified Stripe refund events (`charge.refunded`, `refund.updated`, and
+`charge.refund.updated`) and successful Stripe chargeback debits
+(`charge.dispute.created`, `charge.dispute.funds_withdrawn`) are mapped to
+gift-card orders by order metadata, payment intent id, or charge id. Verified
+Paynow `Refunded` notifications are mapped by reference. These branches are
+used only when no booking `Payment` matches, so normal booking refunds are
+unchanged.
+
+Each provider reversal is deduplicated by provider plus provider reversal id;
+partial refunds are supported. A reversal reduces the gift card by at most
+its unspent value: `appliedMinor = min(reversal amount, current balance)`. The
+remaining amount is `shortfallMinor`. A non-zero shortfall creates an open
+`GiftCardOrderException` for finance follow-up instead of inventing recoverable
+liability. A card whose balance reaches zero becomes `void`. An order becomes
+`reversed` only when total reversals reach the order amount; partially reversed
+orders remain `fulfilled` with `reversedMinor` and `shortfallMinor` exposed on
+the order.
+
+A reversal writes a `gift_card_reversal` ledger entry for the full provider
+amount out of `platform_cash` and, when unspent value was recovered, another
+for `appliedMinor` out of `gift_card_liability`. The shortfall has no liability
+entry; it remains an open finance exception. Replayed provider events do not
+decrement the balance or write ledger rows twice.
+
+| Method | Path | Permission | Purpose |
+| --- | --- | --- | --- |
+| GET | `/v1/admin/gift-card-orders/exceptions` | `giftcards.manage` | List open/resolved shortfalls; filter by `status` and `order` |
+| POST | `/v1/admin/gift-card-orders/exceptions/:exceptionId/resolve` | `giftcards.manage` | Record a resolution and audit the finance follow-up |
+
+Won chargeback restorations are not automated. Finance should handle a
+restored/reversed dispute with a manual adjustment and resolution record so the
+original reversal remains auditable.
 
 ### Settlement reconciliation
 
@@ -2277,8 +2313,8 @@ worker. Invoice payment/credit state refreshes after successful payments and
 gift-card redemptions. Voiding is permitted only before payments or credits.
 
 The `promo_discount`, `gift_card_issue`, `gift_card_purchase`,
-`gift_card_redeem`, and `gift_card_void` ledger types are available to
-accounting exports. The legacy
+`gift_card_redeem`, `gift_card_void`, and `gift_card_reversal` ledger types are
+available to accounting exports. The legacy
 revenue analytics endpoint is unchanged; `ledger.summary` reports these
 movements separately without adding them to net operating cash.
 
@@ -2478,11 +2514,12 @@ currency and by period, with `points` (only periods with activity) and
   entries. This is a non-cash contra-revenue memo and is not subtracted from
   `netOperatingCashMinor`.
 - `giftCards`: `purchasesMinor` (cash received for public orders),
-  `issuedMinor`, `redeemedMinor`, `voidedMinor`, and
-  `netLiabilityMovementMinor = issued - redeemed - voided`. Purchase cash is
-  reported separately and is never added to operating cash. A redemption is a
-  stored-value tender movement, not new cash or revenue, and is never added to
-  charges.
+  `issuedMinor`, `redeemedMinor`, `voidedMinor`, `reversedMinor` (unspent
+  liability removed by refund/chargeback), `cashReversalsMinor` (cash returned
+  to the purchaser), and `netLiabilityMovementMinor = issued - redeemed -
+  voided - reversed`. Purchase cash and reversal cash are reported separately
+  and are never added to operating cash. A redemption is a stored-value tender
+  movement, not new cash or revenue, and is never added to charges.
 
 `currency` and `granularity` filter the buckets. Dates use the same exclusive
 `to` bound and range validation as other reports. Missing currency means every

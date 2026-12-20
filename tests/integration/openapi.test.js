@@ -30,6 +30,8 @@ describe('OpenAPI artifact', () => {
     expect(res.body.paths['/gift-cards/orders']).toBeDefined();
     expect(res.body.paths['/gift-cards/orders/{orderId}']).toBeDefined();
     expect(res.body.paths['/gift-cards/balance']).toBeDefined();
+    expect(res.body.paths['/admin/gift-card-orders/exceptions']).toBeDefined();
+    expect(res.body.paths['/admin/gift-card-orders/exceptions/{exceptionId}/resolve']).toBeDefined();
     expect(res.body.components.schemas.Error.properties.errorCode).toBeDefined();
     expect(res.body.components.schemas.EffectivePermissions).toBeDefined();
     expect(res.body.components.schemas.BulkActionDescriptor).toBeDefined();
@@ -44,5 +46,6 @@ describe('OpenAPI artifact', () => {
     expect(res.body.components.schemas.GiftCardProduct).toBeDefined();
     expect(res.body.components.schemas.GiftCardOrder).toBeDefined();
     expect(res.body.components.schemas.GiftCardCheckout).toBeDefined();
+    expect(res.body.components.schemas.GiftCardOrderException).toBeDefined();
   });
 });

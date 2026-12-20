@@ -37,3 +37,4 @@ module.exports.supportPublicValidation = require('./supportPublic.validation');
 module.exports.userInvoiceValidation = require('./userInvoice.validation');
 module.exports.userAnnouncementValidation = require('./userAnnouncement.validation');
 module.exports.giftCardPublicValidation = require('./giftCardPublic.validation');
+module.exports.giftCardOrderAdminValidation = require('./giftCardOrderAdmin.validation');

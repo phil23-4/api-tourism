@@ -2734,6 +2734,162 @@
         }
       }
     },
+    "/admin/gift-card-orders/exceptions": {
+      "get": {
+        "summary": "List gift-card refund and chargeback shortfalls",
+        "description": "Finance exceptions are created when a provider reversal exceeds the card's unspent balance. Requires giftcards.manage.",
+        "tags": [
+          "Gift cards"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open",
+                "resolved"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "order",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated finance exceptions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "exceptions": {
+                      "type": "object",
+                      "properties": {
+                        "results": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/GiftCardOrderException"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/admin/gift-card-orders/exceptions/{exceptionId}/resolve": {
+      "post": {
+        "summary": "Resolve a gift-card reversal shortfall exception",
+        "tags": [
+          "Gift cards"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "exceptionId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "resolution"
+                ],
+                "properties": {
+                  "resolution": {
+                    "type": "string",
+                    "maxLength": 1000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Resolved exception",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "exception": {
+                      "$ref": "#/components/schemas/GiftCardOrderException"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
     "/payments": {
       "post": {
         "summary": "Start a payment for a booking",
@@ -14074,7 +14230,8 @@
               "fulfilled",
               "failed",
               "cancelled",
-              "expired"
+              "expired",
+              "reversed"
             ]
           },
           "amountMinor": {
@@ -14118,6 +14275,19 @@
             "format": "date-time",
             "nullable": true
           },
+          "reversedMinor": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "shortfallMinor": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reversedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
           "giftCard": {
             "$ref": "#/components/schemas/GiftCardClaim"
           },
@@ -14153,6 +14323,68 @@
           },
           "authorizationExpires": {
             "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "GiftCardOrderException": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "order": {
+            "type": "string"
+          },
+          "giftCard": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "stripe",
+              "paynow"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "refund",
+              "chargeback"
+            ]
+          },
+          "providerReversalId": {
+            "type": "string"
+          },
+          "shortfallMinor": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "USD",
+              "ZiG"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "resolved"
+            ]
+          },
+          "resolution": {
+            "type": "string",
+            "nullable": true
+          },
+          "resolvedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "resolvedAt": {
+            "type": "string",
+            "format": "date-time",
             "nullable": true
           }
         }

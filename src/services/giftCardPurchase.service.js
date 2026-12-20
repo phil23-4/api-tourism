@@ -1,7 +1,7 @@
 /* eslint-disable no-await-in-loop, no-param-reassign, no-restricted-syntax, no-use-before-define */
 const httpStatus = require('http-status');
 const mongoose = require('mongoose');
-const { GiftCard, GiftCardOrder } = require('../models');
+const { GiftCard, GiftCardOrder, GiftCardOrderException, GiftCardOrderReversal } = require('../models');
 const ApiError = require('../utils/ApiError');
 const { createOpaqueToken, hashOpaqueToken } = require('../utils/opaqueToken');
 const { hashCanonical } = require('../utils/canonical');
@@ -75,6 +75,9 @@ const orderView = (order, { giftCard = null } = {}) => ({
   createdAt: order.createdAt,
   paidAt: order.paidAt,
   fulfilledAt: order.fulfilledAt,
+  reversedMinor: order.reversedMinor || 0,
+  shortfallMinor: order.shortfallMinor || 0,
+  reversedAt: order.reversedAt || null,
   ...(order.status === 'failed' || order.status === 'cancelled' ? { failureCode: order.failureCode || null } : {}),
   ...(giftCard ? { giftCard: giftCardView(giftCard) } : {}),
 });
@@ -586,6 +589,243 @@ const reconcilePendingOrders = async ({ olderThanMinutes = 5, limit = 25 } = {})
   return stats;
 };
 
+const recomputeOrderReversals = async (order) => {
+  const rows = await GiftCardOrderReversal.aggregate([
+    { $match: { order: order._id } },
+    {
+      $group: {
+        _id: null,
+        reversedMinor: { $sum: '$amountMinor' },
+        shortfallMinor: { $sum: '$shortfallMinor' },
+      },
+    },
+  ]);
+  const reversedMinor = rows.length ? rows[0].reversedMinor : 0;
+  const shortfallMinor = rows.length ? rows[0].shortfallMinor : 0;
+  const fullyReversed = reversedMinor >= order.amountMinor;
+  const updated = await GiftCardOrder.findOneAndUpdate(
+    { _id: order._id },
+    {
+      $set: {
+        reversedMinor,
+        shortfallMinor,
+        status: fullyReversed ? 'reversed' : 'fulfilled',
+        reversedAt: fullyReversed ? order.reversedAt || new Date() : null,
+      },
+    },
+    { returnDocument: 'after' }
+  );
+  return updated;
+};
+
+const recordProviderReversal = async ({
+  order,
+  kind,
+  providerReversalId,
+  amountMinor,
+  currency,
+  actor = null,
+  requestId = null,
+}) => {
+  if (!['refund', 'chargeback'].includes(kind)) throw invalidOrder('Unknown reversal kind', 'GIFT_CARD_REVERSAL_INVALID');
+  if (!providerReversalId || String(providerReversalId).length > 200) {
+    throw invalidOrder('A provider reversal id is required', 'GIFT_CARD_REVERSAL_INVALID');
+  }
+  if (!Number.isInteger(amountMinor) || amountMinor < 1) {
+    throw invalidOrder('Reversal amount must be a positive integer', 'GIFT_CARD_REVERSAL_INVALID');
+  }
+  if (String(currency || '').toUpperCase() !== order.currency) {
+    throw new ApiError(
+      httpStatus.CONFLICT,
+      'Reversal currency does not match the gift-card order currency',
+      true,
+      '',
+      'GIFT_CARD_ORDER_CURRENCY_MISMATCH'
+    );
+  }
+  if (!order.giftCard) {
+    throw new ApiError(
+      httpStatus.CONFLICT,
+      'Gift-card order has not been fulfilled',
+      true,
+      '',
+      'GIFT_CARD_ORDER_NOT_FULFILLED'
+    );
+  }
+
+  let reversal = await GiftCardOrderReversal.findOne({ provider: order.provider, providerReversalId });
+  let isNew = false;
+  if (!reversal) {
+    const totals = await GiftCardOrderReversal.aggregate([
+      { $match: { order: order._id } },
+      { $group: { _id: null, amountMinor: { $sum: '$amountMinor' } } },
+    ]);
+    const alreadyReversed = totals.length ? totals[0].amountMinor : 0;
+    if (alreadyReversed + amountMinor > order.amountMinor) {
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        'Reversal exceeds the gift-card order amount',
+        true,
+        '',
+        'GIFT_CARD_REVERSAL_EXCEEDS_ORDER'
+      );
+    }
+    try {
+      reversal = await GiftCardOrderReversal.create({
+        order: order._id,
+        giftCard: order.giftCard,
+        provider: order.provider,
+        kind,
+        providerReversalId,
+        amountMinor,
+        currency: order.currency,
+        status: 'pending',
+      });
+      isNew = true;
+    } catch (error) {
+      if (error.code !== 11000) throw error;
+      reversal = await GiftCardOrderReversal.findOne({ provider: order.provider, providerReversalId });
+    }
+  }
+
+  if (!reversal)
+    throw new ApiError(httpStatus.CONFLICT, 'Unable to record the reversal', true, '', 'GIFT_CARD_REVERSAL_CONFLICT');
+  if (reversal.status === 'completed') {
+    const existingOrder = await recomputeOrderReversals(order);
+    const exception = await GiftCardOrderException.findOne({ reversal: reversal._id });
+    return { reversal, order: existingOrder, exception, replayed: true };
+  }
+
+  const card = await GiftCard.findById(reversal.giftCard).select('+reversalIds');
+  if (!card) {
+    throw new ApiError(httpStatus.NOT_FOUND, 'Gift card not found', true, '', 'GIFT_CARD_NOT_FOUND');
+  }
+  let appliedMinor = 0;
+  const alreadyApplied = (card.reversalIds || []).some((id) => String(id) === String(reversal._id));
+  if (alreadyApplied) {
+    appliedMinor = reversal.appliedMinor;
+  } else {
+    appliedMinor = Math.min(reversal.amountMinor, card.balanceMinor || 0);
+    reversal.appliedMinor = appliedMinor;
+    reversal.shortfallMinor = reversal.amountMinor - appliedMinor;
+    await reversal.save();
+    if (appliedMinor > 0) {
+      const updatedCard = await GiftCard.findOneAndUpdate(
+        { _id: card._id, balanceMinor: { $gte: appliedMinor }, reversalIds: { $ne: reversal._id } },
+        { $inc: { balanceMinor: -appliedMinor }, $addToSet: { reversalIds: reversal._id } },
+        { returnDocument: 'after' }
+      );
+      if (!updatedCard) {
+        throw new ApiError(
+          httpStatus.CONFLICT,
+          'Gift-card balance changed while applying the reversal; retry',
+          true,
+          '',
+          'GIFT_CARD_REVERSAL_RETRY'
+        );
+      }
+      if (updatedCard.balanceMinor === 0) {
+        updatedCard.status = 'void';
+        updatedCard.voidedAt = new Date();
+        updatedCard.voidReason = `Provider ${reversal.kind}`;
+        await updatedCard.save();
+      }
+    }
+  }
+
+  await ledgerService.recordGiftCardReversal(reversal, actor);
+  let exception = null;
+  if (reversal.shortfallMinor > 0) {
+    exception = await GiftCardOrderException.findOneAndUpdate(
+      { reversal: reversal._id },
+      {
+        $setOnInsert: {
+          order: order._id,
+          giftCard: order.giftCard,
+          provider: order.provider,
+          kind: reversal.kind,
+          providerReversalId: reversal.providerReversalId,
+          shortfallMinor: reversal.shortfallMinor,
+          currency: order.currency,
+          status: 'open',
+        },
+      },
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
+    );
+  }
+  reversal.status = 'completed';
+  reversal.processedAt = new Date();
+  await reversal.save();
+  const updatedOrder = await recomputeOrderReversals(order);
+
+  if (isNew) {
+    await auditService.recordAuditSafe({
+      action: 'gift_card.reversal_recorded',
+      resourceType: 'gift_card_order_reversal',
+      resourceId: reversal._id,
+      actor,
+      requestId,
+      metadata: {
+        order: order._id,
+        provider: order.provider,
+        kind: reversal.kind,
+        amountMinor: reversal.amountMinor,
+        appliedMinor: reversal.appliedMinor,
+        shortfallMinor: reversal.shortfallMinor,
+      },
+    });
+    if (exception) {
+      await auditService.recordAuditSafe({
+        action: 'gift_card.exception_recorded',
+        resourceType: 'gift_card_order_exception',
+        resourceId: exception._id,
+        actor,
+        requestId,
+        metadata: { order: order._id, shortfallMinor: exception.shortfallMinor, currency: exception.currency },
+      });
+    }
+  }
+  return { reversal, order: updatedOrder, exception, replayed: false };
+};
+
+const listReversalExceptions = async ({ status, order, page = 1, limit = 25 } = {}) => {
+  const safePage = Math.max(1, Number(page) || 1);
+  const safeLimit = Math.min(100, Math.max(1, Number(limit) || 25));
+  const filter = {};
+  if (status) filter.status = status;
+  if (order) filter.order = order;
+  const [results, totalResults] = await Promise.all([
+    GiftCardOrderException.find(filter)
+      .sort({ createdAt: -1 })
+      .skip((safePage - 1) * safeLimit)
+      .limit(safeLimit),
+    GiftCardOrderException.countDocuments(filter),
+  ]);
+  return { results, page: safePage, limit: safeLimit, totalPages: Math.ceil(totalResults / safeLimit), totalResults };
+};
+
+const resolveReversalException = async ({ exceptionId, resolution, actor, requestId = null }) => {
+  const exception = await GiftCardOrderException.findById(exceptionId);
+  if (!exception) {
+    throw new ApiError(httpStatus.NOT_FOUND, 'Gift-card exception not found', true, '', 'GIFT_CARD_EXCEPTION_NOT_FOUND');
+  }
+  if (exception.status === 'resolved') return exception;
+  exception.status = 'resolved';
+  exception.resolution = resolution;
+  exception.resolvedBy = actor ? actor._id || actor.id : null;
+  exception.resolvedAt = new Date();
+  await exception.save();
+  await auditService.recordAuditSafe({
+    action: 'gift_card.exception_resolved',
+    resourceType: 'gift_card_order_exception',
+    resourceId: exception._id,
+    actor,
+    requestId,
+    metadata: { order: exception.order, shortfallMinor: exception.shortfallMinor, currency: exception.currency },
+  });
+  return exception;
+};
+
 module.exports = {
   GIFT_CARD_PRODUCTS,
   listProducts,
@@ -596,5 +836,8 @@ module.exports = {
   markOrderFailed,
   synchronizeOrder,
   reconcilePendingOrders,
+  recordProviderReversal,
+  listReversalExceptions,
+  resolveReversalException,
   _internal: { orderView, giftCardView, checkoutView, providerPaymentObject },
 };

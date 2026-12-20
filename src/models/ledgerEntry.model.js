@@ -18,6 +18,7 @@ const ledgerEntrySchema = new Schema(
         'promo_discount',
         'gift_card_issue',
         'gift_card_purchase',
+        'gift_card_reversal',
         'gift_card_redeem',
         'gift_card_void',
       ],
