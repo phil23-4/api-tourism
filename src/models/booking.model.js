@@ -20,7 +20,7 @@ const bookingSchema = new Schema(
     },
     paymentStatus: {
       type: String,
-      enum: ['unpaid', 'requires_payment', 'paid', 'failed', 'refunded', 'partially_refunded'],
+      enum: ['unpaid', 'requires_payment', 'deposit_paid', 'paid', 'failed', 'refunded', 'partially_refunded'],
       default: 'unpaid',
       index: true,
     },
@@ -41,6 +41,17 @@ const bookingSchema = new Schema(
     refundedAt: { type: Date, default: null },
     cancellationReason: { type: String, default: null },
     refundAmountMinor: { type: Number, default: 0 },
+    subtotalMinor: { type: Number, default: null, min: 0 },
+    promoDiscountMinor: { type: Number, default: 0, min: 0 },
+    giftCardCreditMinor: { type: Number, default: 0, min: 0 },
+    // Stored explicitly on new bookings. Older bookings leave these unset and
+    // are treated as having no promo/gift-card adjustment.
+    amountDueMinor: { type: Number, default: null, min: 0 },
+    paidAmountMinor: { type: Number, default: null, min: 0 },
+    fullyPaidAt: { type: Date, default: null },
+    promoCode: { type: Schema.Types.ObjectId, ref: 'PromoCode', default: null },
+    promoRedemption: { type: Schema.Types.ObjectId, ref: 'PromoRedemption', default: null },
+    depositSchedule: { type: Schema.Types.ObjectId, ref: 'DepositSchedule', default: null },
   },
   { timestamps: true }
 );

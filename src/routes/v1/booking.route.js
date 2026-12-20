@@ -2,8 +2,8 @@ const express = require('express');
 const auth = require('../../middlewares/auth');
 const idempotency = require('../../middlewares/idempotency');
 const validate = require('../../middlewares/validate');
-const { bookingValidation } = require('../../validations');
-const { bookingController } = require('../../controllers');
+const { bookingValidation, giftCardValidation, depositScheduleValidation } = require('../../validations');
+const { bookingController, giftCardController, depositScheduleController } = require('../../controllers');
 
 const router = express.Router();
 
@@ -34,6 +34,27 @@ router.post(
 );
 
 router.post('/:bookingId/cancel', auth(), validate(bookingValidation.cancelBooking), bookingController.cancelBooking);
+
+router.post(
+  '/:bookingId/gift-cards',
+  auth(),
+  idempotency,
+  validate(giftCardValidation.redeemGiftCard),
+  giftCardController.redeem
+);
+router.get(
+  '/:bookingId/payment-schedule',
+  auth(),
+  validate(depositScheduleValidation.bookingId),
+  depositScheduleController.getForBooking
+);
+router.post(
+  '/:bookingId/payment-schedule',
+  auth(),
+  idempotency,
+  validate(depositScheduleValidation.createForBooking),
+  depositScheduleController.createForBooking
+);
 
 router.get('/:bookingId', auth(), validate(bookingValidation.getBooking), bookingController.getBooking);
 

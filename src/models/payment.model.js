@@ -37,6 +37,8 @@ const paymentSchema = new Schema(
       default: 'requires_payment',
       index: true,
     },
+    purpose: { type: String, enum: ['full', 'deposit', 'balance'], default: 'full', index: true },
+    schedule: { type: Schema.Types.ObjectId, ref: 'DepositSchedule', default: null, index: true },
     // A booking may only have one in-flight payment at a time. `active` is
     // cleared as soon as the payment reaches a terminal state.
     active: { type: Boolean, default: true, index: true },

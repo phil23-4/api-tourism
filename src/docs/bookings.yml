@@ -210,6 +210,22 @@ components:
         notes:
           type: string
           maxLength: 1000
+        promoCode:
+          type: string
+          maxLength: 50
+          description: Optional promotional code; the discount is snapshotted on the booking
+        giftCardCode:
+          type: string
+          maxLength: 80
+          description: Optional gift-card code redeemed before a deposit schedule is created
+        depositPercentage:
+          type: integer
+          minimum: 1
+          maximum: 99
+          description: Creates a deposit/balance schedule for the amount due after discounts and gift cards
+        balanceDueAt:
+          type: string
+          format: date-time
     Booking:
       type: object
       properties:
@@ -230,6 +246,19 @@ components:
           type: integer
         totalPriceMinor:
           type: integer
+        subtotalMinor:
+          type: integer
+        promoDiscountMinor:
+          type: integer
+        giftCardCreditMinor:
+          type: integer
+        amountDueMinor:
+          type: integer
+        paidAmountMinor:
+          type: integer
+        fullyPaidAt:
+          type: string
+          format: date-time
         currency:
           type: string
           enum: [USD, ZiG]

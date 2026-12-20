@@ -160,6 +160,10 @@ const auditActions = [
   'invoice.issued',
   'invoice.voided',
   'credit_note.issued',
+  'deposit_schedule.created',
+  'deposit_schedule.deposit_paid',
+  'deposit_schedule.completed',
+  'deposit_schedule.cancelled',
 ];
 
 const auditResourceTypes = [
@@ -187,6 +191,7 @@ const auditResourceTypes = [
   'webhook_event',
   'settlement_report',
   'reconciliation_run',
+  'reconciliation_exception',
   'media_asset',
   'deletion_batch',
   'security_policy',
@@ -195,6 +200,7 @@ const auditResourceTypes = [
   'gift_card',
   'invoice',
   'credit_note',
+  'deposit_schedule',
   'job_lock',
 ];
 

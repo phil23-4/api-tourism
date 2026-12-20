@@ -8,11 +8,32 @@ const ledgerEntrySchema = new Schema(
   {
     // Idempotency key for the movement, for example `charge:<paymentId>`.
     dedupeKey: { type: String, required: true, unique: true, index: true },
-    type: { type: String, enum: ['charge', 'refund', 'payout', 'adjustment'], required: true, index: true },
+    type: {
+      type: String,
+      enum: [
+        'charge',
+        'refund',
+        'payout',
+        'adjustment',
+        'promo_discount',
+        'gift_card_issue',
+        'gift_card_redeem',
+        'gift_card_void',
+      ],
+      required: true,
+      index: true,
+    },
     direction: { type: String, enum: ['in', 'out'], required: true },
     account: {
       type: String,
-      enum: ['platform_cash', 'operator_payable', 'customer_refund', 'operator_payout'],
+      enum: [
+        'platform_cash',
+        'operator_payable',
+        'customer_refund',
+        'operator_payout',
+        'gift_card_liability',
+        'promo_discount',
+      ],
       default: 'platform_cash',
     },
     amountMinor: { type: Number, required: true, min: 1 },

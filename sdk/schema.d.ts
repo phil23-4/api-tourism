@@ -144,6 +144,40 @@ export interface NotificationPreferences {
   whatsapp?: boolean;
 }
 
+export interface PromoCodeInput {
+  code: string;
+  description?: string;
+  discountType: "percentage" | "fixed";
+  value: number;
+  currency: "USD" | "ZiG";
+  minSpendMinor?: number;
+  maxDiscountMinor?: number;
+  usageLimit?: number;
+  perUserLimit?: number;
+  firstBookingOnly?: boolean;
+  validFrom?: string;
+  validUntil?: string;
+  appliesToTours?: string[];
+  active?: boolean;
+}
+
+export interface SettlementImport {
+  provider: "stripe" | "paynow";
+  periodStart: string;
+  periodEnd: string;
+  source?: string;
+  entries: {
+    providerTransactionId: string;
+    type: "payment" | "refund" | "payout";
+    amountMinor: number;
+    currency: "USD" | "ZiG";
+    status: "settled" | "pending" | "reversed" | "failed";
+    occurredAt: string;
+    feeMinor?: number;
+    reference?: string;
+  }[];
+}
+
 export interface User {
   id?: string;
   username?: string;
@@ -310,6 +344,13 @@ export interface BookingInput {
   departureDate: string;
   partySize: number;
   notes?: string;
+  /** Optional promotional code; the discount is snapshotted on the booking */
+  promoCode?: string;
+  /** Optional gift-card code redeemed before a deposit schedule is created */
+  giftCardCode?: string;
+  /** Creates a deposit/balance schedule for the amount due after discounts and gift cards */
+  depositPercentage?: number;
+  balanceDueAt?: string;
 }
 
 export interface Booking {
@@ -320,6 +361,12 @@ export interface Booking {
   partySize?: number;
   unitPriceMinor?: number;
   totalPriceMinor?: number;
+  subtotalMinor?: number;
+  promoDiscountMinor?: number;
+  giftCardCreditMinor?: number;
+  amountDueMinor?: number;
+  paidAmountMinor?: number;
+  fullyPaidAt?: string;
   currency?: "USD" | "ZiG";
   status?: "pending" | "confirmed" | "completed" | "cancelled" | "no-show";
   paymentStatus?: "unpaid" | "requires_payment" | "paid" | "failed" | "refunded" | "partially_refunded";

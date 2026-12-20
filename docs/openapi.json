@@ -3145,6 +3145,990 @@
         }
       }
     },
+    "/admin/promo-codes": {
+      "get": {
+        "summary": "List promotional codes",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated promotional codes"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a promotional code",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromoCodeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Promotional code created"
+          }
+        }
+      }
+    },
+    "/admin/promo-codes/{promoCodeId}": {
+      "get": {
+        "summary": "Inspect a promotional code",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PromoCodeId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Promotional code"
+          }
+        }
+      },
+      "patch": {
+        "summary": "Update a promotional code",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PromoCodeId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromoCodeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated promotional code"
+          }
+        }
+      }
+    },
+    "/admin/promo-codes/{promoCodeId}/deactivate": {
+      "post": {
+        "summary": "Deactivate a promotional code",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PromoCodeId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deactivated promotional code"
+          }
+        }
+      }
+    },
+    "/admin/gift-cards": {
+      "get": {
+        "summary": "List gift cards",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated gift cards"
+          }
+        }
+      },
+      "post": {
+        "summary": "Issue a gift card",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "amountMinor",
+                  "currency"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "amountMinor": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "currency": {
+                    "type": "string",
+                    "enum": [
+                      "USD",
+                      "ZiG"
+                    ]
+                  },
+                  "recipientName": {
+                    "type": "string"
+                  },
+                  "recipientEmail": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "purchaserName": {
+                    "type": "string"
+                  },
+                  "purchaserEmail": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "issuedTo": {
+                    "type": "string"
+                  },
+                  "expiresAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Gift card issued and its liability ledger entry recorded"
+          }
+        }
+      }
+    },
+    "/admin/gift-cards/{giftCardId}": {
+      "get": {
+        "summary": "Inspect a gift card and its transaction history",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/GiftCardId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Gift card and transactions"
+          }
+        }
+      },
+      "patch": {
+        "summary": "Update recipient details or expiry",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/GiftCardId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Updated gift card"
+          }
+        }
+      }
+    },
+    "/admin/gift-cards/{giftCardId}/void": {
+      "post": {
+        "summary": "Void the remaining balance of a gift card",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/GiftCardId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Voided gift card"
+          }
+        }
+      }
+    },
+    "/admin/deposit-schedules": {
+      "get": {
+        "summary": "List deposit schedules and their due dates",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated deposit schedules"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a deposit schedule for a booking",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "booking",
+                  "depositPercentage"
+                ],
+                "properties": {
+                  "booking": {
+                    "type": "string"
+                  },
+                  "depositPercentage": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 99
+                  },
+                  "balanceDueAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Deposit schedule created"
+          }
+        }
+      }
+    },
+    "/admin/deposit-schedules/{scheduleId}": {
+      "get": {
+        "summary": "Inspect a deposit schedule",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scheduleId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deposit schedule"
+          }
+        }
+      }
+    },
+    "/bookings/{bookingId}/payment-schedule": {
+      "get": {
+        "summary": "Get the deposit schedule for a booking",
+        "tags": [
+          "Bookings"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BookingId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deposit schedule"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a deposit schedule for a booking before payments start",
+        "tags": [
+          "Bookings"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BookingId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "depositPercentage"
+                ],
+                "properties": {
+                  "depositPercentage": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 99
+                  },
+                  "balanceDueAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Deposit schedule created"
+          }
+        }
+      }
+    },
+    "/bookings/{bookingId}/gift-cards": {
+      "post": {
+        "summary": "Redeem a gift card against an unpaid booking",
+        "tags": [
+          "Bookings"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BookingId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Booking credit, gift card balance, and transaction"
+          }
+        }
+      }
+    },
+    "/admin/reconciliation/imports": {
+      "post": {
+        "summary": "Import a provider settlement report",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettlementImport"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Settlement report imported"
+          },
+          "409": {
+            "description": "The same report was already imported"
+          }
+        }
+      }
+    },
+    "/admin/reconciliation/reports": {
+      "get": {
+        "summary": "List imported settlement reports",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated settlement reports"
+          }
+        }
+      }
+    },
+    "/admin/reconciliation/reports/{reportId}": {
+      "get": {
+        "summary": "Inspect an imported settlement report",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ReportId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Settlement report"
+          }
+        }
+      }
+    },
+    "/admin/reconciliation/runs": {
+      "post": {
+        "summary": "Run matching for an imported settlement report",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reportId"
+                ],
+                "properties": {
+                  "reportId": {
+                    "type": "string"
+                  },
+                  "includeUnreportedLocal": {
+                    "type": "boolean",
+                    "default": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Reconciliation run completed with counts, totals, and exceptions"
+          }
+        }
+      },
+      "get": {
+        "summary": "List reconciliation runs",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated reconciliation runs"
+          }
+        }
+      }
+    },
+    "/admin/reconciliation/runs/{runId}": {
+      "get": {
+        "summary": "Inspect a reconciliation run",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ReconciliationRunId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Reconciliation run and totals"
+          }
+        }
+      }
+    },
+    "/admin/reconciliation/exceptions": {
+      "get": {
+        "summary": "List reconciliation exceptions",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated exceptions"
+          }
+        }
+      }
+    },
+    "/admin/reconciliation/exceptions/{exceptionId}": {
+      "get": {
+        "summary": "Inspect a reconciliation exception",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ReconciliationExceptionId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Reconciliation exception"
+          }
+        }
+      }
+    },
+    "/admin/reconciliation/exceptions/{exceptionId}/resolve": {
+      "post": {
+        "summary": "Record the resolution of a reconciliation exception",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ReconciliationExceptionId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "resolution"
+                ],
+                "properties": {
+                  "resolution": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Resolved exception"
+          }
+        }
+      }
+    },
+    "/admin/invoices": {
+      "get": {
+        "summary": "List invoices",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated invoices"
+          }
+        }
+      },
+      "post": {
+        "summary": "Issue an invoice from a booking snapshot",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "bookingId"
+                ],
+                "properties": {
+                  "bookingId": {
+                    "type": "string"
+                  },
+                  "dueAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Issued invoice"
+          }
+        }
+      }
+    },
+    "/admin/invoices/{invoiceId}": {
+      "get": {
+        "summary": "Inspect an invoice with its credit notes",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InvoiceId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Invoice and credit notes"
+          }
+        }
+      }
+    },
+    "/admin/invoices/{invoiceId}/void": {
+      "post": {
+        "summary": "Void an invoice with no payments or credits",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InvoiceId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Voided invoice"
+          }
+        }
+      }
+    },
+    "/admin/invoices/{invoiceId}/credit-notes": {
+      "post": {
+        "summary": "Issue a credit note against an invoice",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InvoiceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "amountMinor",
+                  "reason"
+                ],
+                "properties": {
+                  "amountMinor": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Credit note and updated invoice"
+          }
+        }
+      }
+    },
+    "/admin/accounting/exporters": {
+      "get": {
+        "summary": "List accounting export kinds",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Accounting exporters"
+          }
+        }
+      }
+    },
+    "/admin/accounting/exports": {
+      "get": {
+        "summary": "List accounting export jobs",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated accounting exports"
+          }
+        }
+      },
+      "post": {
+        "summary": "Queue an accounting export",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "accounting.ledger",
+                      "accounting.invoices",
+                      "accounting.credit-notes"
+                    ]
+                  },
+                  "format": {
+                    "type": "string",
+                    "enum": [
+                      "csv",
+                      "jsonl"
+                    ]
+                  },
+                  "filters": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accounting export queued"
+          }
+        }
+      }
+    },
+    "/admin/accounting/exports/{exportId}": {
+      "get": {
+        "summary": "Inspect an accounting export job",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ExportId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Accounting export job"
+          }
+        }
+      }
+    },
+    "/admin/accounting/exports/{exportId}/download": {
+      "get": {
+        "summary": "Download a completed accounting export",
+        "tags": [
+          "Finance"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ExportId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Export file stream"
+          }
+        }
+      }
+    },
     "/users/me": {
       "get": {
         "summary": "Get the authenticated user",
@@ -9797,6 +10781,159 @@
           }
         }
       },
+      "PromoCodeInput": {
+        "type": "object",
+        "required": [
+          "code",
+          "discountType",
+          "value",
+          "currency"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "discountType": {
+            "type": "string",
+            "enum": [
+              "percentage",
+              "fixed"
+            ]
+          },
+          "value": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "USD",
+              "ZiG"
+            ]
+          },
+          "minSpendMinor": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "maxDiscountMinor": {
+            "type": "integer"
+          },
+          "usageLimit": {
+            "type": "integer"
+          },
+          "perUserLimit": {
+            "type": "integer"
+          },
+          "firstBookingOnly": {
+            "type": "boolean"
+          },
+          "validFrom": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "validUntil": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "appliesToTours": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "active": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SettlementImport": {
+        "type": "object",
+        "required": [
+          "provider",
+          "periodStart",
+          "periodEnd",
+          "entries"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "stripe",
+              "paynow"
+            ]
+          },
+          "periodStart": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "periodEnd": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "providerTransactionId",
+                "type",
+                "amountMinor",
+                "currency",
+                "status",
+                "occurredAt"
+              ],
+              "properties": {
+                "providerTransactionId": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "payment",
+                    "refund",
+                    "payout"
+                  ]
+                },
+                "amountMinor": {
+                  "type": "integer"
+                },
+                "currency": {
+                  "type": "string",
+                  "enum": [
+                    "USD",
+                    "ZiG"
+                  ]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "settled",
+                    "pending",
+                    "reversed",
+                    "failed"
+                  ]
+                },
+                "occurredAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "feeMinor": {
+                  "type": "integer"
+                },
+                "reference": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
       "User": {
         "type": "object",
         "properties": {
@@ -10351,6 +11488,26 @@
           "notes": {
             "type": "string",
             "maxLength": 1000
+          },
+          "promoCode": {
+            "type": "string",
+            "maxLength": 50,
+            "description": "Optional promotional code; the discount is snapshotted on the booking"
+          },
+          "giftCardCode": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Optional gift-card code redeemed before a deposit schedule is created"
+          },
+          "depositPercentage": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 99,
+            "description": "Creates a deposit/balance schedule for the amount due after discounts and gift cards"
+          },
+          "balanceDueAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -10385,6 +11542,25 @@
           },
           "totalPriceMinor": {
             "type": "integer"
+          },
+          "subtotalMinor": {
+            "type": "integer"
+          },
+          "promoDiscountMinor": {
+            "type": "integer"
+          },
+          "giftCardCreditMinor": {
+            "type": "integer"
+          },
+          "amountDueMinor": {
+            "type": "integer"
+          },
+          "paidAmountMinor": {
+            "type": "integer"
+          },
+          "fullyPaidAt": {
+            "type": "string",
+            "format": "date-time"
           },
           "currency": {
             "type": "string",
@@ -10453,6 +11629,104 @@
             "type": "string",
             "format": "date-time"
           }
+        }
+      }
+    },
+    "parameters": {
+      "PromoCodeId": {
+        "in": "path",
+        "name": "promoCodeId",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "GiftCardId": {
+        "in": "path",
+        "name": "giftCardId",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "BookingId": {
+        "in": "path",
+        "name": "bookingId",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "ReportId": {
+        "in": "path",
+        "name": "reportId",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "ReconciliationRunId": {
+        "in": "path",
+        "name": "runId",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "ReconciliationExceptionId": {
+        "in": "path",
+        "name": "exceptionId",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "InvoiceId": {
+        "in": "path",
+        "name": "invoiceId",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "ExportId": {
+        "in": "path",
+        "name": "exportId",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "NotificationId": {
+        "in": "path",
+        "name": "notificationId",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "MediaAssetId": {
+        "in": "path",
+        "name": "assetId",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "TemplateId": {
+        "in": "path",
+        "name": "templateId",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "AnnouncementId": {
+        "in": "path",
+        "name": "announcementId",
+        "required": true,
+        "schema": {
+          "type": "string"
         }
       }
     },
@@ -10564,40 +11838,6 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "JWT"
-      }
-    },
-    "parameters": {
-      "NotificationId": {
-        "in": "path",
-        "name": "notificationId",
-        "required": true,
-        "schema": {
-          "type": "string"
-        }
-      },
-      "MediaAssetId": {
-        "in": "path",
-        "name": "assetId",
-        "required": true,
-        "schema": {
-          "type": "string"
-        }
-      },
-      "TemplateId": {
-        "in": "path",
-        "name": "templateId",
-        "required": true,
-        "schema": {
-          "type": "string"
-        }
-      },
-      "AnnouncementId": {
-        "in": "path",
-        "name": "announcementId",
-        "required": true,
-        "schema": {
-          "type": "string"
-        }
       }
     }
   }

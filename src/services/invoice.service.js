@@ -1,0 +1,270 @@
+/* eslint-disable no-param-reassign */
+const httpStatus = require('http-status');
+const mongoose = require('mongoose');
+const { Booking, CreditNote, Invoice } = require('../models');
+const ApiError = require('../utils/ApiError');
+const auditService = require('./audit.service');
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+const paidAmountForBooking = (booking) => {
+  let external = booking.paidAmountMinor;
+  if (external === null || external === undefined) {
+    external = ['paid', 'partially_refunded', 'refunded'].includes(booking.paymentStatus) ? booking.totalPriceMinor : 0;
+  }
+  return Math.min(booking.totalPriceMinor, external + (booking.giftCardCreditMinor || 0));
+};
+
+const applyBalance = (invoice, amountPaidMinor, actor) => {
+  invoice.amountPaidMinor = Math.min(invoice.totalMinor, Math.max(0, amountPaidMinor));
+  invoice.balanceMinor = Math.max(0, invoice.totalMinor - invoice.amountPaidMinor - (invoice.creditedMinor || 0));
+  if (invoice.status !== 'void') {
+    if (invoice.balanceMinor <= 0) {
+      if (invoice.creditedMinor > 0 && invoice.amountPaidMinor === 0) invoice.status = 'credited';
+      else invoice.status = 'paid';
+    } else if (invoice.creditedMinor > 0) {
+      invoice.status = 'partially_credited';
+    } else {
+      invoice.status = 'issued';
+    }
+  }
+  if (invoice.status === 'paid' && !invoice.paidAt) invoice.paidAt = new Date();
+  invoice.updatedBy = actor ? actor._id || actor.id : null;
+};
+
+const getInvoice = async (invoiceId) => {
+  const invoice = await Invoice.findById(invoiceId)
+    .populate('booking', 'status paymentStatus departureDate partySize totalPriceMinor currency')
+    .populate('user', 'username email');
+  if (!invoice) throw new ApiError(httpStatus.NOT_FOUND, 'Invoice not found', true, '', 'INVOICE_NOT_FOUND');
+  const creditNotes = await CreditNote.find({ invoice: invoice._id, status: 'issued' }).sort({ createdAt: 1 });
+  return { invoice, creditNotes };
+};
+
+const listInvoices = async ({ status, currency, booking, user, page = 1, limit = 25 } = {}) => {
+  const safePage = Math.max(1, Number(page) || 1);
+  const safeLimit = Math.min(100, Math.max(1, Number(limit) || 25));
+  const filter = {};
+  if (status) filter.status = status;
+  if (currency) filter.currency = currency;
+  if (booking) filter.booking = booking;
+  if (user) filter.user = user;
+  const [results, totalResults] = await Promise.all([
+    Invoice.find(filter)
+      .sort({ issuedAt: -1 })
+      .skip((safePage - 1) * safeLimit)
+      .limit(safeLimit)
+      .populate('booking', 'status paymentStatus departureDate totalPriceMinor currency')
+      .populate('user', 'username email'),
+    Invoice.countDocuments(filter),
+  ]);
+  return { results, page: safePage, limit: safeLimit, totalPages: Math.ceil(totalResults / safeLimit), totalResults };
+};
+
+const issueInvoice = async ({ bookingId, dueAt = null, actor, requestId = null }) => {
+  const booking = await Booking.findById(bookingId).populate('tour', 'name').populate('user', 'username email');
+  if (!booking) throw new ApiError(httpStatus.NOT_FOUND, 'Booking not found', true, '', 'BOOKING_NOT_FOUND');
+  if (await Invoice.exists({ booking: booking._id, status: { $ne: 'void' } })) {
+    throw new ApiError(
+      httpStatus.CONFLICT,
+      'An active invoice already exists for this booking',
+      true,
+      '',
+      'INVOICE_ALREADY_EXISTS'
+    );
+  }
+  const subtotalMinor =
+    booking.subtotalMinor !== null && booking.subtotalMinor !== undefined
+      ? booking.subtotalMinor
+      : booking.totalPriceMinor + (booking.promoDiscountMinor || 0);
+  const discountMinor = booking.promoDiscountMinor || 0;
+  const totalMinor = booking.totalPriceMinor;
+  const lines = [
+    {
+      description: booking.tour && booking.tour.name ? `Tour booking: ${booking.tour.name}` : `Tour booking ${booking._id}`,
+      quantity: booking.partySize,
+      unitAmountMinor: booking.unitPriceMinor,
+      totalMinor: subtotalMinor,
+      kind: 'service',
+    },
+  ];
+  if (discountMinor > 0) {
+    lines.push({
+      description: 'Promotional discount',
+      quantity: 1,
+      unitAmountMinor: -discountMinor,
+      totalMinor: -discountMinor,
+      kind: 'discount',
+    });
+  }
+  const invoiceId = new mongoose.Types.ObjectId();
+  const issuedAt = new Date();
+  const due = dueAt ? new Date(dueAt) : new Date(issuedAt.getTime() + 14 * MS_PER_DAY);
+  if (Number.isNaN(due.getTime())) {
+    throw new ApiError(httpStatus.BAD_REQUEST, 'Invalid invoice due date', true, '', 'INVOICE_DUE_DATE_INVALID');
+  }
+  const amountPaidMinor = paidAmountForBooking(booking);
+  let invoice;
+  try {
+    invoice = await Invoice.create({
+      _id: invoiceId,
+      invoiceNumber: `INV-${issuedAt.toISOString().slice(0, 10).replace(/-/g, '')}-${invoiceId
+        .toHexString()
+        .slice(-8)
+        .toUpperCase()}`,
+      booking: booking._id,
+      user: booking.user._id || booking.user,
+      currency: booking.currency,
+      status: 'issued',
+      subtotalMinor,
+      discountMinor,
+      totalMinor,
+      amountPaidMinor,
+      creditedMinor: 0,
+      balanceMinor: Math.max(0, totalMinor - amountPaidMinor),
+      lines,
+      billingName: booking.user && booking.user.username ? booking.user.username : null,
+      billingEmail: booking.user && booking.user.email ? booking.user.email : null,
+      dueAt: due,
+      issuedAt,
+      createdBy: actor ? actor._id || actor.id : null,
+      updatedBy: actor ? actor._id || actor.id : null,
+    });
+  } catch (error) {
+    if (error.code === 11000) {
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        'An active invoice already exists for this booking',
+        true,
+        '',
+        'INVOICE_ALREADY_EXISTS'
+      );
+    }
+    throw error;
+  }
+  applyBalance(invoice, amountPaidMinor, actor);
+  await invoice.save();
+  await auditService.recordAuditSafe({
+    action: 'invoice.issued',
+    resourceType: 'invoice',
+    resourceId: invoice._id,
+    actor,
+    requestId,
+    metadata: { invoiceNumber: invoice.invoiceNumber, booking: booking._id, totalMinor, currency: invoice.currency },
+  });
+  return invoice;
+};
+
+const voidInvoice = async ({ invoiceId, reason = null, actor, requestId = null }) => {
+  const invoice = await Invoice.findById(invoiceId);
+  if (!invoice) throw new ApiError(httpStatus.NOT_FOUND, 'Invoice not found', true, '', 'INVOICE_NOT_FOUND');
+  if (invoice.status === 'void') return invoice;
+  if (invoice.amountPaidMinor > 0 || invoice.creditedMinor > 0) {
+    throw new ApiError(
+      httpStatus.CONFLICT,
+      'An invoice with payments or credits cannot be voided',
+      true,
+      '',
+      'INVOICE_HAS_PAYMENTS'
+    );
+  }
+  invoice.status = 'void';
+  invoice.voidedAt = new Date();
+  invoice.voidReason = reason;
+  invoice.updatedBy = actor ? actor._id || actor.id : null;
+  await invoice.save();
+  await auditService.recordAuditSafe({
+    action: 'invoice.voided',
+    resourceType: 'invoice',
+    resourceId: invoice._id,
+    actor,
+    requestId,
+    reason,
+    metadata: { invoiceNumber: invoice.invoiceNumber },
+  });
+  return invoice;
+};
+
+const issueCreditNote = async ({ invoiceId, amountMinor, reason, actor, requestId = null }) => {
+  const invoice = await Invoice.findById(invoiceId);
+  if (!invoice) throw new ApiError(httpStatus.NOT_FOUND, 'Invoice not found', true, '', 'INVOICE_NOT_FOUND');
+  if (invoice.status === 'void') {
+    throw new ApiError(httpStatus.CONFLICT, 'A void invoice cannot be credited', true, '', 'INVOICE_VOID');
+  }
+  const available = invoice.totalMinor - (invoice.creditedMinor || 0);
+  if (!Number.isInteger(amountMinor) || amountMinor < 1 || amountMinor > available) {
+    throw new ApiError(
+      httpStatus.CONFLICT,
+      `Credit amount must be between 1 and ${available} minor units`,
+      true,
+      '',
+      'CREDIT_NOTE_EXCEEDS_INVOICE'
+    );
+  }
+  const now = new Date();
+  const creditNoteId = new mongoose.Types.ObjectId();
+  const creditNote = await CreditNote.create({
+    _id: creditNoteId,
+    creditNoteNumber: `CN-${now.toISOString().slice(0, 10).replace(/-/g, '')}-${creditNoteId
+      .toHexString()
+      .slice(-8)
+      .toUpperCase()}`,
+    invoice: invoice._id,
+    booking: invoice.booking,
+    user: invoice.user,
+    currency: invoice.currency,
+    amountMinor,
+    reason,
+    issuedAt: now,
+    createdBy: actor ? actor._id || actor.id : null,
+  });
+  invoice.creditedMinor = (invoice.creditedMinor || 0) + amountMinor;
+  applyBalance(invoice, invoice.amountPaidMinor || 0, actor);
+  await invoice.save();
+  await auditService.recordAuditSafe({
+    action: 'credit_note.issued',
+    resourceType: 'credit_note',
+    resourceId: creditNote._id,
+    actor,
+    requestId,
+    metadata: {
+      creditNoteNumber: creditNote.creditNoteNumber,
+      invoice: invoice._id,
+      invoiceNumber: invoice.invoiceNumber,
+      amountMinor,
+      currency: invoice.currency,
+    },
+  });
+  return { creditNote, invoice };
+};
+
+const refreshForBooking = async ({ bookingId, actor = null }) => {
+  const booking = await Booking.findById(bookingId);
+  if (!booking) return null;
+  const invoices = await Invoice.find({
+    booking: bookingId,
+    status: { $in: ['issued', 'partially_credited', 'credited', 'paid'] },
+  });
+  if (!invoices.length) return null;
+  let latest = null;
+  await invoices.reduce(
+    (promise, invoice) =>
+      promise.then(async () => {
+        applyBalance(invoice, paidAmountForBooking(booking), actor);
+        await invoice.save();
+        latest = invoice;
+      }),
+    Promise.resolve()
+  );
+  return latest;
+};
+
+module.exports = {
+  paidAmountForBooking,
+  getInvoice,
+  listInvoices,
+  issueInvoice,
+  voidInvoice,
+  issueCreditNote,
+  refreshForBooking,
+};
