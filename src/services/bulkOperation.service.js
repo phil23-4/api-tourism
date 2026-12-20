@@ -223,6 +223,11 @@ const listOperations = async ({ status, action, requestedBy, page = 1, limit = 2
   return { results, page: safePage, limit: safeLimit, totalPages: Math.ceil(totalResults / safeLimit), totalResults };
 };
 
+const listActionCatalogue = async ({ actor }) => {
+  const granted = await roleService.getUserPermissions(actor);
+  return actionRegistry.listActions().filter((action) => action.permissions.every((permission) => granted.has(permission)));
+};
+
 const claimNextOperation = () =>
   BulkOperation.findOneAndUpdate(
     { status: 'queued' },
@@ -502,6 +507,7 @@ const cancelOperation = async ({ operationId, actor, reason = null, requestId = 
 module.exports = {
   createBulkOperation,
   getOperation,
+  listActionCatalogue,
   listOperations,
   processQueued,
   retryFailedItems,

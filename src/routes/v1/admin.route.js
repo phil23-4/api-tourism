@@ -27,6 +27,7 @@ const accountingRoute = require('./accounting.route');
 const router = express.Router();
 
 router.get('/summary', auth('manageUsers'), adminController.getSummary);
+router.get('/overview', auth(), adminController.getOverview);
 router.get(
   '/notifications',
   auth('manageUsers'),

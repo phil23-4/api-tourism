@@ -3,6 +3,8 @@ const mongoose = require('mongoose');
 const { Schema } = mongoose;
 const { toJSON, paginate } = require('./plugins');
 
+const SUPPORT_TICKET_STATUSES = ['new', 'open', 'pending', 'resolved', 'closed'];
+
 const requesterSchema = new Schema(
   {
     name: { type: String, trim: true, maxlength: 150, default: null },
@@ -24,7 +26,7 @@ const supportTicketSchema = new Schema(
     subject: { type: String, required: true, trim: true, maxlength: 200 },
     status: {
       type: String,
-      enum: ['new', 'open', 'pending', 'resolved', 'closed'],
+      enum: SUPPORT_TICKET_STATUSES,
       default: 'new',
       index: true,
     },
@@ -60,3 +62,4 @@ supportTicketSchema.index({ createdAt: -1 });
 
 const SupportTicket = mongoose.model('SupportTicket', supportTicketSchema);
 module.exports = SupportTicket;
+module.exports.SUPPORT_TICKET_STATUSES = SUPPORT_TICKET_STATUSES;

@@ -66,6 +66,8 @@ and an append-only audit trail.
 - One profile per user with photo upload and nested contact/emergency details.
 - Review reporting and an admin moderation queue with hide/restore status.
 - Admin dashboard summary and activity feed backed by the audit trail.
+- A permission-filtered operational overview for approvals, support, webhooks,
+  exports, and scheduled-job health, plus a discoverable bulk action catalogue.
 - Stripe Connect Express onboarding for guide/operator payout accounts.
 - Admin write workflows for failed notification retries, support-ticket replies,
   retained webhook replays, media asset references and orphan cleanup,

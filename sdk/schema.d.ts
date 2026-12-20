@@ -322,6 +322,74 @@ export interface EffectivePermissions {
   rights: string[];
 }
 
+export interface BulkActionDescriptor {
+  key: string;
+  label: string;
+  description: string | null;
+  resourceType: string;
+  /** Action-specific permissions in addition to route-level operations.read/operations.create. */
+  permissions: string[];
+  requiresApproval: (boolean | "conditional");
+  requiredApprovals: number;
+  approvalTtlHours: number;
+  maxItems: number;
+  supportsDryRun: boolean;
+  /** JSON Schema description derived from the Joi validator used at create time. */
+  selectionSchema: Record<string, unknown>;
+  /** JSON Schema description derived from the Joi validator used at create time. */
+  optionsSchema: Record<string, unknown>;
+}
+
+export interface AdminOverview {
+  generatedAt: string;
+  /** Only facets for which the caller has the matching read permission are present. */
+  counters: {
+    approvals?: {
+      pending?: number;
+      /** Pending approvals whose expiresAt is within the next 24 hours. */
+      expiringSoon?: number;
+    };
+    support?: {
+      /** Unassigned tickets in new, open, or pending status. */
+      unassigned?: number;
+      byStatus?: {
+        new?: number;
+        open?: number;
+        pending?: number;
+        resolved?: number;
+        closed?: number;
+      };
+    };
+    webhooks?: {
+      byStatus?: {
+        processing?: number;
+        processed?: number;
+        failed?: number;
+        ignored?: number;
+      };
+    };
+    exports?: {
+      byStatus?: {
+        queued?: number;
+        processing?: number;
+        completed?: number;
+        failed?: number;
+        expired?: number;
+      };
+    };
+    jobs?: {
+      byStatus?: {
+        healthy?: number;
+        running?: number;
+        stale?: number;
+        degraded?: number;
+        never_run?: number;
+      };
+      activeLocks?: number;
+    };
+  };
+}
+
 export interface PaginationMeta {
   page?: number;
   limit?: number;
