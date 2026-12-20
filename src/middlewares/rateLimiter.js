@@ -52,9 +52,27 @@ const uploadLimiter = rateLimit({
   handler: handler('Too many upload attempts, please try again later'),
 });
 
+const supportIntakeLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 20,
+  skipSuccessfulRequests: false,
+  skip: () => !isProduction(),
+  handler: handler('Too many support requests, please try again later'),
+});
+
+const publicAccessLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 120,
+  skipSuccessfulRequests: false,
+  skip: () => !isProduction(),
+  handler: handler('Too many public access attempts, please try again later'),
+});
+
 module.exports = {
   authLimiter,
   restoreLimiter,
   registerLimiter,
   uploadLimiter,
+  supportIntakeLimiter,
+  publicAccessLimiter,
 };

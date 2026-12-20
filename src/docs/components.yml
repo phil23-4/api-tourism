@@ -586,6 +586,177 @@ components:
           type: string
           nullable: true
 
+    PublicSupportMessage:
+      type: object
+      properties:
+        id:
+          type: string
+        direction:
+          type: string
+          enum: [inbound, outbound]
+        channel:
+          type: string
+        authorName:
+          type: string
+          nullable: true
+        subject:
+          type: string
+          nullable: true
+        body:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    PublicSupportTicket:
+      type: object
+      required: [id, reference, subject, category, status, requester, messages]
+      properties:
+        id:
+          type: string
+        reference:
+          type: string
+        subject:
+          type: string
+        category:
+          type: string
+          enum: [booking, payment, account, tour, other]
+        status:
+          type: string
+          enum: [new, open, pending, resolved, closed]
+        requester:
+          type: object
+          properties:
+            name:
+              type: string
+              nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        lastMessageAt:
+          type: string
+          format: date-time
+          nullable: true
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicSupportMessage'
+
+    TravellerInvoice:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Omitted from public share-link responses.
+        invoiceNumber:
+          type: string
+        booking:
+          type: string
+          description: Omitted from public share-link responses.
+        currency:
+          type: string
+          enum: [USD, ZiG]
+        status:
+          type: string
+        subtotalMinor:
+          type: integer
+        discountMinor:
+          type: integer
+        totalMinor:
+          type: integer
+        amountPaidMinor:
+          type: integer
+        creditedMinor:
+          type: integer
+        balanceMinor:
+          type: integer
+        billingName:
+          type: string
+          nullable: true
+        billingEmail:
+          type: string
+          format: email
+          description: Present only on owner-scoped responses.
+        lines:
+          type: array
+          items:
+            type: object
+            properties:
+              description:
+                type: string
+              quantity:
+                type: number
+              unitAmountMinor:
+                type: number
+              totalMinor:
+                type: number
+              kind:
+                type: string
+        dueAt:
+          type: string
+          format: date-time
+          nullable: true
+        issuedAt:
+          type: string
+          format: date-time
+        paidAt:
+          type: string
+          format: date-time
+          nullable: true
+        voidedAt:
+          type: string
+          format: date-time
+          nullable: true
+        creditNotes:
+          type: array
+          items:
+            type: object
+
+    InvoiceShareLink:
+      type: object
+      properties:
+        id:
+          type: string
+        invoiceId:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+        revokedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        active:
+          type: boolean
+        token:
+          type: string
+          description: Returned once when the link is created; never stored or listed.
+
+    InboxItem:
+      type: object
+      properties:
+        id:
+          type: string
+        announcementId:
+          type: string
+        title:
+          type: string
+        body:
+          type: string
+        deliveredAt:
+          type: string
+          format: date-time
+        readAt:
+          type: string
+          format: date-time
+          nullable: true
+
     PaginationMeta:
       type: object
       properties:

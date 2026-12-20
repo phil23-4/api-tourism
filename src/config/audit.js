@@ -111,6 +111,7 @@ const auditActions = [
   'support.ticket_created',
   'support.ticket_assigned',
   'support.ticket_status_changed',
+  'support.ticket_priority_changed',
   'support.reply_sent',
 
   // Webhooks, reconciliation, and jobs
@@ -162,6 +163,8 @@ const auditActions = [
   'gift_card.voided',
   'invoice.issued',
   'invoice.voided',
+  'invoice.share_created',
+  'invoice.share_revoked',
   'credit_note.issued',
   'deposit_schedule.created',
   'deposit_schedule.deposit_paid',
@@ -203,6 +206,7 @@ const auditResourceTypes = [
   'promo_code',
   'gift_card',
   'invoice',
+  'invoice_share_link',
   'credit_note',
   'deposit_schedule',
   'job_lock',

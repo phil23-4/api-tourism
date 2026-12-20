@@ -1,9 +1,10 @@
 /* eslint-disable no-param-reassign */
 const httpStatus = require('http-status');
 const mongoose = require('mongoose');
-const { Booking, CreditNote, Invoice } = require('../models');
+const { Booking, CreditNote, Invoice, InvoiceShareLink } = require('../models');
 const ApiError = require('../utils/ApiError');
 const auditService = require('./audit.service');
+const { createOpaqueToken, hashOpaqueToken } = require('../utils/opaqueToken');
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -259,6 +260,160 @@ const refreshForBooking = async ({ bookingId, actor = null }) => {
   return latest;
 };
 
+const creditNoteView = (note) => ({
+  creditNoteNumber: note.creditNoteNumber,
+  amountMinor: note.amountMinor,
+  currency: note.currency,
+  reason: note.reason,
+  status: note.status,
+  issuedAt: note.issuedAt,
+  voidedAt: note.voidedAt,
+});
+
+const travellerInvoiceView = (invoice, creditNotes = [], { includeBillingEmail = true } = {}) => ({
+  id: String(invoice._id),
+  invoiceNumber: invoice.invoiceNumber,
+  booking: String(invoice.booking && invoice.booking._id ? invoice.booking._id : invoice.booking),
+  currency: invoice.currency,
+  status: invoice.status,
+  subtotalMinor: invoice.subtotalMinor,
+  discountMinor: invoice.discountMinor,
+  totalMinor: invoice.totalMinor,
+  amountPaidMinor: invoice.amountPaidMinor,
+  creditedMinor: invoice.creditedMinor,
+  balanceMinor: invoice.balanceMinor,
+  lines: (invoice.lines || []).map((line) => ({
+    description: line.description,
+    quantity: line.quantity,
+    unitAmountMinor: line.unitAmountMinor,
+    totalMinor: line.totalMinor,
+    kind: line.kind,
+  })),
+  billingName: invoice.billingName,
+  ...(includeBillingEmail ? { billingEmail: invoice.billingEmail } : {}),
+  dueAt: invoice.dueAt,
+  issuedAt: invoice.issuedAt,
+  paidAt: invoice.paidAt,
+  voidedAt: invoice.voidedAt,
+  creditNotes: creditNotes.map(creditNoteView),
+});
+
+const ownedInvoice = async ({ invoiceId, userId }) => {
+  const invoice = await Invoice.findOne({ _id: invoiceId, user: userId });
+  if (!invoice) throw new ApiError(httpStatus.NOT_FOUND, 'Invoice not found', true, '', 'INVOICE_NOT_FOUND');
+  return invoice;
+};
+
+const getTravellerInvoice = async ({ invoiceId, userId }) => {
+  const invoice = await ownedInvoice({ invoiceId, userId });
+  const creditNotes = await CreditNote.find({ invoice: invoice._id, status: 'issued' }).sort({ createdAt: 1 });
+  return { invoice: travellerInvoiceView(invoice, creditNotes) };
+};
+
+const listTravellerInvoices = async ({ userId, status, currency, page = 1, limit = 25 } = {}) => {
+  const safePage = Math.max(1, Number(page) || 1);
+  const safeLimit = Math.min(100, Math.max(1, Number(limit) || 25));
+  const filter = { user: userId };
+  if (status) filter.status = status;
+  if (currency) filter.currency = currency;
+  const [results, totalResults] = await Promise.all([
+    Invoice.find(filter)
+      .sort({ issuedAt: -1, _id: -1 })
+      .skip((safePage - 1) * safeLimit)
+      .limit(safeLimit),
+    Invoice.countDocuments(filter),
+  ]);
+  return {
+    results: results.map((invoice) => travellerInvoiceView(invoice)),
+    page: safePage,
+    limit: safeLimit,
+    totalPages: Math.ceil(totalResults / safeLimit),
+    totalResults,
+  };
+};
+
+const shareLinkView = (link, now = new Date()) => ({
+  id: String(link._id),
+  invoiceId: String(link.invoice),
+  expiresAt: link.expiresAt,
+  revokedAt: link.revokedAt,
+  createdAt: link.createdAt,
+  active: !link.revokedAt && link.expiresAt > now,
+});
+
+const createInvoiceShareLink = async ({ invoiceId, userId, expiresInDays = 30, actor, requestId = null }) => {
+  const invoice = await ownedInvoice({ invoiceId, userId });
+  const token = createOpaqueToken();
+  const expiresAt = new Date(Date.now() + expiresInDays * MS_PER_DAY);
+  const link = await InvoiceShareLink.create({
+    invoice: invoice._id,
+    tokenHash: hashOpaqueToken(token),
+    expiresAt,
+    createdBy: actor ? actor._id || actor.id : userId,
+  });
+  await auditService.recordAuditSafe({
+    action: 'invoice.share_created',
+    resourceType: 'invoice_share_link',
+    resourceId: link._id,
+    actor,
+    requestId,
+    metadata: { invoice: invoice._id, invoiceNumber: invoice.invoiceNumber, expiresAt },
+  });
+  return { ...shareLinkView(link), token };
+};
+
+const listInvoiceShareLinks = async ({ invoiceId, userId }) => {
+  await ownedInvoice({ invoiceId, userId });
+  const links = await InvoiceShareLink.find({ invoice: invoiceId }).sort({ createdAt: -1, _id: -1 });
+  const now = new Date();
+  return { results: links.map((link) => shareLinkView(link, now)) };
+};
+
+const revokeInvoiceShareLink = async ({ invoiceId, userId, linkId, actor, requestId = null }) => {
+  const invoice = await ownedInvoice({ invoiceId, userId });
+  const link = await InvoiceShareLink.findOne({ _id: linkId, invoice: invoice._id });
+  if (!link) {
+    throw new ApiError(httpStatus.NOT_FOUND, 'Invoice share link not found', true, '', 'INVOICE_SHARE_NOT_FOUND');
+  }
+  if (!link.revokedAt) {
+    link.revokedAt = new Date();
+    await link.save();
+    await auditService.recordAuditSafe({
+      action: 'invoice.share_revoked',
+      resourceType: 'invoice_share_link',
+      resourceId: link._id,
+      actor,
+      requestId,
+      metadata: { invoice: invoice._id, invoiceNumber: invoice.invoiceNumber },
+    });
+  }
+  return shareLinkView(link);
+};
+
+const getSharedInvoiceByToken = async ({ token }) => {
+  const now = new Date();
+  const link = await InvoiceShareLink.findOne({
+    tokenHash: hashOpaqueToken(token),
+    revokedAt: null,
+    expiresAt: { $gt: now },
+  });
+  if (!link) {
+    throw new ApiError(httpStatus.NOT_FOUND, 'Invoice share link not found', true, '', 'INVOICE_SHARE_NOT_FOUND');
+  }
+  const invoice = await Invoice.findById(link.invoice);
+  if (!invoice) {
+    throw new ApiError(httpStatus.NOT_FOUND, 'Invoice share link not found', true, '', 'INVOICE_SHARE_NOT_FOUND');
+  }
+  const creditNotes = await CreditNote.find({ invoice: invoice._id, status: 'issued' }).sort({ createdAt: 1 });
+  const invoiceView = travellerInvoiceView(invoice, creditNotes, { includeBillingEmail: false });
+  delete invoiceView.id;
+  delete invoiceView.booking;
+  return {
+    invoice: invoiceView,
+    share: { expiresAt: link.expiresAt },
+  };
+};
+
 module.exports = {
   paidAmountForBooking,
   getInvoice,
@@ -267,4 +422,10 @@ module.exports = {
   voidInvoice,
   issueCreditNote,
   refreshForBooking,
+  getTravellerInvoice,
+  listTravellerInvoices,
+  createInvoiceShareLink,
+  listInvoiceShareLinks,
+  revokeInvoiceShareLink,
+  getSharedInvoiceByToken,
 };

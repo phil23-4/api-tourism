@@ -1,0 +1,404 @@
+paths:
+  /support/tickets:
+    post:
+      summary: Submit a public support request
+      description: >-
+        Anonymous callers must supply an email and receive a scoped access
+        token once. A valid bearer token links the ticket to that account.
+        Unknown fields such as status, assignee, and priority are stripped.
+      tags: [Support]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [subject, message]
+              properties:
+                subject:
+                  type: string
+                  minLength: 3
+                  maxLength: 200
+                category:
+                  type: string
+                  enum: [booking, payment, account, tour, other]
+                  default: other
+                message:
+                  type: string
+                  maxLength: 50000
+                name:
+                  type: string
+                  maxLength: 150
+                email:
+                  type: string
+                  format: email
+                  maxLength: 254
+                phone:
+                  type: string
+                  maxLength: 40
+      responses:
+        '201':
+          description: Ticket created; guests receive accessToken once
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  ticket:
+                    $ref: '#/components/schemas/PublicSupportTicket'
+                  accessToken:
+                    type: string
+                  accessTokenExpiresAt:
+                    type: string
+                    format: date-time
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          description: Public support rate limit reached
+
+  /support/tickets/{ticketId}:
+    get:
+      summary: Read a support ticket as its requester
+      description: Authorised by the signed-in owner or X-Support-Access-Token.
+      tags: [Support]
+      parameters:
+        - in: path
+          name: ticketId
+          required: true
+          schema:
+            type: string
+        - in: header
+          name: X-Support-Access-Token
+          schema:
+            type: string
+          description: Guest ticket token returned at creation; only its hash is stored.
+      responses:
+        '200':
+          description: Requester-visible ticket thread
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  ticket:
+                    $ref: '#/components/schemas/PublicSupportTicket'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /support/tickets/{ticketId}/messages:
+    post:
+      summary: Add a requester follow-up to a support ticket
+      tags: [Support]
+      parameters:
+        - in: path
+          name: ticketId
+          required: true
+          schema:
+            type: string
+        - in: header
+          name: X-Support-Access-Token
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body:
+                  type: string
+                  maxLength: 50000
+      responses:
+        '201':
+          description: Follow-up message recorded; resolved/pending/new tickets reopen to open
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  ticket:
+                    $ref: '#/components/schemas/PublicSupportTicket'
+                  message:
+                    $ref: '#/components/schemas/PublicSupportMessage'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Support ticket is closed
+
+  /users/me/invoices:
+    get:
+      summary: List the authenticated traveller's invoices
+      tags: [Invoices]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+        - in: query
+          name: currency
+          schema:
+            type: string
+            enum: [USD, ZiG]
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: Paginated owner-scoped invoices
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  invoices:
+                    type: object
+                    properties:
+                      results:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/TravellerInvoice'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /users/me/invoices/{invoiceId}:
+    get:
+      summary: Get one of the caller's invoices with issued credit notes
+      tags: [Invoices]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: invoiceId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Owner-scoped invoice snapshot
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  invoice:
+                    $ref: '#/components/schemas/TravellerInvoice'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /users/me/invoices/{invoiceId}/share-links:
+    get:
+      summary: List share-link metadata for the caller's invoice
+      tags: [Invoices]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: invoiceId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Link metadata without token material
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  results:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/InvoiceShareLink'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      summary: Create a revocable public invoice share link
+      tags: [Invoices]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: invoiceId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expiresInDays:
+                  type: integer
+                  minimum: 1
+                  maximum: 90
+                  default: 30
+      responses:
+        '201':
+          description: Link created; token is returned once
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  shareLink:
+                    $ref: '#/components/schemas/InvoiceShareLink'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /users/me/invoices/{invoiceId}/share-links/{shareId}:
+    delete:
+      summary: Revoke a share link for the caller's invoice
+      tags: [Invoices]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: invoiceId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: shareId
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Revoked (or already revoked)
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /public/invoices/{token}:
+    get:
+      summary: Read an invoice using a scoped share token
+      description: >-
+        The token is a high-entropy capability stored only as a SHA-256 hash.
+        Expired, revoked, or unknown tokens all return 404. Public responses
+        omit owner IDs, booking IDs, billing email, and link metadata.
+      tags: [Invoices]
+      parameters:
+        - in: path
+          name: token
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Redacted invoice snapshot and link expiry
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  invoice:
+                    $ref: '#/components/schemas/TravellerInvoice'
+                  share:
+                    type: object
+                    properties:
+                      expiresAt:
+                        type: string
+                        format: date-time
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /users/me/announcements:
+    get:
+      summary: List the caller's announcement inbox
+      tags: [Notifications]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: cursor
+          schema:
+            type: string
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          description: Cursor-paginated announcement deliveries and total unread count
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  results:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/InboxItem'
+                  nextCursor:
+                    type: string
+                    nullable: true
+                  unreadCount:
+                    type: integer
+                    minimum: 0
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /users/me/announcements/{announcementId}/read:
+    post:
+      summary: Mark a delivered announcement as read
+      tags: [Notifications]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: announcementId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Idempotent read state with the caller's unread count
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  delivery:
+                    $ref: '#/components/schemas/InboxItem'
+                  unreadCount:
+                    type: integer
+                    minimum: 0
+        '404':
+          $ref: '#/components/responses/NotFound'

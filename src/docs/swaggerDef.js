@@ -53,6 +53,8 @@ const swaggerDef = {
     { name: 'Security', description: 'MFA, admin IP allowlist, session policy, and audit controls' },
     { name: 'Roles', description: 'Built-in and custom role management' },
     { name: 'Analytics', description: 'Revenue, conversion, refund, and guide-earnings reporting' },
+    { name: 'Support', description: 'Public support intake and requester access' },
+    { name: 'Invoices', description: 'Traveller invoice access and share links' },
   ],
 };
 
