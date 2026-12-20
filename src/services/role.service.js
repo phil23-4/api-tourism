@@ -1,8 +1,29 @@
-const { Role } = require('../models');
+const httpStatus = require('http-status');
+const { Role, User } = require('../models');
 const { roleRights, builtInRoleDefinitions } = require('../config/roles');
-const { permissions, permissionGroups } = require('../config/permissions');
+const { permissions, permissionGroups, PERMISSION_SET } = require('../config/permissions');
+const ApiError = require('../utils/ApiError');
+
+const builtInRoles = new Map(builtInRoleDefinitions.map((definition) => [definition.key, definition]));
 
 const toPermissionSet = (values = []) => new Set(values.filter(Boolean));
+const combinePermissions = (key, storedPermissions = []) => [
+  ...new Set([...(roleRights.get(key) || []), ...storedPermissions]),
+];
+
+const roleCanManageRoles = (rolePermissions = []) =>
+  rolePermissions.includes('roles.manage') || rolePermissions.includes('manageUsers');
+
+const invalidPermissions = (message = 'permissions must be unique and use the permission catalogue') =>
+  new ApiError(httpStatus.BAD_REQUEST, message, true, '', 'INVALID_ROLE_PERMISSIONS');
+
+const normalizePermissions = (value) => {
+  if (!Array.isArray(value) || new Set(value).size !== value.length) throw invalidPermissions();
+  if (value.some((permission) => typeof permission !== 'string' || !PERMISSION_SET.has(permission))) {
+    throw invalidPermissions();
+  }
+  return value;
+};
 
 /**
  * Resolve the effective permissions for a role key.
@@ -18,8 +39,7 @@ const toPermissionSet = (values = []) => new Set(values.filter(Boolean));
 const getGrantedPermissions = async (roleKey) => {
   if (!roleKey) return new Set();
   const role = await Role.findOne({ key: roleKey }).select('permissions').lean();
-  const staticRights = roleRights.get(roleKey) || [];
-  return toPermissionSet([...staticRights, ...((role && role.permissions) || [])]);
+  return toPermissionSet(combinePermissions(roleKey, (role && role.permissions) || []));
 };
 
 /**
@@ -28,6 +48,45 @@ const getGrantedPermissions = async (roleKey) => {
  * @returns {Promise<Set<string>>}
  */
 const getUserPermissions = async (user) => getGrantedPermissions(user && user.role);
+
+const actorPermissions = async (actor) => {
+  if (!actor) return new Set();
+  return getUserPermissions(actor);
+};
+
+const assertActorCanGrant = async (actor, targetPermissions) => {
+  if (!actor) return;
+  const granted = await actorPermissions(actor);
+  const missing = targetPermissions
+    .filter((permission) => PERMISSION_SET.has(permission))
+    .filter((permission) => !granted.has(permission));
+  if (missing.length) {
+    throw new ApiError(
+      httpStatus.FORBIDDEN,
+      'You cannot grant permissions you do not hold',
+      true,
+      '',
+      'ROLE_PERMISSION_ESCALATION'
+    );
+  }
+};
+
+const assertActorCanManage = async (actor, targetPermissions) => {
+  if (!actor) return;
+  const granted = await actorPermissions(actor);
+  const missing = targetPermissions
+    .filter((permission) => PERMISSION_SET.has(permission))
+    .filter((permission) => !granted.has(permission));
+  if (missing.length) {
+    throw new ApiError(
+      httpStatus.FORBIDDEN,
+      'You cannot manage a role with permissions you do not hold',
+      true,
+      '',
+      'ROLE_PERMISSION_ESCALATION'
+    );
+  }
+};
 
 /**
  * @param {{role?: string}|null} user
@@ -39,11 +98,6 @@ const userHasPermissions = async (user, requiredPermissions = []) => {
   return requiredPermissions.every((permission) => granted.has(permission));
 };
 
-/**
- * Create or synchronize the built-in Role documents. Built-in roles are
- * intentionally immutable through the role service; this is the only writer.
- * @returns {Promise<void>}
- */
 const ensureBuiltInRoles = async () => {
   const operations = builtInRoleDefinitions.map((definition) => ({
     updateOne: {
@@ -64,17 +118,49 @@ const ensureBuiltInRoles = async () => {
   try {
     await Role.bulkWrite(operations, { ordered: false });
   } catch (error) {
-    // Two application instances can seed concurrently. The unique role key
-    // makes one upsert win; the other only needs to observe the existing row.
     const writeErrors = (error.writeErrors || []).map((entry) => entry.code || (entry.err && entry.err.code));
     if (error.code !== 11000 && !writeErrors.length) throw error;
     if (writeErrors.some((code) => code && code !== 11000)) throw error;
   }
 };
 
+const toRoleView = (key, doc = null, userCount = 0) => {
+  const definition = builtInRoles.get(key);
+  const rolePermissions = doc ? combinePermissions(key, doc.permissions || []) : [...(roleRights.get(key) || [])];
+  return {
+    id: doc ? doc._id : key,
+    key,
+    name: doc ? doc.name : definition && definition.name,
+    description: doc ? doc.description : definition && definition.description,
+    permissions: rolePermissions,
+    isSystem: Boolean((doc && doc.isSystem) || definition),
+    version: doc ? doc.version : 1,
+    userCount,
+    createdAt: doc ? doc.createdAt : null,
+    updatedAt: doc ? doc.updatedAt : null,
+  };
+};
+
+const getRole = async (key) => {
+  const doc = await Role.findOne({ key }).lean();
+  if (!doc && !builtInRoles.has(key)) {
+    throw new ApiError(httpStatus.NOT_FOUND, 'Role not found', true, '', 'ROLE_NOT_FOUND');
+  }
+  const userCount = await User.countDocuments({ role: key });
+  return toRoleView(key, doc, userCount);
+};
+
 const listRoles = async () => {
-  const roles = await Role.find().sort({ isSystem: -1, key: 1 }).lean();
-  return roles;
+  const docs = await Role.find().lean();
+  const byKey = new Map(docs.map((doc) => [doc.key, doc]));
+  const keys = [...new Set([...builtInRoles.keys(), ...docs.map((doc) => doc.key)])];
+  const withCounts = await Promise.all(
+    keys.map(async (key) => toRoleView(key, byKey.get(key), await User.countDocuments({ role: key })))
+  );
+  return withCounts.sort((left, right) => {
+    if (left.isSystem !== right.isSystem) return left.isSystem ? -1 : 1;
+    return left.key.localeCompare(right.key);
+  });
 };
 
 const getPermissionCatalogue = () => ({
@@ -82,11 +168,112 @@ const getPermissionCatalogue = () => ({
   permissions,
 });
 
+const roleExists = async (key) => {
+  if (!key) return false;
+  if (roleRights.has(key)) return true;
+  return Boolean(await Role.exists({ key }));
+};
+
+const getManagerRoleKeys = async () => {
+  const configured = await Role.find().select('key permissions').lean();
+  const keys = new Set(['admin']);
+  configured.forEach((role) => {
+    if (roleCanManageRoles(combinePermissions(role.key, role.permissions || []))) keys.add(role.key);
+  });
+  if (roleCanManageRoles(roleRights.get('admin') || [])) keys.add('admin');
+  return [...keys];
+};
+
+const createRole = async ({ key, name, description = null, permissions: rolePermissions = [], actor }) => {
+  if (key === 'permissions') {
+    throw new ApiError(httpStatus.BAD_REQUEST, 'Role key is reserved', true, '', 'ROLE_KEY_RESERVED');
+  }
+  if (builtInRoles.has(key) || (await Role.exists({ key }))) {
+    throw new ApiError(httpStatus.CONFLICT, 'Role already exists', true, '', 'ROLE_ALREADY_EXISTS');
+  }
+  const normalizedPermissions = normalizePermissions(rolePermissions);
+  await assertActorCanGrant(actor, normalizedPermissions);
+  return Role.create({
+    key,
+    name,
+    description,
+    permissions: normalizedPermissions,
+    isSystem: false,
+    createdBy: actor ? actor._id || actor.id : null,
+    updatedBy: actor ? actor._id || actor.id : null,
+  });
+};
+
+const assertLastRoleManagerRemains = async ({ editingKey, nextPermissions, hadManagerAccess }) => {
+  if (!hadManagerAccess || roleCanManageRoles(nextPermissions)) return;
+  const roleUsers = await User.countDocuments({ role: editingKey });
+  if (!roleUsers) return;
+  const managerKeys = (await getManagerRoleKeys()).filter((key) => key !== editingKey);
+  const otherManagers = managerKeys.length ? await User.countDocuments({ role: { $in: managerKeys } }) : 0;
+  if (!otherManagers) {
+    throw new ApiError(httpStatus.CONFLICT, 'At least one role manager must remain', true, '', 'LAST_ROLE_MANAGER');
+  }
+};
+
+const updateRole = async (key, updates = {}, actor = null) => {
+  if (builtInRoles.has(key)) {
+    throw new ApiError(httpStatus.CONFLICT, 'Built-in roles are immutable', true, '', 'SYSTEM_ROLE_IMMUTABLE');
+  }
+  const role = await Role.findOne({ key });
+  if (!role) throw new ApiError(httpStatus.NOT_FOUND, 'Role not found', true, '', 'ROLE_NOT_FOUND');
+  if (role.isSystem) {
+    throw new ApiError(httpStatus.CONFLICT, 'Built-in roles are immutable', true, '', 'SYSTEM_ROLE_IMMUTABLE');
+  }
+  await assertActorCanManage(actor, role.permissions || []);
+  const nextPermissions =
+    updates.permissions === undefined ? role.permissions || [] : normalizePermissions(updates.permissions);
+  await assertActorCanGrant(actor, nextPermissions);
+  await assertLastRoleManagerRemains({
+    editingKey: key,
+    nextPermissions,
+    hadManagerAccess: roleCanManageRoles(role.permissions || []),
+  });
+  if (updates.name !== undefined) role.name = updates.name;
+  if (updates.description !== undefined) role.description = updates.description;
+  if (updates.permissions !== undefined) role.permissions = nextPermissions;
+  role.version = (role.version || 1) + 1;
+  role.updatedBy = actor ? actor._id || actor.id : null;
+  await role.save();
+  return role;
+};
+
+const deleteRole = async (key, actor = null) => {
+  if (builtInRoles.has(key)) {
+    throw new ApiError(httpStatus.CONFLICT, 'Built-in roles cannot be deleted', true, '', 'SYSTEM_ROLE_IMMUTABLE');
+  }
+  const role = await Role.findOne({ key });
+  if (!role) throw new ApiError(httpStatus.NOT_FOUND, 'Role not found', true, '', 'ROLE_NOT_FOUND');
+  if (role.isSystem) {
+    throw new ApiError(httpStatus.CONFLICT, 'Built-in roles cannot be deleted', true, '', 'SYSTEM_ROLE_IMMUTABLE');
+  }
+  await assertActorCanManage(actor, role.permissions || []);
+  const assigned = await User.exists({ role: key });
+  if (assigned) {
+    throw new ApiError(httpStatus.CONFLICT, 'Role is assigned to users', true, '', 'ROLE_IN_USE');
+  }
+  await Role.deleteOne({ _id: role._id });
+  return role;
+};
+
 module.exports = {
   getGrantedPermissions,
   getUserPermissions,
   userHasPermissions,
   ensureBuiltInRoles,
   listRoles,
+  getRole,
+  createRole,
+  updateRole,
+  deleteRole,
   getPermissionCatalogue,
+  roleExists,
+  roleCanManageRoles,
+  getManagerRoleKeys,
+  assertActorCanGrant,
+  assertActorCanManage,
 };

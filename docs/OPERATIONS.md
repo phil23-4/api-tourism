@@ -202,6 +202,25 @@ Behavior to expect:
   proceeds.
 - Audit events expire automatically via TTL after `AUDIT_RETENTION_DAYS`.
 
+## Admin security operation notes
+
+- **MFA**: enroll through `POST /v1/auth/mfa/setup` and
+  `POST /v1/auth/mfa/confirm`, storing the one-time recovery codes offline.
+  Changing `MFA_ENCRYPTION_KEY` (or the fallback `JWT_SECRET`) invalidates
+  existing TOTP secrets and recovery-code hashes, so plan a re-enrollment of
+  administrators when rotating it.
+- **Break-glass access**: if the admin IP allowlist is enabled and an
+  administrator loses network access, add the trusted office/VPN CIDR to
+  `ADMIN_IP_ALLOWLIST_STATIC_CIDRS` and restart the API. The static CIDRs are
+  combined with the database policy and are not editable through the API.
+- **Audit retention**: changing `audit.retentionDays` through
+  `/v1/admin/security/policy` recalculates `expireAt` for existing events
+  relative to their `createdAt`. This can make events older than the new
+  retention window eligible for MongoDB TTL removal almost immediately.
+- **Audit exports**: dedicated audit exports use the normal exports worker;
+  schedule `scripts/process-exports.js` and download completed files through
+  `/v1/admin/exports/:exportId/download` before `EXPORT_RETENTION_DAYS`.
+
 ## Payments and webhooks
 
 Enable payments only after the provider credentials and public callback URLs are

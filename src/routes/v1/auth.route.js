@@ -10,6 +10,17 @@ const router = express.Router();
 
 router.post('/register', registerLimiter, validate(authValidation.register), authController.register);
 router.post('/login', validate(authValidation.login), authController.login);
+router.post('/mfa/verify', validate(authValidation.verifyMfa), authController.verifyMfa);
+router.get('/mfa/status', auth(), authController.getMfaStatus);
+router.post('/mfa/setup', auth(), validate(authValidation.mfaPassword), authController.setupMfa);
+router.post('/mfa/confirm', auth(), validate(authValidation.mfaCode), authController.confirmMfa);
+router.post('/mfa/disable', auth(), validate(authValidation.mfaPasswordAndCode), authController.disableMfa);
+router.post(
+  '/mfa/recovery-codes',
+  auth(),
+  validate(authValidation.mfaPasswordAndCode),
+  authController.regenerateRecoveryCodes
+);
 router.post('/logout', validate(authValidation.logout), authController.logout);
 router.post('/refresh-tokens', validate(authValidation.refreshTokens), authController.refreshTokens);
 router.post('/forgot-password', validate(authValidation.forgotPassword), authController.forgotPassword);
@@ -142,6 +153,22 @@ module.exports = router;
  *                   $ref: '#/components/schemas/User'
  *                 tokens:
  *                   $ref: '#/components/schemas/AuthTokens'
+ *       "202":
+ *         description: MFA challenge is required before tokens are issued
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 status:
+ *                   type: string
+ *                 mfaRequired:
+ *                   type: boolean
+ *                 mfaToken:
+ *                   type: string
+ *                 expiresAt:
+ *                   type: string
+ *                   format: date-time
  *       "401":
  *         description: Invalid email or password
  *         content:

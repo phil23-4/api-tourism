@@ -37,8 +37,11 @@ describe('User model', () => {
       await expect(new User(newUser).validate()).rejects.toThrow();
     });
 
-    test('should throw a validation error if role is unknown', async () => {
-      newUser.role = 'invalid';
+    test('should accept custom role keys while rejecting malformed identifiers', async () => {
+      newUser.role = 'supportAgent';
+      await expect(new User(newUser).validate()).resolves.toBeUndefined();
+
+      newUser.role = 'Invalid Role!';
       await expect(new User(newUser).validate()).rejects.toThrow();
     });
   });

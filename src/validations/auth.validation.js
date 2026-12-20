@@ -85,6 +85,32 @@ const revokeAllSessions = {
   }),
 };
 
+const verifyMfa = {
+  body: Joi.object().keys({
+    mfaToken: Joi.string().required(),
+    code: Joi.string().trim().required().max(64),
+  }),
+};
+
+const mfaPassword = {
+  body: Joi.object().keys({
+    password: Joi.string().required(),
+  }),
+};
+
+const mfaCode = {
+  body: Joi.object().keys({
+    code: Joi.string().trim().required().max(64),
+  }),
+};
+
+const mfaPasswordAndCode = {
+  body: Joi.object().keys({
+    password: Joi.string().required(),
+    code: Joi.string().trim().required().max(64),
+  }),
+};
+
 module.exports = {
   register,
   login,
@@ -98,4 +124,8 @@ module.exports = {
   changePassword,
   revokeSession,
   revokeAllSessions,
+  verifyMfa,
+  mfaPassword,
+  mfaCode,
+  mfaPasswordAndCode,
 };

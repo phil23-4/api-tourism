@@ -1,0 +1,357 @@
+paths:
+  /auth/mfa/verify:
+    post:
+      summary: Complete an MFA login challenge
+      tags: [Security]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mfaToken, code]
+              properties:
+                mfaToken:
+                  type: string
+                code:
+                  type: string
+      responses:
+        '200':
+          description: Login completed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+                  tokens:
+                    $ref: '#/components/schemas/AuthTokens'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /auth/mfa/status:
+    get:
+      summary: Get the caller's MFA status
+      tags: [Security]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Enrollment and remaining recovery-code count
+
+  /auth/mfa/setup:
+    post:
+      summary: Start TOTP setup
+      tags: [Security]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password:
+                  type: string
+                  format: password
+      responses:
+        '200':
+          description: TOTP secret and otpauth URI
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /auth/mfa/confirm:
+    post:
+      summary: Confirm TOTP setup
+      tags: [Security]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code:
+                  type: string
+      responses:
+        '200':
+          description: MFA enabled and one-time recovery codes returned
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /auth/mfa/disable:
+    post:
+      summary: Disable MFA
+      tags: [Security]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password, code]
+              properties:
+                password:
+                  type: string
+                  format: password
+                code:
+                  type: string
+      responses:
+        '200':
+          description: MFA disabled
+        '409':
+          description: MFA is required for this role by policy
+
+  /auth/mfa/recovery-codes:
+    post:
+      summary: Regenerate recovery codes
+      tags: [Security]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password, code]
+              properties:
+                password:
+                  type: string
+                  format: password
+                code:
+                  type: string
+      responses:
+        '200':
+          description: New one-time recovery codes
+
+  /admin/security/policy:
+    get:
+      summary: Get the security policy
+      tags: [Security]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: MFA, admin IP, session, and audit settings
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    patch:
+      summary: Update security policy settings
+      tags: [Security]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                mfa:
+                  type: object
+                  properties:
+                    requiredRoles:
+                      type: array
+                      items:
+                        type: string
+                    challengeExpiryMinutes:
+                      type: integer
+                      minimum: 1
+                      maximum: 30
+                    maxAttempts:
+                      type: integer
+                      minimum: 1
+                      maximum: 10
+                adminIpAllowlist:
+                  type: object
+                  properties:
+                    enabled:
+                      type: boolean
+                    cidrs:
+                      type: array
+                      items:
+                        type: string
+                    roles:
+                      type: array
+                      items:
+                        type: string
+                session:
+                  type: object
+                  properties:
+                    accessTokenMinutes:
+                      type: integer
+                      minimum: 5
+                      maximum: 720
+                    refreshTokenDays:
+                      type: integer
+                      minimum: 1
+                      maximum: 365
+                    idleTimeoutMinutes:
+                      type: integer
+                      minimum: 0
+                      maximum: 10080
+                    maxActiveSessions:
+                      type: integer
+                      minimum: 0
+                      maximum: 100
+                audit:
+                  type: object
+                  properties:
+                    retentionDays:
+                      type: integer
+                      minimum: 1
+                      maximum: 3650
+      responses:
+        '200':
+          description: Updated security policy
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/security/audit-exports:
+    post:
+      summary: Queue an audit-event export
+      tags: [Security]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                format:
+                  type: string
+                  enum: [csv, jsonl]
+                filters:
+                  type: object
+      responses:
+        '202':
+          description: Export job queued
+
+  /admin/roles:
+    get:
+      summary: List roles and user counts
+      tags: [Roles]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Built-in and custom roles
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      summary: Create a custom role
+      tags: [Roles]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [key, name]
+              properties:
+                key:
+                  type: string
+                  pattern: '^[a-z][a-zA-Z0-9_-]{1,63}$'
+                name:
+                  type: string
+                description:
+                  type: string
+                permissions:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '201':
+          description: Role created
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: Role already exists
+
+  /admin/roles/permissions:
+    get:
+      summary: Get the grouped permission catalogue
+      tags: [Roles]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Permission groups and definitions
+
+  /admin/roles/{roleKey}:
+    get:
+      summary: Get a role
+      tags: [Roles]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: roleKey
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Role details
+    patch:
+      summary: Update a custom role
+      tags: [Roles]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: roleKey
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                description:
+                  type: string
+                permissions:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: Role updated
+        '409':
+          description: Built-in roles are immutable
+    delete:
+      summary: Delete an unassigned custom role
+      tags: [Roles]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: roleKey
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Role deleted
+        '409':
+          description: Built-in or assigned role

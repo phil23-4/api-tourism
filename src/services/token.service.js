@@ -6,6 +6,7 @@ const mongoose = require('mongoose');
 const config = require('../config/config');
 const ApiError = require('../utils/ApiError');
 const userService = require('./user.service');
+const securityPolicyService = require('./securityPolicy.service');
 const { Token, User } = require('../models');
 const { tokenTypes } = require('../config/tokens');
 
@@ -107,8 +108,9 @@ const isTokenPasswordCurrent = (token, user) => {
  * @returns {Promise<Object>}
  */
 const generateAuthTokens = async (user, context = {}) => {
-  const accessTokenExpires = moment().add(config.jwt.accessExpirationMinutes, 'minutes');
-  const refreshTokenExpires = moment().add(config.jwt.refreshExpirationDays, 'days');
+  const sessionPolicy = await securityPolicyService.getSessionPolicy();
+  const accessTokenExpires = moment().add(sessionPolicy.accessTokenMinutes, 'minutes');
+  const refreshTokenExpires = moment().add(sessionPolicy.refreshTokenDays, 'days');
   const sessionId = context.sessionId || new mongoose.Types.ObjectId();
   const sid = sessionId.toString();
   const accessToken = generateToken(user.id, accessTokenExpires, tokenTypes.ACCESS, undefined, user.passwordChangedAt, {
@@ -136,6 +138,25 @@ const generateAuthTokens = async (user, context = {}) => {
     },
     { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
   );
+
+  if (sessionPolicy.maxActiveSessions > 0) {
+    const activeSessions = await Token.find({
+      user: user.id,
+      type: tokenTypes.REFRESH,
+      expires: { $gt: new Date() },
+    })
+      .sort({ lastUsedAt: -1, createdAt: -1 })
+      .select('_id')
+      .lean();
+    const keepOthers = Math.max(0, sessionPolicy.maxActiveSessions - 1);
+    const stale = activeSessions
+      .filter((active) => String(active._id) !== sid)
+      .slice(keepOthers)
+      .map((active) => active._id);
+    if (stale.length) {
+      await Token.deleteMany({ _id: { $in: stale }, user: user.id, type: tokenTypes.REFRESH });
+    }
+  }
 
   return {
     access: {

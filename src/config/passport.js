@@ -38,9 +38,13 @@ const jwtVerify = async (payload, done) => {
         type: tokenTypes.REFRESH,
         blacklisted: false,
         expires: { $gt: new Date() },
-      }).select('_id');
+      }).select('_id lastUsedAt createdAt expires');
       if (!session) {
         return done(null, false);
+      }
+      if (user.$locals) {
+        user.$locals.sessionLastUsedAt = session.lastUsedAt || null;
+        user.$locals.sessionCreatedAt = session.createdAt || null;
       }
     }
     if (user.$locals) user.$locals.sessionId = payload.sid || null;

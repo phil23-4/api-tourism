@@ -1,6 +1,7 @@
 const express = require('express');
 const auth = require('../../middlewares/auth');
 const validate = require('../../middlewares/validate');
+const authorize = require('../../middlewares/authorize');
 const userValidation = require('../../validations/user.validation');
 const userController = require('../../controllers/user.controller');
 const profileRoute = require('./profile.route');
@@ -20,7 +21,13 @@ router
   .post(auth('manageUsers'), validate(userValidation.createUser), userController.createUser)
   .get(auth('getUsers'), validate(userValidation.getUsers), userController.getUsers);
 
-router.patch('/:userId/role', auth('manageUsers'), validate(userValidation.updateUserRole), userController.updateUserRole);
+router.patch(
+  '/:userId/role',
+  auth(),
+  authorize('roles.manage'),
+  validate(userValidation.updateUserRole),
+  userController.updateUserRole
+);
 router.post(
   '/:userId/reset-password',
   auth('manageUsers'),

@@ -2,7 +2,17 @@ const httpStatus = require('http-status');
 const catchAsync = require('../utils/catchAsync');
 const ApiError = require('../utils/ApiError');
 const logger = require('../config/logger');
-const { authService, userService, tokenService, emailService, softDeleteService, auditService } = require('../services');
+const {
+  authService,
+  userService,
+  tokenService,
+  emailService,
+  softDeleteService,
+  auditService,
+  sessionService,
+  securityPolicyService,
+  mfaService,
+} = require('../services');
 const { Token } = require('../models');
 const { tokenTypes } = require('../config/tokens');
 
@@ -123,6 +133,40 @@ const login = catchAsync(async (req, res) => {
     }
     throw error;
   }
+  const policy = await securityPolicyService.getPolicy();
+  if (!securityPolicyService.isIpAllowedByPolicy(policy, user.role, req.ip)) {
+    await auditService.recordAuditSafe({
+      action: 'security.ip_access_denied',
+      resourceType: 'user',
+      resourceId: user._id,
+      actor: user,
+      requestId: req.id,
+      metadata: { ...sessionContext(req), stage: 'login' },
+    });
+    throw new ApiError(
+      httpStatus.FORBIDDEN,
+      'Admin access is not allowed from this IP address',
+      true,
+      '',
+      'ADMIN_IP_DENIED'
+    );
+  }
+
+  const mfa = await mfaService.getStatus(user._id);
+  if (mfa.enabled) {
+    const challenge = await mfaService.createLoginChallenge({
+      user,
+      context: sessionContext(req),
+      requestId: req.id,
+    });
+    return res.status(httpStatus.ACCEPTED).send({
+      status: 'success',
+      mfaRequired: true,
+      mfaToken: challenge.mfaToken,
+      expiresAt: challenge.expiresAt,
+    });
+  }
+
   const tokens = await tokenService.generateAuthTokens(user, sessionContext(req));
   await auditService.recordAuditSafe({
     action: 'auth.login_succeeded',
@@ -130,9 +174,91 @@ const login = catchAsync(async (req, res) => {
     resourceId: user._id,
     actor: user,
     requestId: req.id,
-    metadata: sessionContext(req),
+    metadata: { ...sessionContext(req), mfa: false },
+  });
+  const mfaEnrollmentRequired = policy.mfa.requiredRoles.includes(user.role);
+  return res.send({ user, tokens, ...(mfaEnrollmentRequired ? { mfaEnrollmentRequired: true } : {}) });
+});
+
+const verifyMfa = catchAsync(async (req, res) => {
+  const { user, method } = await mfaService.verifyLoginChallenge({
+    mfaToken: req.body.mfaToken,
+    code: req.body.code,
+    requestId: req.id,
+  });
+  const policy = await securityPolicyService.getPolicy();
+  if (!securityPolicyService.isIpAllowedByPolicy(policy, user.role, req.ip)) {
+    await auditService.recordAuditSafe({
+      action: 'security.ip_access_denied',
+      resourceType: 'user',
+      resourceId: user._id,
+      actor: user,
+      requestId: req.id,
+      metadata: { ...sessionContext(req), stage: 'mfa_verify' },
+    });
+    throw new ApiError(
+      httpStatus.FORBIDDEN,
+      'Admin access is not allowed from this IP address',
+      true,
+      '',
+      'ADMIN_IP_DENIED'
+    );
+  }
+  const tokens = await tokenService.generateAuthTokens(user, sessionContext(req));
+  await auditService.recordAuditSafe({
+    action: 'auth.login_succeeded',
+    resourceType: 'user',
+    resourceId: user._id,
+    actor: user,
+    requestId: req.id,
+    metadata: { ...sessionContext(req), mfa: true, method },
   });
   res.send({ user, tokens });
+});
+
+const getMfaStatus = catchAsync(async (req, res) => {
+  const status = await mfaService.getStatus(req.user._id);
+  res.status(httpStatus.OK).json({ status: 'success', mfa: status });
+});
+
+const setupMfa = catchAsync(async (req, res) => {
+  const setup = await mfaService.startSetup({ user: req.user, password: req.body.password });
+  res.status(httpStatus.OK).json({ status: 'success', ...setup });
+});
+
+const confirmMfa = catchAsync(async (req, res) => {
+  const { recoveryCodes } = await mfaService.confirmSetup({
+    user: req.user,
+    code: req.body.code,
+    requestId: req.id,
+  });
+  const revokedSessions = await sessionService.revokeAllSessions(req.user._id, {
+    exceptSessionId: req.auth ? req.auth.sessionId : null,
+  });
+  res.status(httpStatus.OK).json({ status: 'success', enabled: true, recoveryCodes, revokedSessions });
+});
+
+const disableMfa = catchAsync(async (req, res) => {
+  const result = await mfaService.disable({
+    user: req.user,
+    password: req.body.password,
+    code: req.body.code,
+    requestId: req.id,
+  });
+  const revokedSessions = await sessionService.revokeAllSessions(req.user._id, {
+    exceptSessionId: req.auth ? req.auth.sessionId : null,
+  });
+  res.status(httpStatus.OK).json({ status: 'success', enabled: false, method: result.method, revokedSessions });
+});
+
+const regenerateRecoveryCodes = catchAsync(async (req, res) => {
+  const { recoveryCodes } = await mfaService.regenerateRecoveryCodes({
+    user: req.user,
+    password: req.body.password,
+    code: req.body.code,
+    requestId: req.id,
+  });
+  res.status(httpStatus.OK).json({ status: 'success', recoveryCodes });
 });
 
 const logout = catchAsync(async (req, res) => {
@@ -299,6 +425,12 @@ const changePassword = catchAsync(async (req, res) => {
 module.exports = {
   register,
   login,
+  verifyMfa,
+  getMfaStatus,
+  setupMfa,
+  confirmMfa,
+  disableMfa,
+  regenerateRecoveryCodes,
   logout,
   refreshTokens,
   forgotPassword,

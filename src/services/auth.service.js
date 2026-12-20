@@ -4,7 +4,9 @@ const config = require('../config/config');
 const tokenService = require('./token.service');
 const userService = require('./user.service');
 const auditService = require('./audit.service');
-const { Token, User } = require('../models/index');
+const securityPolicyService = require('./securityPolicy.service');
+const sessionService = require('./session.service');
+const { MfaChallenge, Token, User } = require('../models/index');
 const ApiError = require('../utils/ApiError');
 const { tokenTypes } = require('../config/tokens');
 
@@ -75,24 +77,39 @@ const revokeOnRefreshReuse = async (refreshToken, requestId) => {
  * @returns {Promise<Object>}
  */
 const refreshAuth = async (refreshToken, context = {}) => {
+  let refreshTokenDoc;
   try {
-    const refreshTokenDoc = await tokenService.verifyToken(refreshToken, tokenTypes.REFRESH);
-    const user = await userService.getUserById(refreshTokenDoc.user);
-    if (!user) {
-      throw new Error();
-    }
-    if (!tokenService.isTokenPasswordCurrent(refreshToken, user)) {
-      throw new Error();
-    }
-    const tokens = await tokenService.generateAuthTokens(user, {
-      ...context,
-      sessionId: refreshTokenDoc._id,
-    });
-    return { tokens, user, sessionId: refreshTokenDoc._id };
+    refreshTokenDoc = await tokenService.verifyToken(refreshToken, tokenTypes.REFRESH);
   } catch (error) {
     await revokeOnRefreshReuse(refreshToken, context.requestId).catch(() => {});
     throw new ApiError(httpStatus.UNAUTHORIZED, 'Please authenticate');
   }
+  const user = await User.findById(refreshTokenDoc.user);
+  if (!user || !tokenService.isTokenPasswordCurrent(refreshToken, user)) {
+    await refreshTokenDoc.deleteOne();
+    throw new ApiError(httpStatus.UNAUTHORIZED, 'Please authenticate');
+  }
+
+  const policy = await securityPolicyService.getPolicy();
+  if (sessionService.isIdleExpired(refreshTokenDoc, policy.session.idleTimeoutMinutes)) {
+    await refreshTokenDoc.deleteOne();
+    throw new ApiError(httpStatus.UNAUTHORIZED, 'Session expired due to inactivity', true, '', 'SESSION_IDLE_TIMEOUT');
+  }
+  if (!securityPolicyService.isIpAllowedByPolicy(policy, user.role, context.ipAddress)) {
+    throw new ApiError(
+      httpStatus.FORBIDDEN,
+      'Admin access is not allowed from this IP address',
+      true,
+      '',
+      'ADMIN_IP_DENIED'
+    );
+  }
+
+  const tokens = await tokenService.generateAuthTokens(user, {
+    ...context,
+    sessionId: refreshTokenDoc._id,
+  });
+  return { tokens, user, sessionId: refreshTokenDoc._id };
 };
 
 /**
@@ -114,6 +131,7 @@ const resetPassword = async (resetPasswordToken, newPassword) => {
       user: user.id,
       type: { $in: [tokenTypes.REFRESH, tokenTypes.RESET_PASSWORD] },
     });
+    await MfaChallenge.deleteMany({ user: user.id });
     await userService.updateUserById(user.id, { password: newPassword });
     return await userService.getUserById(user.id);
   } catch (error) {
@@ -151,6 +169,7 @@ const passwordChange = async (currentPassword, password, userId) => {
       user: user.id,
       type: { $in: [tokenTypes.REFRESH, tokenTypes.RESET_PASSWORD] },
     });
+    await MfaChallenge.deleteMany({ user: user.id });
     user.password = password;
     await user.save();
   } else {

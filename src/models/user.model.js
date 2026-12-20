@@ -5,7 +5,6 @@ const bcrypt = require('bcryptjs');
 const { Schema } = mongoose;
 const { toJSON, paginate } = require('./plugins');
 const softDelete = require('./plugins/softDelete.plugin');
-const { roles } = require('../config/roles');
 
 const notificationPreferencesSchema = new Schema(
   {
@@ -52,8 +51,10 @@ const userSchema = Schema(
     passwordChangedAt: Date,
     role: {
       type: String,
-      enum: roles,
+      trim: true,
+      match: /^[a-z][a-zA-Z0-9_-]{1,63}$/,
       default: 'user',
+      index: true,
     },
     isEmailVerified: {
       type: Boolean,
