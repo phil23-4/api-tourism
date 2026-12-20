@@ -524,6 +524,22 @@ refer to the matrix above.
 | GET | `/v1/admin/roles/:roleKey` | Auth | `roles.read` |
 | PATCH | `/v1/admin/roles/:roleKey` | Auth | `roles.manage` |
 | DELETE | `/v1/admin/roles/:roleKey` | Auth | `roles.manage` |
+| GET | `/v1/admin/deletion-batches` | Auth | `deletionBatches.read` |
+| GET | `/v1/admin/deletion-batches/:batchId` | Auth | `deletionBatches.read` |
+| GET | `/v1/admin/notification-outbox` | Auth | `notifications.read` |
+| GET | `/v1/admin/notification-outbox/:notificationId` | Auth | `notifications.read` |
+| GET | `/v1/admin/webhooks` | Auth | `webhooks.read` |
+| GET | `/v1/admin/webhooks/:webhookEventId` | Auth | `webhooks.read` |
+| GET | `/v1/admin/jobs` | Auth | `jobs.read` |
+| GET | `/v1/admin/jobs/:name` | Auth | `jobs.read` |
+| GET | `/v1/admin/support-tickets` | Auth | `support.read` |
+| GET | `/v1/admin/support-tickets/:ticketId` | Auth | `support.read` |
+| GET | `/v1/admin/analytics/revenue` | Auth | `analytics.read` |
+| GET | `/v1/admin/analytics/top-tours` | Auth | `analytics.read` |
+| GET | `/v1/admin/analytics/top-destinations` | Auth | `analytics.read` |
+| GET | `/v1/admin/analytics/conversion` | Auth | `analytics.read` |
+| GET | `/v1/admin/analytics/cancellations` | Auth | `analytics.read` |
+| GET | `/v1/admin/analytics/guide-earnings` | Auth | `analytics.read` |
 
 Geo endpoints are listed in their resource sections; nested tours/reviews share
 the same handlers as their flat counterparts.
@@ -1761,6 +1777,63 @@ Admin (`manageUsers`). Returns dashboard counters:
 Admin (`manageUsers`). Admin activity/notification feed from the audit trail,
 newest first. Query `page`, `limit` (≤ 100, default 20). Returns
 `{ status, notifications: { results, page, limit, totalPages, totalResults } }`.
+
+## Operational read surfaces
+
+These endpoints are read-only and return paginated results. Reads do not change
+state or create audit events.
+
+| Surface | Paths | Permission | Notes |
+| --- | --- | --- | --- |
+| Deletion batches | `/v1/admin/deletion-batches`, `/:batchId` | `deletionBatches.read` | List includes resource counts; detail returns the root resource, cascaded resources with deleted/restored/purged state, audit events, and restore requests |
+| Notification outbox | `/v1/admin/notification-outbox`, `/:notificationId` | `notifications.read` | Filter by status, type, channel, template, recipient, booking, user, or date range; list omits payloads and includes status counts; detail exposes payload and error state |
+| Webhook events | `/v1/admin/webhooks`, `/:webhookEventId` | `webhooks.read` | Filter by provider, status, type, event ID, payment, or date range; includes attempts and processing errors |
+| Jobs | `/v1/admin/jobs`, `/:name` | `jobs.read` | Derived health from heartbeats and locks plus scheduled-job expectations |
+| Support tickets | `/v1/admin/support-tickets`, `/:ticketId` | `support.read` | Filters by status, priority, source, assignee, user, booking, or requester email; detail returns a paginated message thread |
+
+Support intake, assignment, replies, and status writes are deliberately not
+included in these read endpoints. The ticket and message collections are ready
+for that workflow in a later slice.
+
+### Job health
+
+`GET /v1/admin/jobs` shows known scheduled jobs even before their first run.
+Status values are:
+
+- `healthy`: last success is recent, or the job has no configured interval;
+- `degraded`: the latest error is newer than the last success;
+- `stale`: the last success is older than twice the expected interval;
+- `running`: an active lock is held;
+- `never_run`: no heartbeat exists.
+
+`stale` and `never_run` jobs remain read-only here; the endpoint does not release
+locks or trigger work. Lock records with an expired `expiresAt` are reported as
+inactive until MongoDB's TTL monitor removes them.
+
+## Analytics foundations
+
+All analytics endpoints accept `from` and `to` ISO timestamps, default to the
+last 30 days, use an exclusive `to` bound, and operate in UTC. Ranges are limited
+to 3660 days. `currency` is optional; when omitted, results are split by
+currency.
+
+- **Revenue** (`/revenue`) aggregates ledger entries. `revenueMinor = charges +
+  adjustments in - refunds - adjustments out`, `netCashMinor = revenueMinor -
+  payouts`, and each point also exposes the component fields. Only periods with
+  activity are returned; points are not zero-filled.
+- **Top tours / destinations** (`/top-tours`, `/top-destinations`) aggregate
+  payments with a `paidAt` in range and a paid/refunded status, net of recorded
+  refunds, attributed through booking → tour → attraction → destination.
+- **Conversion** (`/conversion`) is a booking-creation cohort: created, paid,
+  confirmed, completed, and cancelled counts plus stage rates.
+- **Cancellations and refunds** (`/cancellations`) uses the booking-creation
+  cohort for cancellation rates and successful refunds processed in range for
+  refund amounts and rates against ledger charges.
+- **Guide earnings** (`/guide-earnings`) reports paid payout amounts by recipient
+  and currency. It does not model earned-but-unpaid commission; the repository
+  has no commission entitlement model yet.
+
+All rates are fractions from 0 to 1 rounded to four decimal places.
 
 ## Admin security and role management
 

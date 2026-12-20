@@ -69,6 +69,8 @@ paymentSchema.plugin(paginate);
 paymentSchema.index({ booking: 1, status: 1 });
 paymentSchema.index({ user: 1, createdAt: -1 });
 paymentSchema.index({ status: 1, createdAt: 1 });
+paymentSchema.index({ status: 1, paidAt: 1, currency: 1 });
+paymentSchema.index({ paidAt: 1, currency: 1 });
 paymentSchema.index({ provider: 1, providerPaymentId: 1 });
 paymentSchema.index(
   { booking: 1 },

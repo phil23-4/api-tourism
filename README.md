@@ -221,7 +221,7 @@ settings) is documented with defaults in
 | Reviews | `/v1/reviews` (+ nested) | One review per user per target, cached ratings, reporting and admin moderation queue |
 | Restore requests | `/v1/restore-requests` | Owner requests, admin decisions, deleted listing, purge |
 | Audit events | `/v1/audit-events` | Admin-only append-only trail |
-| Admin | `/v1/admin` | Dashboard summary, activity feed, role management, security policy, bulk operations, four-eyes approvals, and exports |
+| Admin | `/v1/admin` | Dashboard summary, activity feed, role management, security policy, bulk operations, four-eyes approvals, exports, operational read surfaces, and analytics |
 | Payout accounts | `/v1/payout-accounts` | Stripe Connect Express onboarding and status sync |
 | Health | `/health`, `/ready` | Unversioned liveness and readiness probes |
 

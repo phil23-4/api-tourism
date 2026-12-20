@@ -51,6 +51,8 @@ bookingSchema.plugin(paginate);
 bookingSchema.index({ user: 1, createdAt: -1 });
 bookingSchema.index({ tour: 1, departureDate: 1 });
 bookingSchema.index({ status: 1, holdExpiresAt: 1 });
+bookingSchema.index({ createdAt: 1, status: 1, currency: 1 });
+bookingSchema.index({ createdAt: 1, paymentStatus: 1 });
 
 const Booking = mongoose.model('Booking', bookingSchema);
 module.exports = Booking;

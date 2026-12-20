@@ -8,6 +8,12 @@ const approvalRoute = require('./approval.route');
 const exportRoute = require('./export.route');
 const roleRoute = require('./role.route');
 const securityRoute = require('./security.route');
+const deletionBatchRoute = require('./deletionBatch.route');
+const notificationAdminRoute = require('./notificationAdmin.route');
+const webhookAdminRoute = require('./webhookAdmin.route');
+const jobsRoute = require('./jobs.route');
+const supportReadRoute = require('./supportRead.route');
+const analyticsRoute = require('./analytics.route');
 
 const router = express.Router();
 
@@ -24,5 +30,11 @@ router.use('/approvals', approvalRoute);
 router.use('/exports', exportRoute);
 router.use('/roles', roleRoute);
 router.use('/security', securityRoute);
+router.use('/deletion-batches', deletionBatchRoute);
+router.use('/notification-outbox', notificationAdminRoute);
+router.use('/webhooks', webhookAdminRoute);
+router.use('/jobs', jobsRoute);
+router.use('/support-tickets', supportReadRoute);
+router.use('/analytics', analyticsRoute);
 
 module.exports = router;

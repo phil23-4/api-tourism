@@ -23,6 +23,10 @@ webhookEventSchema.plugin(toJSON);
 
 webhookEventSchema.index({ provider: 1, eventId: 1 }, { unique: true });
 webhookEventSchema.index({ status: 1, createdAt: 1 });
+webhookEventSchema.index({ createdAt: -1 });
+webhookEventSchema.index({ provider: 1, status: 1, createdAt: -1 });
+webhookEventSchema.index({ type: 1, createdAt: -1 });
+webhookEventSchema.index({ payment: 1, createdAt: -1 });
 webhookEventSchema.index({ expireAt: 1 }, { expireAfterSeconds: 0 });
 
 const WebhookEvent = mongoose.model('WebhookEvent', webhookEventSchema);

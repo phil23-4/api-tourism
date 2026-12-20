@@ -29,6 +29,7 @@ payoutSchema.plugin(paginate);
 
 payoutSchema.index({ recipient: 1, createdAt: -1 });
 payoutSchema.index({ status: 1, createdAt: 1 });
+payoutSchema.index({ status: 1, processedAt: 1, currency: 1 });
 payoutSchema.index(
   { provider: 1, providerTransferId: 1 },
   { unique: true, partialFilterExpression: { providerTransferId: { $type: 'string' } } }
