@@ -1,10 +1,11 @@
 const httpStatus = require('http-status');
 const { Role, User } = require('../models');
 const { roleRights, builtInRoleDefinitions } = require('../config/roles');
-const { permissions, permissionGroups, PERMISSION_SET } = require('../config/permissions');
+const { permissions, permissionGroups, PERMISSION_SET, legacyRights } = require('../config/permissions');
 const ApiError = require('../utils/ApiError');
 
 const builtInRoles = new Map(builtInRoleDefinitions.map((definition) => [definition.key, definition]));
+const legacyPermissionSet = new Set(legacyRights);
 
 const toPermissionSet = (values = []) => new Set(values.filter(Boolean));
 const combinePermissions = (key, storedPermissions = []) => [
@@ -48,6 +49,24 @@ const getGrantedPermissions = async (roleKey) => {
  * @returns {Promise<Set<string>>}
  */
 const getUserPermissions = async (user) => getGrantedPermissions(user && user.role);
+
+/**
+ * Describe the access a user actually has, using the same resolver as
+ * authorization. Unknown stored values are omitted because no route can
+ * require them.
+ *
+ * @param {{_id?: unknown, id?: unknown, role?: string}|null} user
+ * @returns {Promise<{subjectId: string|null, role: string|null, permissions: string[], rights: string[]}>}
+ */
+const getEffectivePermissions = async (user) => {
+  const granted = await getUserPermissions(user);
+  return {
+    subjectId: user ? String(user._id || user.id) : null,
+    role: (user && user.role) || null,
+    permissions: [...granted].filter((permission) => PERMISSION_SET.has(permission)).sort(),
+    rights: [...granted].filter((permission) => legacyPermissionSet.has(permission)).sort(),
+  };
+};
 
 const actorPermissions = async (actor) => {
   if (!actor) return new Set();
@@ -263,6 +282,7 @@ const deleteRole = async (key, actor = null) => {
 module.exports = {
   getGrantedPermissions,
   getUserPermissions,
+  getEffectivePermissions,
   userHasPermissions,
   ensureBuiltInRoles,
   listRoles,

@@ -313,6 +313,15 @@ export interface GeoPoint {
 
 export interface Coordinates number[]
 
+export interface EffectivePermissions {
+  subjectId: string;
+  role: string | null;
+  /** Sorted granular permission keys that are effective for the caller. */
+  permissions: string[];
+  /** Sorted legacy route rights that are effective for the caller. */
+  rights: string[];
+}
+
 export interface PaginationMeta {
   page?: number;
   limit?: number;

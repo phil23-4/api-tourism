@@ -76,6 +76,17 @@ const permissionGroups = [
       { key: 'deletionBatches.manage', label: 'Restore or purge deletion batches', risk: 'high' },
     ],
   },
+  {
+    key: 'operational-data',
+    label: 'Operational data access',
+    permissions: [
+      { key: 'bookings.read', label: 'View and export booking records', risk: 'medium' },
+      { key: 'payments.read', label: 'View and export payment records', risk: 'high' },
+      { key: 'payouts.read', label: 'View and export payout records', risk: 'high' },
+      { key: 'people.read', label: 'View and export people records', risk: 'high' },
+      { key: 'reviews.read', label: 'View and export review records', risk: 'medium' },
+    ],
+  },
 ];
 
 const permissions = permissionGroups.flatMap((group) =>

@@ -21,6 +21,30 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /users/me/permissions:
+    get:
+      summary: Get the authenticated user's effective permissions
+      description: >-
+        Returns the granular permissions and legacy route rights that the
+        authorization layer resolves for the caller. The response is not cached.
+      tags: [Users]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Effective permissions for the authenticated user
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/EffectivePermissions'
+                  - type: object
+                    properties:
+                      status:
+                        type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
   /users/me/reviews:
     get:
       summary: List the authenticated user's reviews
