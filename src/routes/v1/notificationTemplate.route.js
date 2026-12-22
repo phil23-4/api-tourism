@@ -3,6 +3,7 @@ const auth = require('../../middlewares/auth');
 const authorize = require('../../middlewares/authorize');
 const idempotency = require('../../middlewares/idempotency');
 const validate = require('../../middlewares/validate');
+const { expensiveOperationLimiter } = require('../../middlewares/rateLimiter');
 const notificationTemplateValidation = require('../../validations/notificationTemplate.validation');
 const notificationTemplateController = require('../../controllers/notificationTemplate.controller');
 
@@ -65,6 +66,7 @@ router.post(
   '/:templateId/resend',
   auth(),
   authorize('templates.manage'),
+  expensiveOperationLimiter,
   idempotency,
   validate(notificationTemplateValidation.resendTemplate),
   notificationTemplateController.resend

@@ -1,4 +1,4 @@
-const rateLimit = require('express-rate-limit');
+const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const httpStatus = require('http-status');
 const config = require('../config/config');
 
@@ -48,8 +48,40 @@ const uploadLimiter = rateLimit({
   max: 100,
   skipSuccessfulRequests: false,
   skip: () => !isProduction(),
-  keyGenerator: (req) => (req.user ? String(req.user.id) : req.ip),
+  keyGenerator: (req) => (req.user ? `user:${req.user.id}` : ipKeyGenerator(req.ip)),
   handler: handler('Too many upload attempts, please try again later'),
+});
+
+// Broad production ceiling for every versioned API request. Route-specific
+// limits still apply on top of this (auth, public access, uploads).
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 600,
+  skipSuccessfulRequests: false,
+  skip: () => !isProduction(),
+  handler: handler('Too many API requests, please try again later'),
+});
+
+// Applied by the auth middleware after the JWT and account checks, so the
+// quota follows the authenticated user rather than a shared proxy IP.
+const authenticatedApiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 600,
+  skipSuccessfulRequests: false,
+  skip: () => !isProduction(),
+  keyGenerator: (req) => (req.user ? `user:${req.user.id}` : ipKeyGenerator(req.ip)),
+  handler: handler('Too many requests for this account, please try again later'),
+});
+
+// Exports, reconciliation runs, bulk jobs, report generation and template
+// resends are materially more expensive than ordinary CRUD traffic.
+const expensiveOperationLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 20,
+  skipSuccessfulRequests: false,
+  skip: () => !isProduction(),
+  keyGenerator: (req) => (req.user ? `user:${req.user.id}` : ipKeyGenerator(req.ip)),
+  handler: handler('Too many resource-intensive operations, please try again later'),
 });
 
 const supportIntakeLimiter = rateLimit({
@@ -89,6 +121,9 @@ module.exports = {
   restoreLimiter,
   registerLimiter,
   uploadLimiter,
+  apiLimiter,
+  authenticatedApiLimiter,
+  expensiveOperationLimiter,
   supportIntakeLimiter,
   publicAccessLimiter,
   giftCardPurchaseLimiter,

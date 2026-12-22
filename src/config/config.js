@@ -245,6 +245,13 @@ if (envVars.NOTIFICATIONS_MOCK && envVars.NODE_ENV === 'production') {
   throw new Error('Config validation error: "NOTIFICATIONS_MOCK" cannot be enabled in production');
 }
 
+if (envVars.NODE_ENV === 'production' && envVars.CORS_ORIGINS) {
+  const productionOrigins = envVars.CORS_ORIGINS.split(',').map((origin) => origin.trim());
+  if (productionOrigins.includes('*')) {
+    throw new Error('Config validation error: "CORS_ORIGINS" cannot include "*" in production');
+  }
+}
+
 const clientUrl = envVars.CLIENT_URL.replace(/\/+$/, '');
 const publicApiUrl = (envVars.PUBLIC_API_URL || `http://localhost:${envVars.PORT}/v1`).replace(/\/+$/, '');
 

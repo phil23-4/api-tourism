@@ -3,6 +3,7 @@ const auth = require('../../middlewares/auth');
 const authorize = require('../../middlewares/authorize');
 const idempotency = require('../../middlewares/idempotency');
 const validate = require('../../middlewares/validate');
+const { expensiveOperationLimiter } = require('../../middlewares/rateLimiter');
 const bulkOperationValidation = require('../../validations/bulkOperation.validation');
 const bulkOperationController = require('../../controllers/bulkOperation.controller');
 
@@ -19,6 +20,7 @@ router
   .post(
     auth(),
     authorize('operations.create'),
+    expensiveOperationLimiter,
     idempotency,
     validate(bulkOperationValidation.createBulkOperation),
     bulkOperationController.create
@@ -38,6 +40,7 @@ router.post(
   '/:operationId/retry',
   auth(),
   authorize('operations.create'),
+  expensiveOperationLimiter,
   idempotency,
   validate(bulkOperationValidation.retryBulkOperation),
   bulkOperationController.retry
@@ -47,6 +50,7 @@ router.post(
   '/:operationId/cancel',
   auth(),
   authorize('operations.cancel'),
+  expensiveOperationLimiter,
   idempotency,
   validate(bulkOperationValidation.cancelBulkOperation),
   bulkOperationController.cancel

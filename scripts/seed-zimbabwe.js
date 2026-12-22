@@ -18,7 +18,8 @@ const dbName = (() => {
   }
 })();
 
-const DEMO_PASSWORD = process.env.SEED_USER_PASSWORD || 'ExploreZim2027!';
+const DEFAULT_SEED_PASSWORD = 'ExploreZim2027!';
+const configuredSeedPassword = process.env.SEED_USER_PASSWORD;
 const seedUsers = [
   {
     email: 'admin@zimbabwetourism.co.zw',
@@ -207,6 +208,17 @@ const run = async () => {
   if (config.env === 'production' && !allowProduction) {
     throw new Error('Refusing to seed production. Pass --allow-production if this is intentional.');
   }
+  if (config.env === 'production') {
+    if (!configuredSeedPassword || configuredSeedPassword === DEFAULT_SEED_PASSWORD) {
+      throw new Error(
+        'Refusing to seed production with the default demo password. Set SEED_USER_PASSWORD to a unique value.'
+      );
+    }
+    if (configuredSeedPassword.length < 12) {
+      throw new Error('SEED_USER_PASSWORD must be at least 12 characters when seeding production.');
+    }
+  }
+  const demoPassword = configuredSeedPassword || DEFAULT_SEED_PASSWORD;
 
   await mongoose.connect(config.mongoose.url, {
     serverSelectionTimeoutMS: config.mongoose.serverSelectionTimeoutMs,
@@ -220,7 +232,7 @@ const run = async () => {
     requestedAdmin = await User.findOne({ email: process.env.SEED_ADMIN_EMAIL }).select('+active');
   }
 
-  const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 8);
+  const passwordHash = await bcrypt.hash(demoPassword, 8);
   const userMap = new Map();
   let owner = requestedAdmin;
 
@@ -550,7 +562,7 @@ const run = async () => {
   console.log(
     `Seed complete. Active records: users=${counts[0]}, profiles=${counts[1]}, destinations=${counts[2]}, attractions=${counts[3]}, tours=${counts[4]}, reviews=${counts[5]}`
   );
-  console.log(`Seeded account password: ${DEMO_PASSWORD}`);
+  console.log('Seed complete. The demo accounts use the configured seed password.');
   await assertSeededFields();
   await mongoose.disconnect();
 };

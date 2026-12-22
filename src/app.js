@@ -9,7 +9,7 @@ const httpStatus = require('http-status');
 const config = require('./config/config');
 const morgan = require('./config/morgan');
 const { jwtStrategy } = require('./config/passport');
-const { authLimiter, restoreLimiter } = require('./middlewares/rateLimiter');
+const { authLimiter, restoreLimiter, apiLimiter } = require('./middlewares/rateLimiter');
 const routes = require('./routes/v1');
 const webhookRoutes = require('./routes/webhooks.route');
 const { errorConverter, errorHandler } = require('./middlewares/error');
@@ -65,6 +65,9 @@ const allowedOrigins = config.cors.origins;
 const allowAllOrigins = allowedOrigins.includes('*');
 const corsOptions = {
   exposedHeaders: ['X-Request-Id', 'X-Deletion-Batch-Id', 'Idempotent-Replayed'],
+  // Authentication uses bearer tokens, never cookies. Keep credentials off so
+  // a wildcard origin can only be used with a token the browser already holds.
+  credentials: false,
   origin: allowAllOrigins
     ? '*'
     : (origin, callback) => {
@@ -82,13 +85,14 @@ passport.use('jwt', jwtStrategy);
 // liveness and readiness probes
 app.get('/health', healthController.health);
 app.get('/ready', healthController.ready);
-app.get('/metrics', metricsEndpoint);
+app.get('/metrics', apiLimiter, metricsEndpoint);
 
-// limit repeated failed requests to auth endpoints
-if (config.env === 'production') {
-  app.use('/v1/auth/restore-account', restoreLimiter);
-  app.use('/v1/auth', authLimiter);
-}
+// Every limiter skips itself outside production. Auth routes keep stricter
+// credential-attempt limits; authenticated routes also have a per-user quota
+// applied by the auth middleware.
+app.use('/v1/auth/restore-account', restoreLimiter);
+app.use('/v1/auth', authLimiter);
+app.use(apiLimiter);
 
 // v1 api routes
 app.use('/v1', routes);

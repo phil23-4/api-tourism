@@ -3,6 +3,7 @@ const auth = require('../../middlewares/auth');
 const authorize = require('../../middlewares/authorize');
 const idempotency = require('../../middlewares/idempotency');
 const validate = require('../../middlewares/validate');
+const { expensiveOperationLimiter } = require('../../middlewares/rateLimiter');
 const announcementValidation = require('../../validations/announcement.validation');
 const announcementController = require('../../controllers/announcement.controller');
 
@@ -34,6 +35,7 @@ router.get(
 router.post(
   '/:announcementId/send',
   ...canManage,
+  expensiveOperationLimiter,
   idempotency,
   validate(announcementValidation.sendAnnouncement),
   announcementController.send

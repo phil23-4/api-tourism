@@ -5,6 +5,7 @@ const roleService = require('../services/role.service');
 const securityPolicyService = require('../services/securityPolicy.service');
 const sessionService = require('../services/session.service');
 const auditService = require('../services/audit.service');
+const { authenticatedApiLimiter } = require('./rateLimiter');
 const { Token } = require('../models');
 const { tokenTypes } = require('../config/tokens');
 
@@ -94,7 +95,7 @@ const auth =
     return new Promise((resolve, reject) => {
       passport.authenticate('jwt', { session: false }, verifyCallback(req, resolve, reject, requiredRights))(req, res, next);
     })
-      .then(() => next())
+      .then(() => authenticatedApiLimiter(req, res, next))
       .catch((err) => next(err));
   };
 
