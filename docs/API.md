@@ -377,9 +377,13 @@ registration, the request still returns the same generic `202`.
 | `/v1/auth/*` | 15 min | 20 failed requests / IP | Successful requests are not counted |
 | `/v1/auth/register` | 1 hour | 10 requests / IP | All requests are counted |
 | `/v1/auth/restore-account*` | 1 hour | 5 requests / IP | All requests are counted |
-| `/v1/*` | 15 min | 100 failed requests / IP | Successful requests are not counted |
+| `/v1/*` | 15 min | 600 requests / IP | Every request is counted |
+| Authenticated API routes | 15 min | 600 requests / user | Applied after authentication; every request is counted |
+| Exports, reconciliation, bulk jobs, report generation, announcement send, and template resend | 1 hour | 20 requests / user | Stricter quota for resource-intensive operations |
 
-In development these limiters are not mounted.
+All limiters include their own production-only skip; development and test
+requests are not limited. Public access, upload, support-intake, and gift-card
+routes also have their own narrower limits.
 
 ## Endpoint index
 

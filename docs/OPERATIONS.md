@@ -121,21 +121,22 @@ Demo accounts (all share the demo password):
 | `chipo.marufu@example.com` | user |
 | `simba.mutasa@example.com` | user |
 
-Default password: `ExploreZim2027!`. Override with `SEED_USER_PASSWORD`
-(development only). Set `SEED_ADMIN_EMAIL` to assign seeded content to an
-existing admin.
+Development password: `ExploreZim2027!`. Override with `SEED_USER_PASSWORD`.
+Production seeding requires a non-default `SEED_USER_PASSWORD` of at least 12
+characters; the seed refuses to run without one. Set `SEED_ADMIN_EMAIL` to
+assign seeded content to an existing admin.
 
 Safety flags:
 
 ```bash
 node scripts/seed-zimbabwe.js --allow-test        # disposable test database only
-node scripts/seed-zimbabwe.js --allow-production  # intentional production seeding
+node scripts/seed-zimbabwe.js --allow-production  # requires a unique SEED_USER_PASSWORD
 ```
 
 Before using seeded data in production: change every demo password, replace the
 illustrative Unsplash/avatar image URLs with licensed Cloudinary uploads, and
-remove accounts you do not need. Production seeding requires the explicit flag and
-is almost never appropriate.
+remove accounts you do not need. Production seeding requires the explicit flag,
+a non-default `SEED_USER_PASSWORD`, and is almost never appropriate.
 
 ## Scheduled maintenance jobs
 
@@ -434,10 +435,11 @@ against production directly.
   own request.
 - **Database privileges**: the API needs read/write on its own database, index
   creation, and TTL support. It does not need cluster-wide admin.
-- **Network**: terminate TLS at a proxy; CORS is permissive by default and should
-  be restricted at the proxy/frontend layer if needed.
+- **Network**: terminate TLS at a proxy. Production CORS is allow-listed via
+  `CLIENT_URL`/`CORS_ORIGINS`; wildcard origins are rejected in production.
 - **Rate limiting** only exists in production; ensure the public deployment runs
-  with `NODE_ENV=production` and consider edge-level limits for abuse protection.
+  with `NODE_ENV=production`. `/v1` has a broad per-IP ceiling, authenticated
+  requests have a per-user quota, and expensive operations have stricter limits.
 - **Uploads** are validated by content, not just MIME type, and are size-capped.
   Cloudinary credentials stay server-side; never expose upload signatures
   publicly.

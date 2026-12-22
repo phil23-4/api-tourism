@@ -81,8 +81,9 @@ CORS behavior:
 
 - `development` and `test` allow any origin.
 - `production` allows only `CLIENT_URL` unless `CORS_ORIGINS` is set.
-- `CORS_ORIGINS` accepts a comma-separated list of `http(s)` origins; `*`
-  explicitly re-enables a public API.
+- `CORS_ORIGINS` accepts a comma-separated list of `http(s)` origins. A `*`
+  origin is allowed only outside production and is rejected at startup in
+  production.
 - Requests without an `Origin` header (server-to-server, curl) are always
   allowed.
 
@@ -278,7 +279,7 @@ Cloudinary SDK. Non-upload routes continue to work.
 | Variable | Used by | Description |
 | --- | --- | --- |
 | `SEED_ADMIN_EMAIL` | `scripts/seed-zimbabwe.js` | Assign seeded content to an existing admin instead of the seeded admin |
-| `SEED_USER_PASSWORD` | `scripts/seed-zimbabwe.js` | Password for seeded demo users (development only) |
+| `SEED_USER_PASSWORD` | `scripts/seed-zimbabwe.js` | Password for seeded demo users; required, non-default, and at least 12 characters when seeding production |
 | `CREATED_BY_USER_ID` | `scripts/backfill-created-by.js` | Alternative to the positional `<adminUserId>` argument |
 | `PAYMENT_*` / `PAYNOW_*` | `scripts/reconcile-payments.js` | Read through `config.payments`, like the API |
 
@@ -336,7 +337,7 @@ Production notes:
 - Empty strings are treated as unset for the Mongo URLs (`empty('')`) and
   `CORS_ORIGINS`.
 - `MONGODB_*` values, `CLIENT_URL`, and `NODE_ENV` are validated as URIs/enums.
-- `CORS_ORIGINS` entries must be `http(s)` origins (`*` is allowed explicitly).
+- `CORS_ORIGINS` entries must be `http(s)` origins; `*` is rejected in production.
 - `METRICS_TOKEN` must be at least 16 characters when set, and is required when
   `METRICS_ENABLED=true` in production.
 - `OTEL_SAMPLE_RATE` must be between 0 and 1.

@@ -58,6 +58,21 @@ describe('production config validation', () => {
     expect(result.stderr).toContain('CORS_ORIGINS');
   });
 
+  test('rejects a wildcard CORS origin in production', () => {
+    const result = runConfig({ CORS_ORIGINS: '*' });
+
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('CORS_ORIGINS');
+    expect(result.stderr).toContain('cannot include "*" in production');
+  });
+
+  test('allows a wildcard CORS origin outside production', () => {
+    const result = runConfig({ NODE_ENV: 'development', CORS_ORIGINS: '*' });
+
+    expect(result.status).toBe(0);
+    expect(readConfig(result).cors.origins).toEqual(['*']);
+  });
+
   test('rejects a negative trust proxy', () => {
     const result = runConfig({ TRUST_PROXY: '-1' });
 

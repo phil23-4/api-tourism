@@ -3,6 +3,7 @@ const auth = require('../../middlewares/auth');
 const authorize = require('../../middlewares/authorize');
 const idempotency = require('../../middlewares/idempotency');
 const validate = require('../../middlewares/validate');
+const { expensiveOperationLimiter } = require('../../middlewares/rateLimiter');
 const { singleCsvFile } = require('../../utils/multer');
 const reconciliationValidation = require('../../validations/reconciliation.validation');
 const reconciliationController = require('../../controllers/reconciliation.controller');
@@ -14,6 +15,7 @@ router.post(
   '/imports/csv',
   auth(),
   authorize('reconciliation.manage'),
+  expensiveOperationLimiter,
   uploadCsv,
   idempotency,
   validate(reconciliationValidation.importCsvReport),
@@ -23,6 +25,7 @@ router.post(
   '/imports',
   auth(),
   authorize('reconciliation.manage'),
+  expensiveOperationLimiter,
   idempotency,
   validate(reconciliationValidation.importReport),
   reconciliationController.importReport
@@ -45,6 +48,7 @@ router.post(
   '/runs',
   auth(),
   authorize('reconciliation.manage'),
+  expensiveOperationLimiter,
   idempotency,
   validate(reconciliationValidation.runReconciliation),
   reconciliationController.run
@@ -81,6 +85,7 @@ router.post(
   '/exceptions/:exceptionId/resolve',
   auth(),
   authorize('reconciliation.manage'),
+  expensiveOperationLimiter,
   idempotency,
   validate(reconciliationValidation.resolveException),
   reconciliationController.resolveException
