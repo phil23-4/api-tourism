@@ -92,7 +92,7 @@ app.get('/metrics', apiLimiter, metricsEndpoint);
 // applied by the auth middleware.
 app.use('/v1/auth/restore-account', restoreLimiter);
 app.use('/v1/auth', authLimiter);
-app.use('/v1', apiLimiter);
+app.use(apiLimiter);
 
 // v1 api routes
 app.use('/v1', routes);

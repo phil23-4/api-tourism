@@ -1,5 +1,6 @@
 const httpStatus = require('http-status');
 const crypto = require('crypto');
+const validator = require('validator');
 const { NotificationTemplate } = require('../models');
 const ApiError = require('../utils/ApiError');
 const { interpolate } = require('./notifications/interpolation');
@@ -196,7 +197,7 @@ const resendTemplate = async ({ templateId, recipient, payload = {}, actor, requ
       'NOTIFICATION_TEMPLATE_NOT_PUBLISHED'
     );
   }
-  if (template.channel === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(recipient || ''))) {
+  if (template.channel === 'email' && !validator.isEmail(String(recipient || ''))) {
     throw new ApiError(
       httpStatus.BAD_REQUEST,
       'A valid email recipient is required',
