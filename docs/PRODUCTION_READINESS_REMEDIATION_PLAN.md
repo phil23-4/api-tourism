@@ -1,7 +1,7 @@
 # Production Readiness Remediation Plan
 
-Status: **Phase 0 (`BASE-1`) and `FIN-1` through `FIN-5` implemented on
-2026-12-24; FIN-5 staging/synthetic validation and cross-domain transaction
+Status: **Phase 0 (`BASE-1`), `FIN-1` through `FIN-5`, and `AUTH-1` implemented
+on 2026-12-24; FIN-5 staging/synthetic validation and cross-domain transaction
 coverage noted under FIN-1 remain pending; later work packages not started;
 overall launch verdict remains no-go.**
 
@@ -287,18 +287,21 @@ has an owner-visible alert and a safe replay path.
 
 ### AUTH-1 — Remove custom-role escalation
 
+Status: **Implemented** — see
+[AUTH_1_IMPLEMENTATION.md](./AUTH_1_IMPLEMENTATION.md).
+
 Current failure: role assignment compares only granular permissions and ignores
 legacy route rights, allowing a `roles.manage`-only custom role to self-assign
 `guide`/`leadGuide` (or a broad role to self-assign `admin`).
 
-- [ ] Represent effective permissions as the union of granular permissions and
+- [x] Represent effective permissions as the union of granular permissions and
       legacy rights and use that one resolver for grant, manage, and route
       checks.
-- [ ] Reject assignment/removal of any role whose effective rights exceed the
+- [x] Reject assignment/removal of any role whose effective rights exceed the
       actor's rights, including legacy rights. Apply this to user role changes
       and custom-role create/update.
-- [ ] Add a role-change audit test for the effective before/after rights.
-- [ ] Add tests for a `roles.manage`-only actor assigning `guide`, `leadGuide`,
+- [x] Add a role-change audit test for the effective before/after rights.
+- [x] Add tests for a `roles.manage`-only actor assigning `guide`, `leadGuide`,
       and `admin`, and for an all-granular actor assigning `admin`.
 
 **Exit:** no actor can acquire a right it did not already hold through role
@@ -665,3 +668,16 @@ counts on financial job heartbeats, and synthetic regression coverage. The
 legacy net operating cash definition now includes posted provider fees. The
 restored-staging snapshot and high-concurrency release validation remains an
 operational gate.
+
+### 2026-12-24 — AUTH-1 remove custom-role escalation
+
+Detailed implementation notes and verification results are in
+[AUTH_1_IMPLEMENTATION.md](./AUTH_1_IMPLEMENTATION.md).
+
+Role grant/manage checks now compare the full effective union of granular
+permissions and legacy route rights instead of ignoring legacy rights. User role
+changes, user creation with a role, and custom-role create/update use the same
+rights resolver. `user.role_changed` audit events record effective before/after
+snapshots including both catalogues. The built-in `admin` role is now the full
+superset of both catalogues so it remains able to manage every role under the
+subset rule.

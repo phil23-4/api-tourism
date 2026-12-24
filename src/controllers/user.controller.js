@@ -31,7 +31,7 @@ const assertAdmin = (req) => {
  * @returns {Promise<void>} - A promise that resolves when the user is created and the response is sent.
  */
 const createUser = catchAsync(async (req, res) => {
-  const user = await userService.createUser(req.body);
+  const user = await userService.createUser(req.body, req.user);
   await auditService.recordAuditSafe({
     action: 'user.created',
     resourceType: 'user',
@@ -207,7 +207,7 @@ const deleteMyAccount = catchAsync(async (req, res) => {
  * Change another user's role (admin only).
  */
 const updateUserRole = catchAsync(async (req, res) => {
-  const { user, previousRole, changed, sessionsRevoked } = await userService.updateUserRole(
+  const { user, previousRole, changed, sessionsRevoked, effectiveBefore, effectiveAfter } = await userService.updateUserRole(
     req.params.userId,
     req.body.role,
     req.user
@@ -219,7 +219,7 @@ const updateUserRole = catchAsync(async (req, res) => {
       resourceId: user._id,
       actor: req.user,
       requestId: req.id,
-      metadata: { fromRole: previousRole, toRole: user.role, sessionsRevoked },
+      metadata: { fromRole: previousRole, toRole: user.role, sessionsRevoked, effectiveBefore, effectiveAfter },
     });
   }
   res.status(httpStatus.OK).json({ status: 'success', user });
