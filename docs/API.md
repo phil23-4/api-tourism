@@ -1297,6 +1297,8 @@ cancels any in-flight payment. If the booking was paid, `refundStatus` and
 started automatically; a Paynow refund is recorded as pending for an operator to
 settle (see [Refund endpoints](#refund-endpoints)). A cancellation inside the
 free-cancellation window produces `refundStatus: "none"` and no refund.
+The cancellation claim and capacity release are atomic and exactly-once; a
+concurrent losing transition returns `409 BOOKING_INVALID_TRANSITION`.
 
 ### `POST /v1/bookings/:bookingId/confirm`
 

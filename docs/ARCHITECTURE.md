@@ -464,18 +464,24 @@ Design points:
 1. `POST /v1/bookings` verifies the departure is one of the tour's `startDates`
    and the party fits `maxGroupSize`.
 2. The service lazily creates a `TourDeparture` for the date and atomically
-   decrements `remaining` only when enough places exist. A failed booking
-   creation compensates by returning the reserved places.
+   decrements `remaining` only when enough places exist. Capacity reservation
+   and pending-booking creation share a MongoDB transaction; a failed later
+   creation step compensates transactionally by returning the reserved places.
 3. The booking snapshots `unitPriceMinor`, `totalPriceMinor`, `currency`, and the
    cancellation policy. Tour prices remain major-unit numbers for compatibility;
    bookings are minor-unit ledgers.
 4. The booking starts `pending` with `holdExpiresAt`. The
-   `bookings:expire-holds` job cancels expired holds and releases capacity.
-5. `confirm`, `complete`, `cancel`, and `no-show` enforce the status machine and
-   write audit events. Cancellation releases capacity, cancels in-flight payments,
-   and computes the refund amount from the snapshotted policy. A successful
-   payment confirms a pending booking and clears its hold.
-6. `GET /v1/bookings/availability/:tourId` exposes the departure ledger publicly.
+   `bookings:expire-holds` job conditionally claims expired holds and releases
+   capacity in the same transaction.
+5. `confirm`, `complete`, `cancel`, and `no-show` use the transition table in
+   `src/config/bookingState.js` and conditional state claims. Cancellation and
+   expiry set `capacityReleasedAt` in the claim so a party's places are returned
+   at most once. Payment success recomputes totals from stored payments and
+   applies conditional updates without overwriting a concurrent transition. A
+   successful payment confirms a pending booking and clears its hold.
+6. `bookings:check-capacity` compares each departure with the places reconstructed
+   from capacity-holding bookings and reports drift.
+7. `GET /v1/bookings/availability/:tourId` exposes the departure ledger publicly.
 
 ## Payment lifecycle
 

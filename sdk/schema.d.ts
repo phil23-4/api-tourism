@@ -630,6 +630,8 @@ export interface Booking {
   paymentStatus?: "unpaid" | "requires_payment" | "paid" | "failed" | "refunded" | "partially_refunded";
   refundStatus?: "none" | "pending" | "refunded";
   holdExpiresAt?: string | null;
+  /** Set when the booking's party places were returned to the departure */
+  capacityReleasedAt?: string | null;
   cancellationPolicy?: {
     freeCancellationHours?: number;
     refundPercentage?: number;

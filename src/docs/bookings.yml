@@ -275,6 +275,11 @@ components:
           type: string
           format: date-time
           nullable: true
+        capacityReleasedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Set when the booking's party places were returned to the departure
         cancellationPolicy:
           type: object
           properties:

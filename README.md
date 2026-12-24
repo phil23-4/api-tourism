@@ -189,6 +189,7 @@ data anywhere real. See [docs/OPERATIONS.md#seed-data](docs/OPERATIONS.md#seed-d
 | `NODE_ENV=production node scripts/purge-deleted.js` | Purge records past the retention window (cron) |
 | `NODE_ENV=production node scripts/reconcile-soft-deletes.js` | Retry failed/stale deletion batches (cron) |
 | `NODE_ENV=production node scripts/expire-booking-holds.js` | Release expired pending booking holds |
+| `NODE_ENV=production yarn bookings:check-capacity` | Compare departure capacity with active bookings and exit non-zero on drift |
 | `NODE_ENV=production node scripts/schedule-booking-notifications.js` | Enqueue due reminders and review requests |
 | `NODE_ENV=production node scripts/send-notifications.js` | Send pending notification-outbox emails |
 | `NODE_ENV=production node scripts/process-admin-operations.js` | Process queued bulk operations and expire approvals |

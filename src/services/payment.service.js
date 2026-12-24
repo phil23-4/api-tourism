@@ -283,15 +283,31 @@ const createPayment = async (actor, payload, requestId, idempotencyKey) => {
   payment.lastSyncedAt = new Date();
   await payment.save();
 
-  booking.paymentStatus = 'requires_payment';
-  booking.latestPayment = payment._id;
-  if (booking.status === 'pending') {
-    const extended = new Date(Date.now() + HOLD_MS);
-    if (!booking.holdExpiresAt || new Date(booking.holdExpiresAt).getTime() < extended.getTime()) {
-      booking.holdExpiresAt = extended;
-    }
+  const paymentStarted = { paymentStatus: 'requires_payment', latestPayment: payment._id };
+  let updatedBooking = await Booking.findOneAndUpdate(
+    { _id: booking._id, status: 'pending' },
+    { $set: paymentStarted, $max: { holdExpiresAt: new Date(Date.now() + HOLD_MS) } },
+    { returnDocument: 'after' }
+  );
+  if (!updatedBooking) {
+    updatedBooking = await Booking.findOneAndUpdate(
+      { _id: booking._id, status: 'confirmed' },
+      { $set: paymentStarted },
+      { returnDocument: 'after' }
+    );
   }
-  await booking.save();
+  if (!updatedBooking && !immediateSuccess) {
+    // A cancellation or completion won while the provider was creating the
+    // payment. Do not resurrect or attach it to the booking.
+    try {
+      const paymentProvider = providers.getProvider(payment.provider);
+      if (typeof paymentProvider.cancelPayment === 'function') await paymentProvider.cancelPayment(payment);
+    } catch (error) {
+      logger.warn(`Unable to cancel ${payment.provider} payment ${payment.reference}: ${error.message}`);
+    }
+    await markPaymentCancelled(payment, { providerStatus: 'cancelled' }, actor, requestId).catch(() => {});
+    throw new ApiError(httpStatus.CONFLICT, 'Booking is no longer payable', true, '', 'BOOKING_NOT_PAYABLE');
+  }
 
   await auditPayment(payment, 'payment.created', actor, requestId, {
     method,
@@ -375,47 +391,106 @@ const syncPayment = async (actor, paymentId, requestId) => {
   return syncPaymentBySystem(payment, actor, requestId);
 };
 
+const updateBookingAfterPaymentSuccess = async ({ payment, hasSchedule, now }) => {
+  let booking = await Booking.findById(payment.booking);
+
+  for (let attempt = 0; attempt < 5 && booking; attempt += 1) {
+    const totals = await Payment.aggregate([
+      {
+        $match: {
+          booking: booking._id,
+          status: { $in: ['succeeded', 'partially_refunded', 'refunded'] },
+          receivedAmountMinor: { $gt: 0 },
+        },
+      },
+      { $group: { _id: null, paidMinor: { $sum: '$receivedAmountMinor' } } },
+    ]);
+    const paidTotal = totals.length ? totals[0].paidMinor : 0;
+    const dueMinor = bookingAmountDue(booking);
+    const fullyPaid = paidTotal >= dueMinor;
+    const baseUpdate = {
+      amountDueMinor: dueMinor,
+      giftCardCreditMinor: booking.giftCardCreditMinor || 0,
+      paidAmountMinor: paidTotal,
+      latestPayment: payment._id,
+      paidAt: booking.paidAt || payment.paidAt || now,
+    };
+
+    if (['cancelled', 'no-show'].includes(booking.status)) {
+      const updated = await Booking.findOneAndUpdate(
+        { _id: booking._id, status: booking.status },
+        {
+          $set: {
+            ...baseUpdate,
+            paymentStatus: 'paid',
+            refundStatus: 'pending',
+            refundAmountMinor: payment.amountMinor,
+          },
+        },
+        { returnDocument: 'after' }
+      );
+      if (updated) return { booking: updated, confirmedByPayment: false };
+    } else if (['pending', 'confirmed', 'completed'].includes(booking.status)) {
+      const update = { ...baseUpdate };
+      if (fullyPaid) {
+        update.paymentStatus = 'paid';
+        update.fullyPaidAt = booking.fullyPaidAt || now;
+      } else if (hasSchedule && paidTotal > 0) {
+        update.paymentStatus = 'deposit_paid';
+      } else if (paidTotal > 0) {
+        update.paymentStatus = 'requires_payment';
+      }
+      const confirmedByPayment = booking.status === 'pending' && paidTotal > 0;
+      if (confirmedByPayment) {
+        update.status = 'confirmed';
+        update.confirmedAt = booking.confirmedAt || now;
+        update.holdExpiresAt = null;
+      }
+
+      const updated = await Booking.findOneAndUpdate(
+        { _id: booking._id, status: booking.status },
+        { $set: update },
+        { returnDocument: 'after' }
+      );
+      if (updated) return { booking: updated, confirmedByPayment };
+    } else {
+      return { booking, confirmedByPayment: false };
+    }
+
+    // A concurrent lifecycle transition won this attempt. Re-read and apply
+    // the payment totals against the new status instead of overwriting it.
+    booking = await Booking.findById(payment.booking);
+  }
+
+  if (booking) {
+    throw new Error(`Unable to apply payment ${payment.reference} after concurrent booking changes`);
+  }
+  return { booking: null, confirmedByPayment: false };
+};
+
 const applySucceededSideEffects = async (payment, actor, requestId) => {
   if (!payment || payment.status !== 'succeeded' || payment.refundedAmountMinor > 0) return payment;
 
   await ledgerService.recordCharge(payment, actor);
-  const booking = await Booking.findById(payment.booking);
-  if (!booking) return payment;
-
-  const totals = await Payment.aggregate([
-    {
-      $match: {
-        booking: booking._id,
-        status: { $in: ['succeeded', 'partially_refunded', 'refunded'] },
-        receivedAmountMinor: { $gt: 0 },
-      },
-    },
-    { $group: { _id: null, paidMinor: { $sum: '$receivedAmountMinor' } } },
-  ]);
-  const paidTotal = totals.length ? totals[0].paidMinor : 0;
-  const dueMinor = bookingAmountDue(booking);
-  const fullyPaid = paidTotal >= dueMinor;
-  const wasPending = booking.status === 'pending';
+  const existingBooking = await Booking.findById(payment.booking).select('_id').lean();
+  if (!existingBooking) return payment;
   const hasSchedule = await DepositSchedule.exists({
-    booking: booking._id,
+    booking: existingBooking._id,
     status: { $in: ['pending_deposit', 'deposit_paid', 'completed'] },
   });
   const now = new Date();
-  booking.amountDueMinor = dueMinor;
-  booking.giftCardCreditMinor = booking.giftCardCreditMinor || 0;
-  booking.paidAmountMinor = paidTotal;
-  booking.latestPayment = payment._id;
-  booking.paidAt = booking.paidAt || payment.paidAt || now;
+  const { booking, confirmedByPayment } = await updateBookingAfterPaymentSuccess({
+    payment,
+    hasSchedule,
+    now,
+  });
+  if (!booking) return payment;
 
   if (booking.status === 'cancelled' || booking.status === 'no-show') {
     // The payment completed after the booking was cancelled. Keep the money
     // recorded, then refund it according to the snapshotted policy.
-    booking.paymentStatus = 'paid';
-    booking.refundStatus = 'pending';
-    booking.refundAmountMinor = payment.amountMinor;
-    await booking.save();
     await depositScheduleService
-      .syncForBooking({ bookingId: booking._id, paidAmountMinor: paidTotal, actor, requestId })
+      .syncForBooking({ bookingId: booking._id, paidAmountMinor: booking.paidAmountMinor || 0, actor, requestId })
       .catch((error) => logger.warn(`Unable to sync cancelled booking schedule: ${error.message}`));
     await createRefundForPayment(payment, {
       amountMinor: payment.amountMinor,
@@ -426,24 +501,10 @@ const applySucceededSideEffects = async (payment, actor, requestId) => {
       requestId,
     }).catch((error) => logger.warn(`Unable to refund late payment ${payment.reference}: ${error.message}`));
   } else {
-    if (fullyPaid) {
-      booking.paymentStatus = 'paid';
-      booking.fullyPaidAt = booking.fullyPaidAt || now;
-    } else if (hasSchedule && paidTotal > 0) {
-      booking.paymentStatus = 'deposit_paid';
-    } else if (paidTotal > 0) {
-      booking.paymentStatus = 'requires_payment';
-    }
-    if (wasPending && paidTotal > 0) {
-      booking.status = 'confirmed';
-      booking.confirmedAt = booking.confirmedAt || now;
-      booking.holdExpiresAt = null;
-    }
-    await booking.save();
     await depositScheduleService
-      .syncForBooking({ bookingId: booking._id, paidAmountMinor: paidTotal, actor, requestId })
+      .syncForBooking({ bookingId: booking._id, paidAmountMinor: booking.paidAmountMinor || 0, actor, requestId })
       .catch((error) => logger.warn(`Unable to sync deposit schedule: ${error.message}`));
-    if (wasPending && booking.status === 'confirmed') {
+    if (confirmedByPayment) {
       await auditBooking(booking, 'booking.confirmed', actor, requestId, { source: 'payment' });
       await notificationService
         .enqueueBookingNotification(booking._id, 'booking.confirmed')
@@ -757,13 +818,12 @@ const completeRefund = async (refund, details, actor, requestId) => {
     amountMinor: updated.amountMinor,
   });
 
-  const booking = await Booking.findById(updated.booking);
-  if (booking) {
-    booking.paymentStatus = fullyRefunded ? 'refunded' : 'partially_refunded';
-    booking.refundStatus = fullyRefunded ? 'refunded' : 'pending';
-    if (fullyRefunded) booking.refundedAt = new Date();
-    await booking.save();
-  }
+  const refundedFields = {
+    paymentStatus: fullyRefunded ? 'refunded' : 'partially_refunded',
+    refundStatus: fullyRefunded ? 'refunded' : 'pending',
+    ...(fullyRefunded && { refundedAt: new Date() }),
+  };
+  await Booking.updateOne({ _id: updated.booking }, { $set: refundedFields });
   await notificationService
     .enqueueRefundNotification(updated._id)
     .catch((error) => logger.warn(`Unable to enqueue refund notification: ${error.message}`));
@@ -790,11 +850,7 @@ const failRefund = async (refund, details, actor, requestId) => {
     payment: updated.payment,
     amountMinor: updated.amountMinor,
   });
-  const booking = await Booking.findById(updated.booking);
-  if (booking) {
-    booking.refundStatus = 'failed';
-    await booking.save();
-  }
+  await Booking.updateOne({ _id: updated.booking }, { $set: { refundStatus: 'failed' } });
   return updated;
 };
 

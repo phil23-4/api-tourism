@@ -31,6 +31,9 @@ const bookingSchema = new Schema(
       freeCancellationHours: { type: Number, required: true },
       refundPercentage: { type: Number, required: true },
     },
+    // Set in the same conditional transition that returns the party's places
+    // to TourDeparture. The marker makes capacity release exactly once.
+    capacityReleasedAt: { type: Date, default: null },
     notes: { type: String, trim: true, maxlength: 1000 },
     confirmedAt: { type: Date, default: null },
     cancelledAt: { type: Date, default: null },
