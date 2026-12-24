@@ -562,8 +562,12 @@ ledger key. Differences and missing records become
 `ReconciliationException` rows that an operator can resolve with an audit trail.
 
 Invoices snapshot the booking subtotal, discount, total, payment and gift-card
-credits, and credit notes. The existing async export registry provides
-`accounting.ledger`, `accounting.invoices`, and `accounting.credit-notes`.
+credits, and credit notes. Refund creation reserves payment funds and a booking
+level policy allocation atomically; completion consumes the reservation, creates
+a refund-linked credit note up to the uncredited invoice total, and refreshes
+the invoice from net payments and succeeded refunds. The existing async export
+registry provides `accounting.ledger`, `accounting.invoices`, and
+`accounting.credit-notes`.
 The legacy analytics and ledger-summary calculations are intentionally frozen
 until the new ledger types' reporting semantics are finalised.
 

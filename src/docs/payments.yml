@@ -343,7 +343,11 @@ paths:
   /refunds/{refundId}/complete:
     post:
       summary: Mark a pending manual refund complete (admin only)
-      description: Used for Paynow and local rails where no automated refund API exists.
+      description: |
+        Used for Paynow and local rails where no automated refund API exists.
+        Requires an evidence reference. Completion moves the reserved amount
+        into the refunded total, recomputes booking status, issues a refund-linked
+        credit note, and refreshes the invoice.
       tags: [Payments]
       security:
         - bearerAuth: []
@@ -353,13 +357,26 @@ paths:
           required: true
           schema:
             type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [evidenceReference]
+              properties:
+                evidenceReference:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+                  description: Bank or payment-provider reference proving the refund was paid
       responses:
         '200':
           description: Completed refund
         '403':
           description: Admin right required
         '409':
-          description: The refund is not pending
+          description: The refund is not pending, is not a manual/Paynow refund, or its reservation is invalid
 
   /payouts:
     post:
@@ -613,6 +630,9 @@ components:
           type: integer
         refundedAmountMinor:
           type: integer
+        reservedRefundMinor:
+          type: integer
+          description: Amount reserved for pending refunds and unavailable to future refund requests
         capturedAmountMinor:
           type: integer
         status:
@@ -727,6 +747,10 @@ components:
           type: boolean
         manual:
           type: boolean
+        evidenceReference:
+          type: string
+          nullable: true
+          description: Bank or payment-provider reference supplied when an operator completes a manual refund
         providerRefundId:
           type: string
           nullable: true

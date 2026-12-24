@@ -1,12 +1,14 @@
 /* eslint-disable no-param-reassign */
 const httpStatus = require('http-status');
 const mongoose = require('mongoose');
-const { Booking, CreditNote, Invoice, InvoiceShareLink } = require('../models');
+const { Booking, CreditNote, Invoice, InvoiceShareLink, Refund } = require('../models');
 const ApiError = require('../utils/ApiError');
+const { withTransaction } = require('../utils/transaction');
 const auditService = require('./audit.service');
 const { createOpaqueToken, hashOpaqueToken } = require('../utils/opaqueToken');
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const ACTIVE_INVOICE_STATUSES = ['issued', 'partially_credited', 'credited', 'paid'];
 
 const paidAmountForBooking = (booking) => {
   let external = booking.paidAmountMinor;
@@ -16,12 +18,16 @@ const paidAmountForBooking = (booking) => {
   return Math.min(booking.totalPriceMinor, external + (booking.giftCardCreditMinor || 0));
 };
 
+const netPaidForBooking = (booking, refundedMinor = 0) =>
+  Math.min(booking.totalPriceMinor, Math.max(0, paidAmountForBooking(booking) - refundedMinor));
+
 const applyBalance = (invoice, amountPaidMinor, actor) => {
   invoice.amountPaidMinor = Math.min(invoice.totalMinor, Math.max(0, amountPaidMinor));
   invoice.balanceMinor = Math.max(0, invoice.totalMinor - invoice.amountPaidMinor - (invoice.creditedMinor || 0));
   if (invoice.status !== 'void') {
     if (invoice.balanceMinor <= 0) {
-      if (invoice.creditedMinor > 0 && invoice.amountPaidMinor === 0) invoice.status = 'credited';
+      if (invoice.creditedMinor >= invoice.totalMinor && invoice.creditedMinor > 0) invoice.status = 'credited';
+      else if (invoice.creditedMinor > 0) invoice.status = 'partially_credited';
       else invoice.status = 'paid';
     } else if (invoice.creditedMinor > 0) {
       invoice.status = 'partially_credited';
@@ -31,6 +37,16 @@ const applyBalance = (invoice, amountPaidMinor, actor) => {
   }
   if (invoice.status === 'paid' && !invoice.paidAt) invoice.paidAt = new Date();
   invoice.updatedBy = actor ? actor._id || actor.id : null;
+};
+
+const succeededRefundTotal = async (bookingId, session = null) => {
+  let aggregate = Refund.aggregate([
+    { $match: { booking: bookingId, status: 'succeeded' } },
+    { $group: { _id: null, total: { $sum: '$amountMinor' } } },
+  ]);
+  if (session) aggregate = aggregate.session(session);
+  const rows = await aggregate;
+  return rows.length ? rows[0].total : 0;
 };
 
 const getInvoice = async (invoiceId) => {
@@ -104,7 +120,8 @@ const issueInvoice = async ({ bookingId, dueAt = null, actor, requestId = null }
   if (Number.isNaN(due.getTime())) {
     throw new ApiError(httpStatus.BAD_REQUEST, 'Invalid invoice due date', true, '', 'INVOICE_DUE_DATE_INVALID');
   }
-  const amountPaidMinor = paidAmountForBooking(booking);
+  const refundedMinor = await succeededRefundTotal(booking._id);
+  const amountPaidMinor = netPaidForBooking(booking, refundedMinor);
   let invoice;
   try {
     invoice = await Invoice.create({
@@ -169,59 +186,117 @@ const voidInvoice = async ({ invoiceId, reason = null, actor, requestId = null }
       'INVOICE_HAS_PAYMENTS'
     );
   }
-  invoice.status = 'void';
-  invoice.voidedAt = new Date();
-  invoice.voidReason = reason;
-  invoice.updatedBy = actor ? actor._id || actor.id : null;
-  await invoice.save();
+  const voided = await Invoice.findOneAndUpdate(
+    {
+      _id: invoice._id,
+      status: { $ne: 'void' },
+      amountPaidMinor: 0,
+      creditedMinor: 0,
+    },
+    {
+      $set: {
+        status: 'void',
+        voidedAt: new Date(),
+        voidReason: reason,
+        updatedBy: actor ? actor._id || actor.id : null,
+      },
+    },
+    { returnDocument: 'after' }
+  );
+  if (!voided) {
+    const current = await Invoice.findById(invoiceId);
+    if (current && current.status === 'void') return current;
+    throw new ApiError(
+      httpStatus.CONFLICT,
+      'An invoice with payments or credits cannot be voided',
+      true,
+      '',
+      'INVOICE_HAS_PAYMENTS'
+    );
+  }
   await auditService.recordAuditSafe({
     action: 'invoice.voided',
     resourceType: 'invoice',
-    resourceId: invoice._id,
+    resourceId: voided._id,
     actor,
     requestId,
     reason,
-    metadata: { invoiceNumber: invoice.invoiceNumber },
+    metadata: { invoiceNumber: voided.invoiceNumber },
   });
-  return invoice;
+  return voided;
 };
 
 const issueCreditNote = async ({ invoiceId, amountMinor, reason, actor, requestId = null }) => {
-  const invoice = await Invoice.findById(invoiceId);
-  if (!invoice) throw new ApiError(httpStatus.NOT_FOUND, 'Invoice not found', true, '', 'INVOICE_NOT_FOUND');
-  if (invoice.status === 'void') {
-    throw new ApiError(httpStatus.CONFLICT, 'A void invoice cannot be credited', true, '', 'INVOICE_VOID');
-  }
-  const available = invoice.totalMinor - (invoice.creditedMinor || 0);
-  if (!Number.isInteger(amountMinor) || amountMinor < 1 || amountMinor > available) {
-    throw new ApiError(
-      httpStatus.CONFLICT,
-      `Credit amount must be between 1 and ${available} minor units`,
-      true,
-      '',
-      'CREDIT_NOTE_EXCEEDS_INVOICE'
+  const result = await withTransaction(async (session) => {
+    const invoice = await Invoice.findById(invoiceId).session(session);
+    if (!invoice) throw new ApiError(httpStatus.NOT_FOUND, 'Invoice not found', true, '', 'INVOICE_NOT_FOUND');
+    if (invoice.status === 'void') {
+      throw new ApiError(httpStatus.CONFLICT, 'A void invoice cannot be credited', true, '', 'INVOICE_VOID');
+    }
+    const available = invoice.totalMinor - (invoice.creditedMinor || 0);
+    if (!Number.isInteger(amountMinor) || amountMinor < 1 || amountMinor > available) {
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        `Credit amount must be between 1 and ${available} minor units`,
+        true,
+        '',
+        'CREDIT_NOTE_EXCEEDS_INVOICE'
+      );
+    }
+
+    const updatedInvoice = await Invoice.findOneAndUpdate(
+      {
+        _id: invoice._id,
+        status: { $ne: 'void' },
+        $expr: {
+          $gte: [{ $subtract: ['$totalMinor', { $ifNull: ['$creditedMinor', 0] }] }, amountMinor],
+        },
+      },
+      {
+        $inc: { creditedMinor: amountMinor },
+        $set: { updatedBy: actor ? actor._id || actor.id : null },
+      },
+      { session, returnDocument: 'after' }
     );
-  }
-  const now = new Date();
-  const creditNoteId = new mongoose.Types.ObjectId();
-  const creditNote = await CreditNote.create({
-    _id: creditNoteId,
-    creditNoteNumber: `CN-${now.toISOString().slice(0, 10).replace(/-/g, '')}-${creditNoteId
-      .toHexString()
-      .slice(-8)
-      .toUpperCase()}`,
-    invoice: invoice._id,
-    booking: invoice.booking,
-    user: invoice.user,
-    currency: invoice.currency,
-    amountMinor,
-    reason,
-    issuedAt: now,
-    createdBy: actor ? actor._id || actor.id : null,
+    if (!updatedInvoice) {
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        'Credit note exceeds the uncredited invoice total',
+        true,
+        '',
+        'CREDIT_NOTE_EXCEEDS_INVOICE'
+      );
+    }
+
+    const now = new Date();
+    const creditNoteId = new mongoose.Types.ObjectId();
+    const [creditNote] = await CreditNote.create(
+      [
+        {
+          _id: creditNoteId,
+          creditNoteNumber: `CN-${now.toISOString().slice(0, 10).replace(/-/g, '')}-${creditNoteId
+            .toHexString()
+            .slice(-8)
+            .toUpperCase()}`,
+          invoice: invoice._id,
+          booking: invoice.booking,
+          user: invoice.user,
+          currency: invoice.currency,
+          amountMinor,
+          reason,
+          source: 'manual',
+          issuedAt: now,
+          createdBy: actor ? actor._id || actor.id : null,
+        },
+      ],
+      { session }
+    );
+    applyBalance(updatedInvoice, updatedInvoice.amountPaidMinor || 0, actor);
+    await updatedInvoice.save({ session });
+    return { creditNote, invoice: updatedInvoice };
   });
-  invoice.creditedMinor = (invoice.creditedMinor || 0) + amountMinor;
-  applyBalance(invoice, invoice.amountPaidMinor || 0, actor);
-  await invoice.save();
+
+  const { creditNote, invoice } = result;
   await auditService.recordAuditSafe({
     action: 'credit_note.issued',
     resourceType: 'credit_note',
@@ -239,25 +314,101 @@ const issueCreditNote = async ({ invoiceId, amountMinor, reason, actor, requestI
   return { creditNote, invoice };
 };
 
-const refreshForBooking = async ({ bookingId, actor = null }) => {
-  const booking = await Booking.findById(bookingId);
+const refreshForBookingInSession = async ({ bookingId, actor = null, session }) => {
+  const booking = await Booking.findById(bookingId).session(session);
   if (!booking) return null;
+  const refundedMinor = await succeededRefundTotal(bookingId, session);
+  const amountPaidMinor = netPaidForBooking(booking, refundedMinor);
   const invoices = await Invoice.find({
     booking: bookingId,
-    status: { $in: ['issued', 'partially_credited', 'credited', 'paid'] },
-  });
+    status: { $in: ACTIVE_INVOICE_STATUSES },
+  }).session(session);
   if (!invoices.length) return null;
   let latest = null;
   await invoices.reduce(
     (promise, invoice) =>
       promise.then(async () => {
-        applyBalance(invoice, paidAmountForBooking(booking), actor);
-        await invoice.save();
+        applyBalance(invoice, amountPaidMinor, actor);
+        await invoice.save({ session });
         latest = invoice;
       }),
     Promise.resolve()
   );
   return latest;
+};
+
+const refreshForBooking = async ({ bookingId, actor = null }) =>
+  withTransaction((session) => refreshForBookingInSession({ bookingId, actor, session }));
+
+/**
+ * Called inside the refund-completion transaction. It records a refund-linked
+ * credit note (at most the invoice's remaining uncredited amount) and then
+ * refreshes the invoice from net payments and succeeded refunds.
+ */
+const applyCompletedRefund = async ({ refund, actor = null, session = null }) => {
+  if (!session) throw new Error('applyCompletedRefund requires a transaction session');
+  const invoice = await Invoice.findOne({
+    booking: refund.booking,
+    status: { $in: ACTIVE_INVOICE_STATUSES },
+  }).session(session);
+  if (!invoice) return null;
+
+  let creditNote = await CreditNote.findOne({ refund: refund._id }).session(session);
+  if (!creditNote) {
+    const creditMinor = Math.min(refund.amountMinor, Math.max(0, invoice.totalMinor - (invoice.creditedMinor || 0)));
+    if (creditMinor > 0) {
+      const updatedInvoice = await Invoice.findOneAndUpdate(
+        {
+          _id: invoice._id,
+          status: { $in: ACTIVE_INVOICE_STATUSES },
+          $expr: {
+            $gte: [{ $subtract: ['$totalMinor', { $ifNull: ['$creditedMinor', 0] }] }, creditMinor],
+          },
+        },
+        {
+          $inc: { creditedMinor: creditMinor },
+          $set: { updatedBy: actor ? actor._id || actor.id : null },
+        },
+        { session, returnDocument: 'after' }
+      );
+      if (!updatedInvoice) {
+        throw new ApiError(
+          httpStatus.CONFLICT,
+          'Invoice changed while recording a refund credit note',
+          true,
+          '',
+          'INVOICE_CREDIT_CONFLICT'
+        );
+      }
+      const now = new Date();
+      const creditNoteId = new mongoose.Types.ObjectId();
+      [creditNote] = await CreditNote.create(
+        [
+          {
+            _id: creditNoteId,
+            creditNoteNumber: `CN-${now.toISOString().slice(0, 10).replace(/-/g, '')}-${creditNoteId
+              .toHexString()
+              .slice(-8)
+              .toUpperCase()}`,
+            invoice: invoice._id,
+            booking: invoice.booking,
+            user: invoice.user,
+            currency: invoice.currency,
+            amountMinor: creditMinor,
+            reason: `Refund ${refund.reference}`,
+            source: 'refund',
+            refund: refund._id,
+            issuedAt: now,
+            createdBy: actor ? actor._id || actor.id : null,
+          },
+        ],
+        { session }
+      );
+    }
+  }
+
+  await refreshForBookingInSession({ bookingId: refund.booking, actor, session });
+  return creditNote || null;
 };
 
 const creditNoteView = (note) => ({
@@ -422,6 +573,7 @@ module.exports = {
   voidInvoice,
   issueCreditNote,
   refreshForBooking,
+  applyCompletedRefund,
   getTravellerInvoice,
   listTravellerInvoices,
   createInvoiceShareLink,

@@ -22,6 +22,8 @@ export interface Payment {
   amountMinor?: number;
   receivedAmountMinor?: number;
   refundedAmountMinor?: number;
+  /** Amount reserved for pending refunds and unavailable to future refund requests */
+  reservedRefundMinor?: number;
   capturedAmountMinor?: number;
   status?: "requires_payment" | "requires_action" | "processing" | "requires_capture" | "succeeded" | "failed" | "cancelled" | "partially_refunded" | "refunded";
   active?: boolean;
@@ -68,6 +70,8 @@ export interface Refund {
   reason?: string | null;
   overridePolicy?: boolean;
   manual?: boolean;
+  /** Bank or payment-provider reference supplied when an operator completes a manual refund */
+  evidenceReference?: string | null;
   providerRefundId?: string | null;
   providerStatus?: string | null;
   failureCode?: string | null;
@@ -628,7 +632,11 @@ export interface Booking {
   currency?: "USD" | "ZiG";
   status?: "pending" | "confirmed" | "completed" | "cancelled" | "no-show";
   paymentStatus?: "unpaid" | "requires_payment" | "paid" | "failed" | "refunded" | "partially_refunded";
-  refundStatus?: "none" | "pending" | "refunded";
+  refundStatus?: "none" | "pending" | "refunded" | "failed";
+  /** Refund amount due under the snapshotted cancellation policy */
+  refundAmountMinor?: number;
+  /** Sum of pending and succeeded refunds allocated against this booking */
+  refundAllocatedMinor?: number;
   holdExpiresAt?: string | null;
   /** Set when the booking's party places were returned to the departure */
   capacityReleasedAt?: string | null;

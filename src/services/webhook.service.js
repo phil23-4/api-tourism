@@ -393,7 +393,8 @@ const processStripeEvent = async (event, requestId) => {
           localRefund,
           { providerRefundId: object.id, providerStatus: object.status },
           null,
-          requestId
+          requestId,
+          { providerVerified: true }
         );
       } else if (object.status === 'failed' || object.status === 'canceled') {
         await paymentService.failRefund(

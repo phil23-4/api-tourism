@@ -270,7 +270,13 @@ components:
           enum: [unpaid, requires_payment, paid, failed, refunded, partially_refunded]
         refundStatus:
           type: string
-          enum: [none, pending, refunded]
+          enum: [none, pending, refunded, failed]
+        refundAmountMinor:
+          type: integer
+          description: Refund amount due under the snapshotted cancellation policy
+        refundAllocatedMinor:
+          type: integer
+          description: Sum of pending and succeeded refunds allocated against this booking
         holdExpiresAt:
           type: string
           format: date-time

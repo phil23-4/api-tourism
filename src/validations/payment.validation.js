@@ -77,6 +77,9 @@ const listRefunds = {
 
 const completeRefund = {
   params: refundIdParams,
+  body: Joi.object().keys({
+    evidenceReference: Joi.string().trim().min(1).max(500).required(),
+  }),
 };
 
 const ledger = {

@@ -1,9 +1,8 @@
 # Production Readiness Remediation Plan
 
-Status: **Phase 0 (`BASE-1`) implemented and `FIN-1` booking-state/inventory
-fixes implemented on 2026-12-24; cross-domain transaction coverage noted under
-FIN-1 remains partial; later work packages not started; overall launch verdict
-remains no-go.**
+Status: **Phase 0 (`BASE-1`), `FIN-1`, and `FIN-2` implemented on 2026-12-24;
+cross-domain transaction coverage noted under FIN-1 remains partial; later work
+packages not started; overall launch verdict remains no-go.**
 
 Baseline: `4413da4` (merged into `origin/master` by PR #51), assessed
 2026-12-24. See [PRODUCTION_READINESS.md](./PRODUCTION_READINESS.md) for the
@@ -156,25 +155,27 @@ never a partial one.
 
 ### FIN-2 — Refund caps, invoices, and credit notes
 
+Status: **Implemented** — see [FIN_2_IMPLEMENTATION.md](./FIN_2_IMPLEMENTATION.md).
+
 Current failures: the refund cap ignores pending refunds and is enforced per
 payment rather than per booking; credit-note updates are lost under concurrency;
 invoices do not reflect refunds.
 
-- [ ] Introduce an explicit refund reservation on a payment, or an equivalent
+- [x] Introduce an explicit refund reservation on a payment, or an equivalent
       atomic aggregate guard. Creation must reserve amount against
       `received − refunded − reserved`; completion must claim the reservation
       and must not increment past the payment total.
-- [ ] Enforce the cancellation-policy cap across **all** payments belonging to
+- [x] Enforce the cancellation-policy cap across **all** payments belonging to
       the booking, including pending refunds, and share that calculation between
       cancellation and operator-created refunds.
-- [ ] Make completion conditional on an allowed current status. Permit manual
+- [x] Make completion conditional on an allowed current status. Permit manual
       completion only for manual/Paynow refunds with an evidence reference; a
       failed refund cannot be completed without a verified provider outcome.
-- [ ] After any refund, recompute booking `paymentStatus`/`refundStatus` from the
+- [x] After any refund, recompute booking `paymentStatus`/`refundStatus` from the
       full set of payments and refunds, not from the single changed payment.
-- [ ] Refresh or issue the appropriate invoice/credit note when a refund
+- [x] Refresh or issue the appropriate invoice/credit note when a refund
       completes; ensure a fully refunded invoice cannot display as fully paid.
-- [ ] Add tests for concurrent full/partial refunds, split deposit/balance
+- [x] Add tests for concurrent full/partial refunds, split deposit/balance
       payments with a less-than-100% policy, pending plus completed refunds,
       manual-completion restrictions, and status recomputation.
 
@@ -605,3 +606,14 @@ payment-success booking recomputation without whole-document saves, race
 regression tests, and the `bookings:check-capacity` invariant report. The one
 partial item is transaction coverage for cross-domain ledger/refund/audit
 follow-up effects, which remains with FIN-2 through FIN-5 as noted above.
+
+### 2026-12-24 — FIN-2 refund caps, invoices, and credit notes
+
+Detailed implementation notes and verification results are in
+[FIN_2_IMPLEMENTATION.md](./FIN_2_IMPLEMENTATION.md).
+
+Implemented payment-level refund reservations, a booking-level shared policy
+allocation, atomic refund completion/failure transitions, manual-completion
+evidence requirements, full booking payment/refund status recomputation,
+refund-linked automatic credit notes, and invoice net-paid refreshes. Added the
+idempotent `yarn migrate:refunds` backfill for existing pending/succeeded refunds.

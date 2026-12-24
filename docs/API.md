@@ -1422,8 +1422,12 @@ separately.
 ## Refund endpoints
 
 Refund amounts are positive minor units and may not exceed the amount received
-minus prior refunds. For a cancelled booking the snapshotted cancellation policy
-caps the refund; an admin can pass `overridePolicy: true` for a goodwill refund.
+minus prior refunds and pending reservations. Refund creation atomically reserves
+the amount on the payment and, where the cancellation policy applies, against one
+booking-level allocation shared by all of its payments. For a cancelled booking
+the snapshotted cancellation policy caps the refund; an admin can pass
+`overridePolicy: true` for a goodwill refund. A failed refund releases its
+reservation.
 
 ### `POST /v1/payments/:paymentId/refund`
 
@@ -1442,9 +1446,15 @@ completion route. Errors: `403`, `409 PAYMENT_NOT_REFUNDABLE`/
 
 ### `POST /v1/refunds/:refundId/complete`
 
-Admin (`managePayments`). Marks a pending manual refund complete, updates the
-payment/booking refund totals, and writes the refund ledger entry. Idempotent for
-an already-succeeded refund.
+Admin (`managePayments`). Marks a pending manual/Paynow refund complete. Body:
+required `evidenceReference` (the bank or payment-provider evidence reference).
+Only pending manual/Paynow refunds can be completed this way; a verified provider
+completion may also resolve a failed attempt. Completion moves the reserved
+amount into the payment's refunded total, recomputes the booking payment/refund
+summary, issues a refund-linked credit note, and refreshes the invoice. An
+automatic credit note is never issued beyond the invoice's uncredited total.
+Idempotent for an already-succeeded refund. A fully refunded invoice reports
+status `credited`, not `paid`.
 
 ## Payout endpoints
 
@@ -2315,8 +2325,11 @@ the key with different bytes returns `409 IDEMPOTENCY_KEY_REUSED`.
 
 Accounting exporters are `accounting.ledger`, `accounting.invoices`, and
 `accounting.credit-notes`, available as CSV or JSONL through the existing export
-worker. Invoice payment/credit state refreshes after successful payments and
-gift-card redemptions. Voiding is permitted only before payments or credits.
+worker. Invoice payment/credit state refreshes after successful payments,
+gift-card redemptions, and completed refunds. A completed refund issues a
+refund-linked credit note up to the invoice's remaining uncredited total and
+reduces the invoice's net paid amount, so a fully refunded invoice reports
+`credited` rather than `paid`. Voiding is permitted only before payments or credits.
 
 The `promo_discount`, `gift_card_issue`, `gift_card_purchase`,
 `gift_card_redeem`, `gift_card_void`, and `gift_card_reversal` ledger types are
