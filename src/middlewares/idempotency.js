@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const httpStatus = require('http-status');
 const logger = require('../config/logger');
 const ApiError = require('../utils/ApiError');
+const { redactUrl } = require('../config/morgan');
 const { IdempotencyKey } = require('../models');
 
 const HEADER = 'Idempotency-Key';
@@ -55,7 +56,7 @@ const idempotency = async (req, res, next) => {
     record = await IdempotencyKey.create({
       ...scope,
       method: req.method,
-      path: req.originalUrl || req.url,
+      path: redactUrl(req.originalUrl || req.url || ''),
       requestHash: hash,
       expiresAt: expiry,
     });

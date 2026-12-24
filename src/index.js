@@ -10,6 +10,7 @@ initSentry();
 // eslint-disable-next-line import/order
 const mongoose = require('mongoose');
 const app = require('./app');
+const { createHttpServer } = require('./utils/httpServer');
 const config = require('./config/config');
 const logger = require('./config/logger');
 const models = require('./models');
@@ -82,7 +83,14 @@ const start = async () => {
   await roleService.ensureBuiltInRoles();
   logger.info('Built-in roles ready');
 
-  server = app.listen(config.port, () => {
+  server = createHttpServer(app);
+
+  server.on('error', (error) => {
+    logger.error('HTTP server error', { stack: error.stack });
+    shutdown('HTTP server error', 1);
+  });
+
+  server.listen(config.port, () => {
     logger.info(`Listening on port ${config.port}`);
     if (process.send) {
       try {
@@ -91,11 +99,6 @@ const start = async () => {
         logger.warn('Unable to notify PM2 that the app is ready');
       }
     }
-  });
-
-  server.on('error', (error) => {
-    logger.error('HTTP server error', { stack: error.stack });
-    shutdown('HTTP server error', 1);
   });
 };
 

@@ -1,0 +1,27 @@
+{
+  "liveness": {
+    "path": "/health",
+    "expectedStatus": 200,
+    "failureAction": "restart-task",
+    "note": "Process liveness only; does not check MongoDB."
+  },
+  "readiness": {
+    "path": "/ready",
+    "expectedStatus": 200,
+    "unhealthyStatus": 503,
+    "failureAction": "remove-from-load-balancer",
+    "intervalSeconds": 10,
+    "timeoutSeconds": 3,
+    "failureThreshold": 3,
+    "successThreshold": 1
+  },
+  "startupGraceSeconds": 60,
+  "trafficAdmission": {
+    "use": "readiness",
+    "doNotUse": "liveness"
+  },
+  "alerting": {
+    "signal": "zim_tourism_database_ready",
+    "readinessFailureFor": "2m"
+  }
+}

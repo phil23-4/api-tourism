@@ -42,13 +42,13 @@ app.use(helmet());
 
 // Payment webhooks need the exact raw request bytes for signature verification.
 // Mount them before the JSON/urlencoded parsers; they carry no auth and no CORS.
-app.use('/v1/webhooks', express.raw({ type: () => true, limit: '1mb' }), webhookRoutes);
+app.use('/v1/webhooks', express.raw({ type: () => true, limit: config.http.bodyLimit }), webhookRoutes);
 
 // parse json request body
-app.use(express.json());
+app.use(express.json({ limit: config.http.bodyLimit }));
 
 // parse urlencoded request body
-app.use(express.urlencoded({ extended: true }));
+app.use(express.urlencoded({ extended: true, limit: config.http.bodyLimit, parameterLimit: config.http.parameterLimit }));
 
 // sanitize request data
 app.use(xss());

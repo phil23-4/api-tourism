@@ -6,6 +6,7 @@ const securityPolicyService = require('../services/securityPolicy.service');
 const sessionService = require('../services/session.service');
 const auditService = require('../services/audit.service');
 const { authenticatedApiLimiter } = require('./rateLimiter');
+const { redactUrl } = require('../config/morgan');
 const { Token } = require('../models');
 const { tokenTypes } = require('../config/tokens');
 
@@ -51,7 +52,7 @@ const verifyCallback = (req, resolve, reject, requiredRights) => async (err, use
         resourceId: user._id,
         actor: user,
         requestId: req.id,
-        metadata: { ip: req.ip || null, path: req.originalUrl || req.url || null },
+        metadata: { ip: req.ip || null, path: redactUrl(req.originalUrl || req.url || '') },
       });
       return reject(
         new ApiError(httpStatus.FORBIDDEN, 'Admin access is not allowed from this IP address', true, '', 'ADMIN_IP_DENIED')

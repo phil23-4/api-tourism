@@ -400,7 +400,9 @@ production-Compose deployment path.
 3. **Provision the topology.** Use a managed MongoDB replica set with
    authentication, TLS, high availability (at least three voting members), and
    continuous backup/PITR. Use a dedicated least-privilege database user.
-   Configure `CLIENT_URL`, `CORS_ORIGINS`, and `TRUST_PROXY` for the platform.
+   Configure `CLIENT_URL`, `CORS_ORIGINS`, and `TRUST_PROXY` for the platform, and
+   set the reviewed `METRICS_*`, `OTEL_*`, `SENTRY_DSN`, and `RELEASE` values from
+   the release platform (placeholder observability values fail production config).
 4. **Dispatch the Release workflow from `master`** with a semver version such as
    `v1.4.0`. Its prepare job verifies the successful checks for the commit and
    downloads the scanned digest plus SBOM. The `promote` job pauses for the
@@ -449,11 +451,11 @@ production-Compose deployment path.
 
 | Signal | Where | Interpretation |
 | --- | --- | --- |
-| Liveness | `GET /health` → 200 | Process is up; use for container restarts |
-| Readiness | `GET /ready` → 200/503 | Mongo connected and answering `ping`; use for traffic admission |
-| Metrics | `GET /metrics` with bearer token | Prometheus request rate, latency, 5xx ratio, DB readiness, job freshness |
-| Traces | OTLP endpoint | HTTP and MongoDB spans when `OTEL_ENABLED=true` |
-| Errors | Sentry | 5xx errors carry request ID, method, route, and release |
+| Liveness | `GET /health` → 200 | Process is up; use for container/task restarts. It does not check MongoDB. |
+| Readiness | `GET /ready` → 200/503 | Mongo connected and answering `ping`; use this separate probe for load-balancer traffic admission and alerts |
+| Metrics | `GET /metrics` with bearer token | Prometheus request rate, latency, 5xx ratio, DB readiness (re-measured on every scrape), job freshness/backlog/dead letters, payment unknown states, reconciliation exceptions, webhook and email failures |
+| Traces | OTLP endpoint | HTTP and MongoDB spans when `OTEL_ENABLED=true`; release id attached |
+| Errors | Sentry | 5xx errors carry request ID, method, redacted route, and release |
 | Response latency | Prometheus histogram / access logs | Watch list endpoints and `$geoNear` queries |
 | Error rate | Prometheus 5xx ratio, Winston logs | `500` indicates a bug; `503` readiness points at Mongo |
 | `429` rate | Access logs | Production limiters: auth is per IP, uploads are per account, and both return the standard JSON error envelope |
@@ -462,11 +464,25 @@ production-Compose deployment path.
 | Audit growth | `audit_events` count | TTL handles retention; verify index exists |
 
 Prometheus rules live in [monitoring/alerts.yml](../monitoring/alerts.yml); the
-SLOs and dashboard are documented in [monitoring/README.md](../monitoring/README.md).
-Suggested alerting: `/ready` failing for > 2 minutes, 5xx ratio above 2% for
-10 minutes, p95 above 500 ms for 10 minutes, stale purge/reconcile heartbeats,
-and any `unhandledRejection`/`uncaughtException` log (these exit the process by
-design).
+SLOs, dashboard, Alertmanager example, and probe/edge limits are documented in
+[monitoring/README.md](../monitoring/README.md). The rules cover `/ready`/
+`zim_tourism_database_ready`, 5xx, latency, every worker heartbeat, backlog/
+dead-letter growth, unknown payment/refund states, open reconciliation
+exceptions, webhook failures, and dead-lettered email. `prometheus.yml` sends
+alerts to `alertmanager:9093`; copy [monitoring/alertmanager.example.yml](../monitoring/alertmanager.example.yml)
+into the deployment and replace its on-call webhook URL from the managed secret
+store (do not commit a real receiver URL). Any `unhandledRejection`/
+`uncaughtException` log exits the process by design and should also page.
+
+Use [deploy/platform-probes.example.json](../deploy/platform-probes.example.json)
+to provision **separate** probes: liveness `/health`, readiness `/ready` for
+traffic admission. Do not use `/health` as the load-balancer readiness check.
+Keep the platform's readiness failure threshold/period aligned with the
+`ZimTourismDatabaseNotReady` rule (old data must be refreshed on scrape).
+[deploy/reverse-proxy-limits.example.nginx.conf](../deploy/reverse-proxy-limits.example.nginx.conf)
+shows matching body/header/read/write limits when the platform exposes proxy
+settings. Set the platform log retention to a bounded size/count equivalent to
+the Compose `10m × 5` per-container json-file defaults.
 
 ### Load test
 
@@ -485,14 +501,20 @@ is manual and uses `LOAD_TEST_BASE_URL`, `LOAD_TEST_EMAIL`, and
 ## Logging
 
 - Application logs go to stdout/stderr via Winston and are captured by the
-  managed container platform.
-- HTTP access logs use Morgan with sensitive query parameters redacted. Every log
-  line includes the request ID, which is also returned in `X-Request-Id`.
-- Request bodies, passwords, tokens, and reset links are never logged by the app.
+  managed container platform. Compose bounds the app container's json-file log
+  to five files of 10 MB; configure equivalent retention on the managed platform.
+- HTTP access logs use Morgan with sensitive query/path values redacted. The
+  request ID is returned in `X-Request-Id`, and an async request context adds
+  `requestId` to application log records emitted while handling that request.
+  Worker/background logs emitted outside a request do not have a request ID.
+- Redaction covers token/refresh-token/verify/reset query values, API-key,
+  secret/password/signature/verification-code style query values, and
+  `/v1/public/invoices/<capability-token>` path segments. Logs never include
+  request bodies or Authorization headers.
 - In production only `info`, `warn`, and `error` are emitted; development emits
   all levels.
-- Ship stdout to your log platform; the app does not rotate its own files (the
-  container platform handles log rotation).
+- Ship stdout to your log platform; the app does not rotate its own files. The
+  container logging driver/platform retention handles rotation.
 
 ## Backups and disaster recovery
 

@@ -26,7 +26,16 @@ requests use `route="unmatched"`.
 
 Other series:
 
-- `zim_tourism_database_ready` — set by `/ready`.
+- `zim_tourism_database_ready` — set by `/ready` **and re-measured by every
+  `/metrics` scrape**; liveness stays on `/health`, while traffic admission and
+  alerts use the separate `/ready` probe.
+- `zim_tourism_payment_unknown_states{kind}` — payment/refund records in
+  `requires_reconciliation`.
+- `zim_tourism_reconciliation_exceptions{status}` — provider reconciliation
+  exceptions by open/resolved status.
+- `zim_tourism_webhook_failed_events{provider}` — failed webhook events.
+- `zim_tourism_notification_outbox_failed_items{channel}` — dead-lettered
+  notification outbox items, including email.
 - `zim_tourism_job_last_success_timestamp_seconds{job}` — refreshed from the
   `jobheartbeats` collection written by the worker runtime.
 - `zim_tourism_job_backlog_items{job}` — current retryable/unclaimed work for each
@@ -47,9 +56,32 @@ the bearer token from `/etc/prometheus/metrics-token`; create that file from the
 same secret as `METRICS_TOKEN`.
 
 Load [alerts.yml](./alerts.yml) as rule files. It covers API down, database not
-ready, 5xx ratio, p95 latency, stale purge/reconcile/payment heartbeats, and
-the generic worker rules `ZimTourismWorkerHeartbeatStale`,
-`ZimTourismWorkerDeadLetters`, and `ZimTourismWorkerBacklogGrowing`.
+ready, 5xx ratio, p95 latency, stale purge/reconcile/payment heartbeats,
+payment unknown states, open reconciliation exceptions, webhook failures,
+outbound-email failures, and the generic worker rules
+`ZimTourismWorkerHeartbeatStale`, `ZimTourismWorkerDeadLetters`, and
+`ZimTourismWorkerBacklogGrowing`.
+
+`prometheus.yml` points at `alertmanager:9093`. Copy
+[alertmanager.example.yml](./alertmanager.example.yml) to the deployment's
+Alertmanager configuration and replace its on-call webhook URL with the
+provider/relay destination supplied from the managed secret store. Do not commit
+a real webhook URL. Alertmanager groups by alert name, job, and severity and
+sends resolved notifications.
+
+## Probes and edge limits
+
+- **Liveness:** `GET /health` returns 200 while the process is running; use it
+  for container/task restarts. It does not check MongoDB.
+- **Readiness:** `GET /ready` answers MongoDB ping (200 or 503); use this for
+  load-balancer target health/traffic admission and alerting. Configure the
+  separate platform probe as in [deploy/platform-probes.example.json](../deploy/platform-probes.example.json).
+- **Readiness alert:** `zim_tourism_database_ready` is refreshed on every scrape,
+  so `ZimTourismDatabaseNotReady` no longer depends on a user calling `/ready`.
+- `deploy/reverse-proxy-limits.example.nginx.conf` shows edge body/header/read
+  and write timeout limits; keep proxy timeouts just above the API's
+  `HTTP_*_TIMEOUT_MS` settings. The app container's Compose logging is bounded
+  to five 10 MB files; configure equivalent retention on the managed platform.
 
 ## Grafana
 

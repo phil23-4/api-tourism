@@ -10,12 +10,20 @@ production-readiness review into small, reviewable work items.
   and link the PR in the same change that completes it.
 - Keep PRs focused: one P0 theme per PR where possible.
 
-Last reviewed: 2026-12-25 (OPS-1 and OPS-2 updates). The remaining checklist is due for a
+Last reviewed: 2026-12-25 (OPS-1, OPS-2, and OPS-3 updates). The remaining checklist is due for a
 full reconciliation in `VAL-3`; work-package implementation evidence is tracked
 in [PRODUCTION_READINESS_REMEDIATION_PLAN.md](./PRODUCTION_READINESS_REMEDIATION_PLAN.md).
 
 ## Progress log
 
+- **2026-12-25 — OPS-3:** production telemetry template enablement and release/DSN
+  placeholders, scrape-time database readiness plus separate liveness/readiness
+  probe contract, operational payment/reconciliation/webhook/email gauges and
+  on-call Alertmanager routing, explicit HTTP timeouts/body limits, bounded
+  container log rotation, and async request-ID log context plus sensitive
+  query/path redaction tests. See [OPS_3_IMPLEMENTATION.md](./OPS_3_IMPLEMENTATION.md).
+  Real staging/metrics/trace/Sentry/on-call delivery and the live proxy/log
+  retention configuration remain operator gates.
 - **2026-12-25 — OPS-2:** single scheduled worker runtime with due-job selection
   from the shared schedule/heartbeat, renewable fenced Mongo leases with a
   Mongoose write guard, claimed/succeeded/failed/retrying/dead-lettered/stale
@@ -285,6 +293,18 @@ a clean host can boot, migrate, and pass `/ready`.
 - [ ] Record the staging load-test baseline (p95, failure rate, request rate).
 - [x] Add a `mongodump`/`mongorestore` restore drill script with collection-count
       verification.
+- [x] Add explicit HTTP request/header/keep-alive timeouts, header/body/parameter
+      limits, an edge-proxy limits example, and bounded container log rotation.
+- [x] Re-measure MongoDB readiness on every metrics scrape and document separate
+      liveness `/health` and readiness `/ready` probes.
+- [x] Add operational gauges/alerts for payment unknown states, open
+      reconciliation exceptions, failed webhooks, dead-lettered email, every
+      worker heartbeat, backlog and dead letters, with an on-call Alertmanager
+      example.
+- [x] Add async request-ID log context and redaction tests for sensitive
+      query/path values; correct the logging documentation overclaim.
+- [ ] Verify metrics, traces, Sentry, readiness probes, and on-call alert
+      delivery in staging with the real collector/DSN/destination.
 - [ ] Execute the restore drill against a staging backup and record the result.
 
 **Acceptance:** a staging failure produces an alert and a trace; the load test

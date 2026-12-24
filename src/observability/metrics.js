@@ -3,9 +3,10 @@ const client = require('prom-client');
 const mongoose = require('mongoose');
 const config = require('../config/config');
 const logger = require('../config/logger');
-const { JobHeartbeat } = require('../models');
+const { JobHeartbeat, Notification, Payment, ReconciliationException, Refund, WebhookEvent } = require('../models');
 const { JOB_SCHEDULES } = require('../services/jobs.service');
 const { countWorkerBacklog } = require('../services/workerBacklog.service');
+const { checkDatabase } = require('../utils/health');
 
 const register = new client.Registry();
 client.collectDefaultMetrics({ register, prefix: 'zim_tourism_' });
@@ -56,6 +57,34 @@ const jobExpectedIntervalSeconds = new client.Gauge({
   name: 'zim_tourism_job_expected_interval_seconds',
   help: 'Expected interval between worker job runs in seconds',
   labelNames: ['job'],
+  registers: [register],
+});
+
+const paymentUnknownStates = new client.Gauge({
+  name: 'zim_tourism_payment_unknown_states',
+  help: 'Payment or refund records whose provider outcome requires reconciliation',
+  labelNames: ['kind'],
+  registers: [register],
+});
+
+const reconciliationExceptions = new client.Gauge({
+  name: 'zim_tourism_reconciliation_exceptions',
+  help: 'Provider reconciliation exceptions by status',
+  labelNames: ['status'],
+  registers: [register],
+});
+
+const webhookFailedEvents = new client.Gauge({
+  name: 'zim_tourism_webhook_failed_events',
+  help: 'Webhook events in failed state by provider',
+  labelNames: ['provider'],
+  registers: [register],
+});
+
+const notificationOutboxFailedItems = new client.Gauge({
+  name: 'zim_tourism_notification_outbox_failed_items',
+  help: 'Dead-lettered notification outbox items by channel',
+  labelNames: ['channel'],
   registers: [register],
 });
 
@@ -128,6 +157,49 @@ const refreshJobMetrics = async () => {
   }
 };
 
+const refreshOperationalMetrics = async () => {
+  if (mongoose.connection.readyState !== 1) return;
+  try {
+    const [
+      payments,
+      refunds,
+      openExceptions,
+      resolvedExceptions,
+      emailFailed,
+      smsFailed,
+      whatsappFailed,
+      stripeFailed,
+      paynowFailed,
+    ] = await Promise.all([
+      Payment.countDocuments({ status: 'requires_reconciliation' }),
+      Refund.countDocuments({ status: 'requires_reconciliation' }),
+      ReconciliationException.countDocuments({ status: 'open' }),
+      ReconciliationException.countDocuments({ status: 'resolved' }),
+      Notification.countDocuments({ channel: 'email', status: 'failed' }),
+      Notification.countDocuments({ channel: 'sms', status: 'failed' }),
+      Notification.countDocuments({ channel: 'whatsapp', status: 'failed' }),
+      WebhookEvent.countDocuments({ provider: 'stripe', status: 'failed' }),
+      WebhookEvent.countDocuments({ provider: 'paynow', status: 'failed' }),
+    ]);
+
+    paymentUnknownStates.reset();
+    paymentUnknownStates.set({ kind: 'payment' }, payments);
+    paymentUnknownStates.set({ kind: 'refund' }, refunds);
+    reconciliationExceptions.reset();
+    reconciliationExceptions.set({ status: 'open' }, openExceptions);
+    reconciliationExceptions.set({ status: 'resolved' }, resolvedExceptions);
+    notificationOutboxFailedItems.reset();
+    notificationOutboxFailedItems.set({ channel: 'email' }, emailFailed);
+    notificationOutboxFailedItems.set({ channel: 'sms' }, smsFailed);
+    notificationOutboxFailedItems.set({ channel: 'whatsapp' }, whatsappFailed);
+    webhookFailedEvents.reset();
+    webhookFailedEvents.set({ provider: 'stripe' }, stripeFailed);
+    webhookFailedEvents.set({ provider: 'paynow' }, paynowFailed);
+  } catch (error) {
+    logger.warn('Unable to refresh operational metrics', { error: error.message });
+  }
+};
+
 const metricsEndpoint = async (req, res, next) => {
   if (!config.metrics.enabled) return next();
 
@@ -135,7 +207,9 @@ const metricsEndpoint = async (req, res, next) => {
     return res.status(401).json({ code: 401, errorCode: 'UNAUTHORIZED', message: 'Unauthorized' });
   }
 
-  await refreshJobMetrics();
+  const database = await checkDatabase(mongoose.connection);
+  databaseReady.set(database.ready ? 1 : 0);
+  await Promise.all([refreshJobMetrics(), refreshOperationalMetrics()]);
   res.set('Content-Type', register.contentType);
   return res.send(await register.metrics());
 };
@@ -151,6 +225,7 @@ module.exports = {
   routeLabel,
   isMetricsAuthorized,
   refreshJobMetrics,
+  refreshOperationalMetrics,
   setDatabaseReady,
   httpRequestsTotal,
   httpRequestDuration,
@@ -159,4 +234,8 @@ module.exports = {
   jobBacklogItems,
   jobDeadLetterItems,
   jobExpectedIntervalSeconds,
+  paymentUnknownStates,
+  reconciliationExceptions,
+  webhookFailedEvents,
+  notificationOutboxFailedItems,
 };
