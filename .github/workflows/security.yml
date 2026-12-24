@@ -16,12 +16,13 @@ jobs:
       MONGODB_URL: mongodb://mongodb:27017/zim_tourism?replicaSet=rs0
       JWT_SECRET: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
       MFA_ENCRYPTION_KEY: fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210
-      PRODUCTION_RUNTIME_ENV_FILE: ${{ runner.temp }}/production-runtime.env
 
     steps:
       - uses: actions/checkout@v7
 
       - name: Validate Compose configuration
+        env:
+          PRODUCTION_RUNTIME_ENV_FILE: ${{ runner.temp }}/production-runtime.env
         run: |
           set -euo pipefail
           cp .env.example .env
@@ -58,6 +59,8 @@ jobs:
           path: sbom.cdx.json
 
       - name: Smoke-test the production Compose stack
+        env:
+          PRODUCTION_RUNTIME_ENV_FILE: ${{ runner.temp }}/production-runtime.env
         run: |
           set -euo pipefail
           cp .env.example "$PRODUCTION_RUNTIME_ENV_FILE"
@@ -78,6 +81,8 @@ jobs:
 
       - name: Stop Compose stack
         if: always()
+        env:
+          PRODUCTION_RUNTIME_ENV_FILE: ${{ runner.temp }}/production-runtime.env
         run: docker compose --env-file /dev/null -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.smoke.yml down -v --remove-orphans
 
       - name: Scan image for critical vulnerabilities
