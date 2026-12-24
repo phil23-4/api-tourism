@@ -6,6 +6,8 @@ const jobLockSchema = new Schema(
   {
     key: { type: String, required: true, unique: true, index: true },
     owner: { type: String, required: true },
+    fencingToken: { type: Number, default: 0, min: 0 },
+    heartbeatAt: { type: Date, default: null },
     expiresAt: { type: Date, required: true },
   },
   { timestamps: true }

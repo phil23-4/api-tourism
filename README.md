@@ -20,6 +20,7 @@ and an append-only audit trail.
 | [docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md) | Tracked P0 launch gate, P1 product roadmap, and P2/P3 hardening checklist |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Request flow, data model, soft-delete engine, uploads, jobs, extension guide |
 | [docs/adr/0001-production-topology.md](docs/adr/0001-production-topology.md) | The single supported production topology: managed MongoDB, secrets, and digest releases |
+| [docs/adr/0002-worker-runtime.md](docs/adr/0002-worker-runtime.md) | One leased scheduled-worker runtime for all maintenance jobs |
 | [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | Every environment variable, defaults, and validation rules |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | Setup, seeding, cron jobs, deployment, runbook, backups |
 | [monitoring/README.md](monitoring/README.md) | Metrics, SLOs, Prometheus alerts, and Grafana dashboard |
@@ -193,16 +194,10 @@ data anywhere real. See [docs/OPERATIONS.md#seed-data](docs/OPERATIONS.md#seed-d
 | `NODE_ENV=production yarn migrate:indexes --dry-run` | Preview the DATA-1 active-review index migration |
 | `NODE_ENV=production yarn migrate:refunds` | Backfill refund reservations/allocations for existing pending or completed refunds |
 | `NODE_ENV=production yarn migrate:fin4` | Backfill gift-card versions/refund defaults and payout-availability locks (supports `--dry-run`) |
-| `NODE_ENV=production node scripts/purge-deleted.js` | Purge records past the retention window (cron) |
-| `NODE_ENV=production node scripts/reconcile-soft-deletes.js` | Retry failed/stale deletion batches (cron) |
-| `NODE_ENV=production node scripts/expire-booking-holds.js` | Release expired pending booking holds |
-| `NODE_ENV=production yarn bookings:check-capacity` | Compare departure capacity with active bookings and exit non-zero on drift |
-| `NODE_ENV=production node scripts/schedule-booking-notifications.js` | Enqueue due reminders and review requests |
-| `NODE_ENV=production node scripts/send-notifications.js` | Send pending notification-outbox emails |
-| `NODE_ENV=production node scripts/process-admin-operations.js` | Process queued bulk operations and expire approvals |
-| `NODE_ENV=production node scripts/process-exports.js` | Generate queued exports and remove expired files |
-| `NODE_ENV=production node scripts/process-announcements.js` | Queue due announcements for opted-in recipients |
-| `NODE_ENV=production node scripts/reconcile-payments.js` | Poll stale payments and pending refunds (cron) |
+| `NODE_ENV=production yarn worker:run` | Run all due scheduled jobs through one leased worker runtime |
+| `NODE_ENV=production node scripts/run-worker.js --all` | Force every registered worker job once |
+| `NODE_ENV=production node scripts/run-worker.js --job=<name>` | Run one registered worker job |
+| `yarn worker:list` | Print the registered worker job names |
 | `NODE_ENV=production node scripts/backfill-created-by.js <adminUserId>` | Assign legacy content ownership |
 | `NODE_ENV=production node scripts/backfill-author-snapshots.js` | Backfill review author snapshots |
 | `yarn docker:dev` / `yarn docker:test` | Local Compose v2 development/test variants (dev mounts source; test exits with Jest status) |
@@ -219,7 +214,10 @@ harness, not the deployment path.
 Standalone scripts load `.env` through `src/config/config.js` outside production,
 so they need an explicit `NODE_ENV` (shown above). `yarn dev` sets `development`
 and Jest sets `test`. Production never reads a repository `.env`; use the managed
-secret store (or mounted `SECRETS_DIR` files).
+secret store (or mounted `SECRETS_DIR` files). Scheduled jobs use the single
+runtime described in [ADR 0002](docs/adr/0002-worker-runtime.md): the platform
+runs `node scripts/run-worker.js` once per minute and due work is selected from
+MongoDB heartbeats. The old per-job scripts are compatibility wrappers only.
 
 ## Configuration
 

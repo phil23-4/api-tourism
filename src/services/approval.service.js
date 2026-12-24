@@ -2,6 +2,7 @@ const httpStatus = require('http-status');
 const config = require('../config/config');
 const { ApprovalRequest, BulkOperation, BulkOperationItem } = require('../models');
 const ApiError = require('../utils/ApiError');
+const { assertLeaseWritable } = require('../utils/jobLeaseContext');
 const { hashCanonical } = require('../utils/canonical');
 const auditService = require('./audit.service');
 const roleService = require('./role.service');
@@ -160,6 +161,7 @@ const expirePending = async ({ now = new Date(), limit = 100 } = {}) => {
   let count = 0;
   await due.reduce(async (promise, approval) => {
     await promise;
+    assertLeaseWritable();
     if (await expireOne(approval, now)) count += 1;
   }, Promise.resolve());
   return count;

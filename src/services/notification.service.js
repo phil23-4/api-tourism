@@ -5,6 +5,7 @@ const mongoose = require('mongoose');
 const config = require('../config/config');
 const logger = require('../config/logger');
 const ApiError = require('../utils/ApiError');
+const { assertLeaseWritable } = require('../utils/jobLeaseContext');
 const emailService = require('./email.service');
 const smsProvider = require('./notifications/sms.provider');
 const whatsappProvider = require('./notifications/whatsapp.provider');
@@ -384,6 +385,9 @@ const enqueueDueBookingNotifications = async ({
   limit = config.notifications.batchSize,
 } = {}) => {
   const reminderCutoff = new Date(now.getTime() + reminderHours * 60 * 60 * 1000);
+  let checked = 0;
+  let failed = 0;
+  let stale = 0;
   const reminders = await Booking.find({
     status: 'confirmed',
     reminderSentAt: null,
@@ -391,18 +395,23 @@ const enqueueDueBookingNotifications = async ({
   })
     .select('_id')
     .limit(limit);
+  checked += reminders.length;
 
   let reminderCount = 0;
   await reminders.reduce(
     (promise, booking) =>
       promise.then(async () => {
+        assertLeaseWritable();
         try {
           const notification = await enqueueBookingNotification(booking._id, 'booking.reminder');
           if (notification) {
             await Booking.updateOne({ _id: booking._id, reminderSentAt: null }, { $set: { reminderSentAt: now } });
             reminderCount += 1;
+          } else {
+            stale += 1;
           }
         } catch (error) {
+          failed += 1;
           logger.warn(`Unable to enqueue reminder for booking ${booking._id}: ${error.message}`);
         }
       }),
@@ -417,25 +426,30 @@ const enqueueDueBookingNotifications = async ({
   })
     .select('_id')
     .limit(limit);
+  checked += reviews.length;
 
   let reviewCount = 0;
   await reviews.reduce(
     (promise, booking) =>
       promise.then(async () => {
+        assertLeaseWritable();
         try {
           const notification = await enqueueBookingNotification(booking._id, 'booking.review_request');
           if (notification) {
             await Booking.updateOne({ _id: booking._id, reviewRequestedAt: null }, { $set: { reviewRequestedAt: now } });
             reviewCount += 1;
+          } else {
+            stale += 1;
           }
         } catch (error) {
+          failed += 1;
           logger.warn(`Unable to enqueue review request for booking ${booking._id}: ${error.message}`);
         }
       }),
     Promise.resolve()
   );
 
-  return { reminders: reminderCount, reviewRequests: reviewCount };
+  return { reminders: reminderCount, reviewRequests: reviewCount, checked, failed, stale };
 };
 
 const recoverStaleLocks = async () => {
@@ -516,9 +530,10 @@ const processOne = async () => {
 };
 
 const processPending = async (limit = config.notifications.batchSize) => {
-  await recoverStaleLocks();
-  const result = { sent: 0, retry: 0, failed: 0, skipped: 0, processed: 0 };
+  const recovered = await recoverStaleLocks();
+  const result = { sent: 0, retry: 0, failed: 0, skipped: 0, processed: 0, recovered };
   for (let index = 0; index < limit; index += 1) {
+    assertLeaseWritable();
     const outcome = await processOne();
     if (!outcome) break;
     result[outcome] += 1;

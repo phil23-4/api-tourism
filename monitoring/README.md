@@ -28,7 +28,15 @@ Other series:
 
 - `zim_tourism_database_ready` — set by `/ready`.
 - `zim_tourism_job_last_success_timestamp_seconds{job}` — refreshed from the
-  `jobheartbeats` collection written by the maintenance scripts.
+  `jobheartbeats` collection written by the worker runtime.
+- `zim_tourism_job_backlog_items{job}` — current retryable/unclaimed work for each
+  job (pending outbox rows, stale payments, queued exports, due announcements,
+  expired leases, purge candidates, and similar job-specific queues).
+- `zim_tourism_job_dead_letter_items{job}` — current failed or manually
+  retryable work (failed notifications, exports, announcements, bulk operations,
+  deletion batches, webhook events, and open reconciliation exceptions).
+- `zim_tourism_job_expected_interval_seconds{job}` — the schedule registry's
+  expected interval, used to evaluate every worker heartbeat uniformly.
 - `zim_tourism_process_*` and `zim_tourism_nodejs_*` — default process/runtime
   metrics.
 
@@ -39,7 +47,9 @@ the bearer token from `/etc/prometheus/metrics-token`; create that file from the
 same secret as `METRICS_TOKEN`.
 
 Load [alerts.yml](./alerts.yml) as rule files. It covers API down, database not
-ready, 5xx ratio, p95 latency, and stale purge/reconcile/payment heartbeats.
+ready, 5xx ratio, p95 latency, stale purge/reconcile/payment heartbeats, and
+the generic worker rules `ZimTourismWorkerHeartbeatStale`,
+`ZimTourismWorkerDeadLetters`, and `ZimTourismWorkerBacklogGrowing`.
 
 ## Grafana
 

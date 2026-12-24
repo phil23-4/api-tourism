@@ -13,6 +13,7 @@ const JOB_SCHEDULES = {
   'operations:process': { intervalSeconds: 60, description: 'Process bulk operations and expire approvals' },
   'exports:process': { intervalSeconds: 60, description: 'Generate export files and clean expired exports' },
   'announcements:process': { intervalSeconds: 60, description: 'Queue and send due announcements' },
+  'webhooks:reclaim': { intervalSeconds: 60, description: 'Reclaim stale webhook processing leases' },
 };
 
 const JOB_STATUSES = ['healthy', 'running', 'stale', 'degraded', 'never_run'];
@@ -50,13 +51,18 @@ const buildJob = ({ name, heartbeat, lock, now }) => {
     lastRunAt: heartbeat ? heartbeat.lastRunAt || null : null,
     lastRunStatus: heartbeat ? heartbeat.lastRunStatus || null : null,
     itemsChecked: heartbeat ? heartbeat.itemsChecked || 0 : 0,
+    itemsClaimed: heartbeat ? heartbeat.itemsClaimed || 0 : 0,
     itemsSucceeded: heartbeat ? heartbeat.itemsSucceeded || 0 : 0,
     itemsFailed: heartbeat ? heartbeat.itemsFailed || 0 : 0,
+    itemsRetrying: heartbeat ? heartbeat.itemsRetrying || 0 : 0,
+    itemsDeadLettered: heartbeat ? heartbeat.itemsDeadLettered || 0 : 0,
     staleWorkCount: heartbeat ? heartbeat.staleWorkCount || 0 : 0,
     lastRunSummary: heartbeat ? heartbeat.lastRunSummary || null : null,
     lock: lock
       ? {
           owner: lock.owner,
+          fencingToken: lock.fencingToken || 0,
+          heartbeatAt: lock.heartbeatAt || null,
           expiresAt: lock.expiresAt,
           active: new Date(lock.expiresAt).getTime() > now,
           remainingMs: Math.max(0, new Date(lock.expiresAt).getTime() - now),

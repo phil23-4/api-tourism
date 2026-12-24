@@ -29,6 +29,9 @@ describe('observability manifests', () => {
         'ZimTourismPurgeJobStale',
         'ZimTourismReconcileJobStale',
         'ZimTourismPaymentReconcileJobStale',
+        'ZimTourismWorkerHeartbeatStale',
+        'ZimTourismWorkerDeadLetters',
+        'ZimTourismWorkerBacklogGrowing',
       ])
     );
   });

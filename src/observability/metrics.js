@@ -4,6 +4,8 @@ const mongoose = require('mongoose');
 const config = require('../config/config');
 const logger = require('../config/logger');
 const { JobHeartbeat } = require('../models');
+const { JOB_SCHEDULES } = require('../services/jobs.service');
+const { countWorkerBacklog } = require('../services/workerBacklog.service');
 
 const register = new client.Registry();
 client.collectDefaultMetrics({ register, prefix: 'zim_tourism_' });
@@ -32,6 +34,27 @@ const databaseReady = new client.Gauge({
 const jobLastSuccess = new client.Gauge({
   name: 'zim_tourism_job_last_success_timestamp_seconds',
   help: 'Unix timestamp of the last successful maintenance job run',
+  labelNames: ['job'],
+  registers: [register],
+});
+
+const jobBacklogItems = new client.Gauge({
+  name: 'zim_tourism_job_backlog_items',
+  help: 'Current retryable or unclaimed work items for each worker job',
+  labelNames: ['job'],
+  registers: [register],
+});
+
+const jobDeadLetterItems = new client.Gauge({
+  name: 'zim_tourism_job_dead_letter_items',
+  help: 'Current permanently failed or manually retryable work items for each worker job',
+  labelNames: ['job'],
+  registers: [register],
+});
+
+const jobExpectedIntervalSeconds = new client.Gauge({
+  name: 'zim_tourism_job_expected_interval_seconds',
+  help: 'Expected interval between worker job runs in seconds',
   labelNames: ['job'],
   registers: [register],
 });
@@ -84,14 +107,22 @@ const refreshJobMetrics = async () => {
   if (mongoose.connection.readyState !== 1) return;
 
   try {
-    const heartbeats = await JobHeartbeat.find().lean();
+    const [heartbeats, backlog] = await Promise.all([JobHeartbeat.find().lean(), countWorkerBacklog()]);
     jobLastSuccess.reset();
+    jobBacklogItems.reset();
+    jobDeadLetterItems.reset();
+    jobExpectedIntervalSeconds.reset();
     heartbeats.forEach((heartbeat) => {
       jobLastSuccess.set(
         { job: heartbeat.name },
         heartbeat.lastSuccessAt ? new Date(heartbeat.lastSuccessAt).getTime() / 1000 : 0
       );
     });
+    Object.entries(JOB_SCHEDULES).forEach(([name, schedule]) => {
+      jobExpectedIntervalSeconds.set({ job: name }, schedule.intervalSeconds);
+    });
+    Object.entries(backlog.backlog).forEach(([name, count]) => jobBacklogItems.set({ job: name }, count));
+    Object.entries(backlog.deadLetters).forEach(([name, count]) => jobDeadLetterItems.set({ job: name }, count));
   } catch (error) {
     logger.warn('Unable to refresh job heartbeat metrics', { error: error.message });
   }
@@ -125,4 +156,7 @@ module.exports = {
   httpRequestDuration,
   databaseReady,
   jobLastSuccess,
+  jobBacklogItems,
+  jobDeadLetterItems,
+  jobExpectedIntervalSeconds,
 };

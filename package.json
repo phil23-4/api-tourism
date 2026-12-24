@@ -43,7 +43,9 @@
     "notifications:schedule": "node scripts/schedule-booking-notifications.js",
     "operations:process": "node scripts/process-admin-operations.js",
     "exports:process": "node scripts/process-exports.js",
-    "announcements:process": "node scripts/process-announcements.js"
+    "announcements:process": "node scripts/process-announcements.js",
+    "worker:run": "node scripts/run-worker.js",
+    "worker:list": "node scripts/run-worker.js --list"
   },
   "keywords": [
     "node",

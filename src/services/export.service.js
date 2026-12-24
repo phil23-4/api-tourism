@@ -7,6 +7,7 @@ const { ExportJob } = require('../models');
 const ApiError = require('../utils/ApiError');
 const logger = require('../config/logger');
 const { hashIdempotencyKey } = require('../utils/idempotencyKey');
+const { assertLeaseWritable } = require('../utils/jobLeaseContext');
 const auditService = require('./audit.service');
 const roleService = require('./role.service');
 const { requireExporter, getExporter, listExporters } = require('./exports/registry');
@@ -220,7 +221,10 @@ const processExport = async (job) => {
         .then((renewed) => {
           if (!renewed) leaseLost = true;
         })
-        .catch((error) => logger.warn(`Unable to renew export lease ${job._id}: ${error.message}`));
+        .catch((error) => {
+          leaseLost = true;
+          logger.warn(`Unable to renew export lease ${job._id}: ${error.message}`);
+        });
     }, heartbeatMs);
     if (leaseTimer.unref) leaseTimer.unref();
 
@@ -326,6 +330,7 @@ const failLeasedJob = async (job, leaseOwner, error) => {
 const processQueued = async (limit = 10) => {
   const result = { started: 0, completed: 0, failed: 0, leased: 0, reclaimed: 0, leaseLost: 0 };
   for (let index = 0; index < limit; index += 1) {
+    assertLeaseWritable();
     const now = new Date();
     const leaseOwner = crypto.randomUUID();
     const job = await ExportJob.findOneAndUpdate(
@@ -396,6 +401,7 @@ const cleanupExpired = async ({ now = new Date(), limit = 100 } = {}) => {
   const failures = [];
   await due.reduce(async (promise, job) => {
     await promise;
+    assertLeaseWritable();
     try {
       if (job.fileId) await deleteExportFile(job.fileId, { allowMissing: true });
       const updated = await ExportJob.findOneAndUpdate(

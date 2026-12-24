@@ -639,11 +639,11 @@ changes. The outbox row has a stable `dedupeKey` (`booking:<id>:<event>` or
 `refund:<id>:succeeded`), so retries and duplicate event delivery cannot create a
 second email.
 
-`scripts/schedule-booking-notifications.js` enqueues due departure reminders and
+The `notifications:schedule` job enqueues due departure reminders and
 post-completion review requests, marking `reminderSentAt` / `reviewRequestedAt`
 on the booking so the scheduler does not rescan them.
 
-`scripts/send-notifications.js` atomically claims pending rows, renders a plain
+The `notifications:send` job atomically claims pending rows, renders a plain
 text template, sends through SMTP, and records `sent`, a backoff retry, or a
 terminal `failed` (dead-letter) state. Processing rows older than
 `NOTIFICATION_LOCK_TIMEOUT_MINUTES` are returned to `pending` so a crashed worker
@@ -709,25 +709,52 @@ records may share one asset. Detaching the last reference marks the asset
 orphaned; cleanup waits for the configured grace period before deleting the
 Cloudinary file, and never deletes an asset with a live reference.
 
-## Background jobs and locks
+## Background jobs and leases
 
-Jobs are standalone scripts that connect to MongoDB directly and exit. The purge
-and reconcile scripts acquire a `JobLock`; all jobs are safe to run repeatedly.
+All scheduled work runs through the single worker runtime in
+[ADR 0002](./adr/0002-worker-runtime.md). The platform scheduler invokes
+`node scripts/run-worker.js` once per minute; it selects due jobs from
+`JOB_SCHEDULES` and their `JobHeartbeat.lastRunAt`, then runs them sequentially.
+The same command accepts `--job=<name>` and `--all`. Legacy per-job scripts are
+thin compatibility wrappers over the same runtime, not separate deployment paths.
 
-| Script | Purpose | Lock key / TTL |
-| --- | --- | --- |
-| `scripts/purge-deleted.js` | Purge records past retention, remove assets, anonymize users | `purge-deleted`, 15 min |
-| `scripts/reconcile-soft-deletes.js` | Retry failed/stale deletion batches; delete orphaned children | `reconcile-soft-deletes`, 15 min |
-| `scripts/migrate-indexes.js` | One-off: drop legacy indexes, repair partial geo data, build current indexes | none (run during deployment) |
-| `scripts/backfill-created-by.js` | Assign legacy content to an admin | none (idempotent) |
-| `scripts/backfill-author-snapshots.js` | Add `authorSnapshot.username` to legacy reviews | none (idempotent) |
-| `scripts/reconcile-payments.js` | Re-check stale payments and pending Stripe refunds | `reconcile-payments`, 15 min |
-| `scripts/process-announcements.js` | Queue due announcements and resume interrupted sends | `announcements:process`, 15 min |
-| `scripts/seed-zimbabwe.js` | Idempotent demo data seed | none; refuses test DB unless `--allow-test`, production unless `--allow-production` |
+Registered jobs:
 
-Lock semantics: `acquireLock` is a best-effort atomic upsert on `key` with an
-expiry; a second concurrent run exits with a message. Locks are released in a
-`finally` block, and expiry is also enforced by a TTL index on `job_locks`.
+| Job name | Purpose |
+| --- | --- |
+| `expire-booking-holds` | Expire unpaid holds, release capacity, and restore gift-card credit |
+| `notifications:schedule` | Enqueue booking reminders and review requests |
+| `notifications:send` | Deliver the durable notification outbox |
+| `reconcile-payments` | Reconcile stale payments, refunds, gift-card orders, and ledger keys |
+| `operations:process` | Process bulk operations and expire approval requests |
+| `exports:process` | Generate exports and clean up expired files |
+| `announcements:process` | Queue due announcements and resume interrupted sends |
+| `webhooks:reclaim` | Mark webhook processing leases that expired without an outcome as retryable |
+| `reconcile-soft-deletes` | Retry failed/stale deletion batches and orphaned-child cleanup |
+| `purge-deleted` | Purge records past retention |
+| `financial:integrity` | Run the read-only financial-integrity report |
+
+Lease semantics: `job_locks` rows are renewable leases with `owner`,
+`fencingToken`, `expiresAt`, and `heartbeatAt`. The runtime renews a live lease
+while its job runs; expiry or a rejected renewal marks it lost. The job callback
+runs in an async-local lease context and a Mongoose write guard makes every
+save/update/delete fail with `JOB_LEASE_LOST` after lease loss. Item loops also
+check the lease at boundaries. Expired leases can be reclaimed, and the old
+owner cannot renew, release, or write. Stale per-item claims (notifications,
+exports, bulk operations, announcements, webhook processing, deletion batches)
+are recovered before new work is claimed.
+
+Each run records `itemsClaimed`, `itemsSucceeded`, `itemsFailed`,
+`itemsRetrying`, `itemsDeadLettered`, and `staleWorkCount`; a failed or
+dead-lettered item marks the run failed rather than a clean success. The
+`/metrics` registry exposes `zim_tourism_job_backlog_items{job}`,
+`zim_tourism_job_dead_letter_items{job}`, and
+`zim_tourism_job_expected_interval_seconds{job}` alongside the last-success
+timestamp. Prometheus alerts cover missing/stale heartbeats, dead-lettered work,
+and backlog growth.
+
+One-off operations such as `scripts/migrate-indexes.js`, backfills, the capacity
+check, and the seed script are not part of the worker schedule.
 
 ## Deployment topology
 

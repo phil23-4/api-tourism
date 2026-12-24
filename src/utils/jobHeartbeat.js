@@ -1,13 +1,28 @@
 const { JobHeartbeat } = require('../models');
 
-const runFields = ({ checked = 0, succeeded = 0, failed = 0, stale = 0, summary = null } = {}) => ({
-  lastRunAt: new Date(),
-  itemsChecked: checked,
-  itemsSucceeded: succeeded,
-  itemsFailed: failed,
-  staleWorkCount: stale,
-  lastRunSummary: summary,
-});
+const runFields = ({
+  checked,
+  claimed,
+  succeeded = 0,
+  failed = 0,
+  retrying = 0,
+  deadLettered = 0,
+  stale = 0,
+  summary = null,
+} = {}) => {
+  const claimedCount = claimed === undefined ? checked || 0 : claimed;
+  return {
+    lastRunAt: new Date(),
+    itemsChecked: claimedCount,
+    itemsClaimed: claimedCount,
+    itemsSucceeded: succeeded,
+    itemsFailed: failed,
+    itemsRetrying: retrying,
+    itemsDeadLettered: deadLettered,
+    staleWorkCount: stale,
+    lastRunSummary: summary,
+  };
+};
 
 const recordJobSuccess = (name, summary = {}) =>
   JobHeartbeat.findOneAndUpdate(
@@ -41,12 +56,28 @@ const recordJobFailure = (name, error, summary = {}) =>
  * A financial job records its item counts. Any failed item prevents the run
  * from counting as a clean success and leaves the job in a degraded state.
  */
-const recordJobRun = (name, { checked = 0, succeeded = 0, failed = 0, stale = 0, summary = null } = {}) => {
-  const counts = { checked, succeeded, failed, stale, summary };
-  if (failed > 0) {
-    return recordJobFailure(name, new Error(`${failed} item(s) failed; ${stale} stale work item(s) remain`), counts);
+const recordJobRun = (name, counts = {}) => {
+  const {
+    checked,
+    claimed = checked || 0,
+    succeeded = 0,
+    failed = 0,
+    retrying = 0,
+    deadLettered = 0,
+    stale = 0,
+    summary = null,
+  } = counts;
+  const recorded = { checked: claimed, claimed, succeeded, failed, retrying, deadLettered, stale, summary };
+  if (failed > 0 || deadLettered > 0) {
+    return recordJobFailure(
+      name,
+      new Error(
+        `${failed} item(s) failed; ${retrying} retrying; ${deadLettered} dead-lettered; ${stale} stale work item(s) remain`
+      ),
+      recorded
+    );
   }
-  return recordJobSuccess(name, counts);
+  return recordJobSuccess(name, recorded);
 };
 
 module.exports = { recordJobSuccess, recordJobFailure, recordJobRun };

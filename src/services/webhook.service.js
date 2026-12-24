@@ -20,9 +20,22 @@ const payloadHash = (rawBody) => crypto.createHash('sha256').update(rawBody).dig
 
 const eventExpiry = () => new Date(Date.now() + config.payments.webhookRetentionDays * 24 * 60 * 60 * 1000);
 
+const processingLeaseExpiry = (now = new Date()) => new Date(now.getTime() + STALE_PROCESSING_MS);
+
+const webhookInProgress = () =>
+  new ApiError(
+    httpStatus.CONFLICT,
+    'Webhook event is already being processed; retry after the in-progress attempt records its outcome',
+    true,
+    '',
+    'PAYMENT_WEBHOOK_IN_PROGRESS'
+  );
+
 const beginEvent = async ({ provider, eventId, type, rawBody }) => {
   const hash = payloadHash(rawBody);
   const storedPayload = Buffer.isBuffer(rawBody) ? rawBody.toString('utf8') : String(rawBody || '');
+  const owner = crypto.randomUUID();
+  const now = new Date();
   try {
     const event = await WebhookEvent.create({
       provider,
@@ -32,6 +45,8 @@ const beginEvent = async ({ provider, eventId, type, rawBody }) => {
       attempts: 1,
       payloadHash: hash,
       payload: storedPayload,
+      processingOwner: owner,
+      processingExpiresAt: processingLeaseExpiry(now),
       expireAt: eventExpiry(),
     });
     return { event, replay: false };
@@ -54,33 +69,95 @@ const beginEvent = async ({ provider, eventId, type, rawBody }) => {
       return { event: existing, replay: true };
     }
 
-    const age = Date.now() - new Date(existing.updatedAt).getTime();
-    if (existing.status === 'processing' && age <= STALE_PROCESSING_MS) {
-      return { event: existing, replay: true };
+    const online = existing.status === 'processing' && existing.processingExpiresAt;
+    const staleBefore = new Date(now.getTime() - STALE_PROCESSING_MS);
+    const legacyStale = !existing.processingExpiresAt && existing.updatedAt <= staleBefore;
+    if (existing.status === 'processing' && ((online && existing.processingExpiresAt > now) || (!online && !legacyStale))) {
+      // The original attempt has not durably recorded its result. Do not
+      // acknowledge the duplicate as complete; providers retry non-2xx.
+      throw webhookInProgress();
     }
 
-    existing.status = 'processing';
-    existing.attempts += 1;
-    existing.error = null;
-    existing.payloadHash = hash;
-    if (!existing.payload) existing.payload = storedPayload;
-    await existing.save();
-    return { event: existing, replay: false };
+    const claim = {
+      _id: existing._id,
+      $or: [
+        { status: 'failed' },
+        { status: 'processing', processingExpiresAt: { $lte: now } },
+        { status: 'processing', processingExpiresAt: null, updatedAt: { $lte: staleBefore } },
+      ],
+    };
+    const claimed = await WebhookEvent.findOneAndUpdate(
+      claim,
+      {
+        $set: {
+          status: 'processing',
+          processingOwner: owner,
+          processingExpiresAt: processingLeaseExpiry(now),
+          error: null,
+          processedAt: null,
+          payloadHash: hash,
+        },
+        $inc: { attempts: 1 },
+      },
+      { returnDocument: 'after' }
+    ).select('+payload');
+    if (!claimed) throw webhookInProgress();
+    if (!claimed.payload) claimed.payload = storedPayload;
+    return { event: claimed, replay: false };
   }
 };
 
+const reclaimStaleWebhookEvents = async ({ now = new Date(), limit = 100 } = {}) => {
+  const staleBefore = new Date(now.getTime() - STALE_PROCESSING_MS);
+  const due = await WebhookEvent.find({
+    status: 'processing',
+    $or: [{ processingExpiresAt: { $lte: now } }, { processingExpiresAt: null, updatedAt: { $lte: staleBefore } }],
+  })
+    .sort({ processingExpiresAt: 1, _id: 1 })
+    .limit(limit)
+    .select('_id');
+  const ids = due.map((event) => event._id);
+  if (!ids.length) return { reclaimed: 0 };
+  const result = await WebhookEvent.updateMany(
+    { _id: { $in: ids }, status: 'processing' },
+    {
+      $set: {
+        status: 'failed',
+        error: 'Webhook processing lease expired before an outcome was recorded',
+        processedAt: now,
+        processingOwner: null,
+        processingExpiresAt: null,
+      },
+    }
+  );
+  return { reclaimed: result.modifiedCount || 0 };
+};
+
 const markReplayFailure = async (event, actor, requestId, error) => {
-  event.status = 'failed';
-  event.error = String((error && error.message) || error || 'Replay failed').slice(0, 500);
-  event.processedAt = new Date();
-  await event.save();
+  const message = String((error && error.message) || error || 'Replay failed').slice(0, 500);
+  const filter = { _id: event._id, status: 'processing' };
+  if (event.processingOwner) filter.processingOwner = event.processingOwner;
+  const updated = await WebhookEvent.findOneAndUpdate(
+    filter,
+    {
+      $set: {
+        status: 'failed',
+        error: message,
+        processedAt: new Date(),
+        processingOwner: null,
+        processingExpiresAt: null,
+      },
+    },
+    { returnDocument: 'after' }
+  );
+  if (!updated) throw new Error('Webhook replay lease was lost before the failure could be recorded');
   await auditService.recordAuditSafe({
     action: 'webhook.replay_failed',
     resourceType: 'webhook_event',
     resourceId: event._id,
     actor,
     requestId,
-    metadata: { provider: event.provider, eventId: event.eventId, error: event.error },
+    metadata: { provider: event.provider, eventId: event.eventId, error: message },
   });
 };
 
@@ -113,7 +190,10 @@ const replayEvent = async ({ webhookEventId, actor, requestId = null, reason = n
     {
       $set: {
         status: 'processing',
+        processingOwner: crypto.randomUUID(),
+        processingExpiresAt: processingLeaseExpiry(now),
         error: null,
+        processedAt: null,
         lastReplayedAt: now,
         lastReplayedBy: actor ? actor._id || actor.id : null,
       },
@@ -167,12 +247,33 @@ const replayEvent = async ({ webhookEventId, actor, requestId = null, reason = n
 };
 
 const finishEvent = async (event, status, { paymentId = null, giftCardOrderId = null, error = null } = {}) => {
-  event.status = status;
-  event.payment = paymentId;
-  event.giftCardOrder = giftCardOrderId;
-  event.error = error ? String(error).slice(0, 500) : null;
-  event.processedAt = new Date();
-  await event.save();
+  const filter = { _id: event._id, status: 'processing' };
+  if (event.processingOwner) filter.processingOwner = event.processingOwner;
+  const updated = await WebhookEvent.findOneAndUpdate(
+    filter,
+    {
+      $set: {
+        status,
+        payment: paymentId,
+        giftCardOrder: giftCardOrderId,
+        error: error ? String(error).slice(0, 500) : null,
+        processedAt: new Date(),
+        processingOwner: null,
+        processingExpiresAt: null,
+      },
+    },
+    { returnDocument: 'after' }
+  );
+  if (!updated) {
+    throw new ApiError(
+      httpStatus.CONFLICT,
+      'Webhook processing lease was lost before an outcome was recorded',
+      true,
+      '',
+      'WEBHOOK_PROCESSING_LEASE_LOST'
+    );
+  }
+  Object.assign(event, updated.toObject());
   return event;
 };
 
@@ -643,5 +744,6 @@ module.exports = {
   processStripeEvent,
   processPaynowEvent,
   replayEvent,
+  reclaimStaleWebhookEvents,
   _internal: { beginEvent, finishEvent, payloadHash },
 };
