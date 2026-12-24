@@ -6,6 +6,7 @@ const logger = require('../config/logger');
 const ApiError = require('../utils/ApiError');
 const { withTransaction } = require('../utils/transaction');
 const { hashIdempotencyKey } = require('../utils/idempotencyKey');
+const { assertLeaseWritable } = require('../utils/jobLeaseContext');
 const { isAmbiguousProviderError } = require('../utils/providerOutcome');
 const { Booking, DepositSchedule, Payment, Payout, Refund, User } = require('../models');
 const softDeleteService = require('./softDelete.service');
@@ -1581,6 +1582,7 @@ const reconcilePayments = async () => {
   }).limit(limit);
 
   for (const payment of stalePayments) {
+    assertLeaseWritable();
     stats.checked += 1;
     try {
       await syncPaymentBySystem(payment, null, 'job:reconcile-payments');
@@ -1610,6 +1612,7 @@ const reconcilePayments = async () => {
   }).limit(limit);
 
   for (const refund of reconcileRefunds) {
+    assertLeaseWritable();
     stats.checked += 1;
     try {
       const provider = providers.getProvider('stripe');
@@ -1652,6 +1655,7 @@ const reconcilePayments = async () => {
   // payments with a missing `charge:<id>` entry are found as well.
   const chargeIssues = await financialIntegrityService.findPaymentChargeLedgerIssues({ limit });
   for (const issue of chargeIssues.issues) {
+    assertLeaseWritable();
     stats.checked += 1;
     try {
       if (issue.reason !== 'missing_ledger_entry') {
@@ -1679,6 +1683,7 @@ const reconcilePayments = async () => {
 
   const refundIssues = await financialIntegrityService.findRefundLedgerIssues({ limit });
   for (const issue of refundIssues.issues) {
+    assertLeaseWritable();
     stats.checked += 1;
     try {
       if (issue.reason !== 'missing_ledger_entry') {
@@ -1702,6 +1707,7 @@ const reconcilePayments = async () => {
 
   const payoutIssues = await financialIntegrityService.findPayoutLedgerIssues({ limit });
   for (const issue of payoutIssues.issues) {
+    assertLeaseWritable();
     stats.checked += 1;
     try {
       if (issue.reason !== 'missing_ledger_entry') {

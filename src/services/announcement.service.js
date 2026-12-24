@@ -1,8 +1,10 @@
 /* eslint-disable no-await-in-loop, no-restricted-syntax, no-continue */
 const httpStatus = require('http-status');
+const crypto = require('crypto');
 const config = require('../config/config');
 const { Announcement, AnnouncementDelivery, Notification, User } = require('../models');
 const ApiError = require('../utils/ApiError');
+const { assertLeaseWritable } = require('../utils/jobLeaseContext');
 const auditService = require('./audit.service');
 const notificationService = require('./notification.service');
 const roleService = require('./role.service');
@@ -226,18 +228,27 @@ const cancelAnnouncement = async ({ announcementId, actor, requestId = null }) =
 };
 
 const processAnnouncement = async (announcement, now) => {
+  const leaseOwner = crypto.randomUUID();
   const claimed = await Announcement.findOneAndUpdate(
     {
       _id: announcement._id,
       $or: [{ status: 'scheduled', scheduledAt: { $lte: now } }, { status: 'sending' }],
     },
-    { $set: { status: 'sending', startedAt: announcement.startedAt || now } },
+    {
+      $set: {
+        status: 'sending',
+        startedAt: announcement.startedAt || now,
+        leaseOwner,
+        leaseExpiresAt: new Date(now.getTime() + config.worker.leaseSeconds * 1000),
+      },
+      $inc: { attempts: 1 },
+    },
     { returnDocument: 'after' }
   );
   if (!claimed) return null;
   const filter = audienceFilter(claimed.audience);
   const recipientCount = await User.countDocuments(filter);
-  await Announcement.updateOne({ _id: claimed._id }, { $set: { recipientCount } });
+  await Announcement.updateOne({ _id: claimed._id, leaseOwner }, { $set: { recipientCount } });
 
   let processed = 0;
   let cancelled = false;
@@ -245,6 +256,7 @@ const processAnnouncement = async (announcement, now) => {
     const cursor = User.find(filter).sort({ _id: 1 }).select('username email role').cursor();
     // eslint-disable-next-line no-restricted-syntax
     for await (const user of cursor) {
+      assertLeaseWritable();
       if (processed % 50 === 0) {
         const latest = await Announcement.findById(claimed._id).select('status cancelledAt').lean();
         if (!latest || latest.status === 'cancelled' || latest.cancelledAt) {
@@ -274,12 +286,12 @@ const processAnnouncement = async (announcement, now) => {
       dedupeKey: { $regex: `^announcement:${claimed._id}:` },
     });
     if (cancelled) {
-      await Announcement.updateOne({ _id: claimed._id }, { $set: { queuedCount } });
-      return { status: 'cancelled', queuedCount, recipientCount };
+      await Announcement.updateOne({ _id: claimed._id, leaseOwner }, { $set: { queuedCount } });
+      return { status: 'cancelled', queuedCount, recipientCount, reclaimed: claimed.attempts > 1 };
     }
     const finalized = await Announcement.findOneAndUpdate(
-      { _id: claimed._id, status: 'sending' },
-      { $set: { status: 'sent', sentAt: new Date(), queuedCount, lastError: null } },
+      { _id: claimed._id, status: 'sending', leaseOwner },
+      { $set: { status: 'sent', sentAt: new Date(), queuedCount, lastError: null, leaseOwner: null, leaseExpiresAt: null } },
       { returnDocument: 'after' }
     );
     if (!finalized) return { status: 'cancelled', queuedCount, recipientCount };
@@ -289,14 +301,14 @@ const processAnnouncement = async (announcement, now) => {
       resourceId: claimed._id,
       metadata: { recipientCount, queuedCount, title: claimed.title },
     });
-    return { status: 'sent', queuedCount, recipientCount };
+    return { status: 'sent', queuedCount, recipientCount, reclaimed: claimed.attempts > 1 };
   } catch (error) {
     const message = String((error && error.message) || error || 'Unknown error').slice(0, 500);
     await Announcement.updateOne(
-      { _id: claimed._id, status: 'sending' },
-      { $set: { status: 'failed', failedAt: new Date(), lastError: message } }
+      { _id: claimed._id, status: 'sending', leaseOwner },
+      { $set: { status: 'failed', failedAt: new Date(), lastError: message, leaseOwner: null, leaseExpiresAt: null } }
     );
-    return { status: 'failed', error: message };
+    return { status: 'failed', error: message, reclaimed: claimed.attempts > 1 };
   }
 };
 
@@ -307,11 +319,13 @@ const processDueAnnouncements = async ({ now = new Date(), limit = 10 } = {}) =>
     .sort({ scheduledAt: 1, createdAt: 1 })
     .limit(limit)
     .select('_id startedAt');
-  const result = { processed: 0, sent: 0, failed: 0, cancelled: 0 };
+  const result = { processed: 0, sent: 0, failed: 0, cancelled: 0, reclaimed: 0 };
   for (const announcement of due) {
+    assertLeaseWritable();
     const outcome = await processAnnouncement(announcement, now);
     if (!outcome) continue;
     result.processed += 1;
+    if (outcome.reclaimed) result.reclaimed += 1;
     if (outcome.status === 'sent') result.sent += 1;
     if (outcome.status === 'failed') result.failed += 1;
     if (outcome.status === 'cancelled') result.cancelled += 1;

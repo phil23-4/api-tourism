@@ -10,12 +10,21 @@ production-readiness review into small, reviewable work items.
   and link the PR in the same change that completes it.
 - Keep PRs focused: one P0 theme per PR where possible.
 
-Last reviewed: 2026-12-25 (OPS-1 update). The remaining checklist is due for a
+Last reviewed: 2026-12-25 (OPS-1 and OPS-2 updates). The remaining checklist is due for a
 full reconciliation in `VAL-3`; work-package implementation evidence is tracked
 in [PRODUCTION_READINESS_REMEDIATION_PLAN.md](./PRODUCTION_READINESS_REMEDIATION_PLAN.md).
 
 ## Progress log
 
+- **2026-12-25 — OPS-2:** single scheduled worker runtime with due-job selection
+  from the shared schedule/heartbeat, renewable fenced Mongo leases with a
+  Mongoose write guard, claimed/succeeded/failed/retrying/dead-lettered/stale
+  accounting that never publishes clean success on item failures, stale recovery
+  for bulk operations/announcements/exports/notifications, webhook in-progress
+  non-2xx acknowledgement plus owner-fenced completion and a reclaim sweeper,
+  worker backlog/dead-letter gauges and alerts, and worker-run recovery tests.
+  See [OPS_2_IMPLEMENTATION.md](./OPS_2_IMPLEMENTATION.md). The platform
+  scheduler/alert routing and real production secrets remain operator setup.
 - **2026-12-25 — OPS-1:** production topology ADR 0001 (managed MongoDB replica
   set with auth/TLS/HA/PITR + digest-pinned containers), production Compose no
   longer includes bundled MongoDB and fails without an explicit `MONGODB_URL`,

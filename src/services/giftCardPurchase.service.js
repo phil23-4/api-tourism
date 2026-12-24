@@ -10,6 +10,7 @@ const {
   Notification,
 } = require('../models');
 const ApiError = require('../utils/ApiError');
+const { assertLeaseWritable } = require('../utils/jobLeaseContext');
 const { createOpaqueToken, hashOpaqueToken } = require('../utils/opaqueToken');
 const { hashCanonical } = require('../utils/canonical');
 const { withTransaction } = require('../utils/transaction');
@@ -591,6 +592,7 @@ const reconcilePendingOrders = async ({ olderThanMinutes = 5, limit = 25 } = {})
     .limit(limit);
 
   for (const order of orders) {
+    assertLeaseWritable();
     stats.checked += 1;
     try {
       let updated;
@@ -631,6 +633,7 @@ const reconcilePendingOrders = async ({ olderThanMinutes = 5, limit = 25 } = {})
     { $limit: limit },
   ]);
   for (const order of missingDelivery) {
+    assertLeaseWritable();
     stats.checked += 1;
     try {
       const card = await GiftCard.findById(order.giftCard);
@@ -654,6 +657,7 @@ const reconcilePendingOrders = async ({ olderThanMinutes = 5, limit = 25 } = {})
 
   const purchaseIssues = await financialIntegrityService.findGiftCardPurchaseLedgerIssues({ limit });
   for (const issue of purchaseIssues.issues) {
+    assertLeaseWritable();
     stats.checked += 1;
     try {
       if (issue.reason !== 'missing_ledger_entry') {
@@ -677,6 +681,7 @@ const reconcilePendingOrders = async ({ olderThanMinutes = 5, limit = 25 } = {})
 
   const issueIssues = await financialIntegrityService.findGiftCardIssueLedgerIssues({ limit });
   for (const issue of issueIssues.issues) {
+    assertLeaseWritable();
     stats.checked += 1;
     try {
       if (issue.reason !== 'missing_ledger_entry') {
@@ -700,6 +705,7 @@ const reconcilePendingOrders = async ({ olderThanMinutes = 5, limit = 25 } = {})
 
   const transactionIssues = await financialIntegrityService.findGiftCardTransactionLedgerIssues({ limit });
   for (const issue of transactionIssues.issues) {
+    assertLeaseWritable();
     stats.checked += 1;
     try {
       if (issue.reason !== 'missing_ledger_entry') {

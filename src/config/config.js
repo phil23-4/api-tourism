@@ -228,6 +228,7 @@ const envVarsSchema = Joi.object()
     EXPORT_RETENTION_DAYS: Joi.number().integer().min(1).max(365).default(7),
     EXPORT_MAX_ROWS: Joi.number().integer().min(1).max(10000000).default(100000),
     EXPORT_LEASE_SECONDS: Joi.number().integer().min(1).max(3600).default(300),
+    WORKER_LEASE_SECONDS: Joi.number().integer().min(1).max(3600).default(60),
     MEDIA_ORPHAN_GRACE_HOURS: Joi.number().integer().min(1).max(8760).default(24),
     DB_PASSWORD: Joi.string().description('Database password'),
     JWT_SECRET: Joi.string()
@@ -427,6 +428,9 @@ module.exports = {
   },
   approvals: {
     defaultTtlHours: envVars.APPROVAL_DEFAULT_TTL_HOURS,
+  },
+  worker: {
+    leaseSeconds: envVars.WORKER_LEASE_SECONDS,
   },
   exports: {
     retentionDays: envVars.EXPORT_RETENTION_DAYS,

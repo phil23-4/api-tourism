@@ -142,6 +142,7 @@ than the real proxy chain, or clients can spoof `X-Forwarded-For`.
 | `EXPORT_RETENTION_DAYS` | No | `7` | How long completed export files remain downloadable |
 | `EXPORT_MAX_ROWS` | No | `100000` | Default row cap for an export; exporters may set a lower cap |
 | `EXPORT_LEASE_SECONDS` | No | `300` | Per-job export worker lease; expired processing jobs become reclaimable after this |
+| `WORKER_LEASE_SECONDS` | No | `60` | Worker job lease TTL; renewed while active and reclaimed after expiry. Set below external HTTP timeouts where practical |
 | `MEDIA_ORPHAN_GRACE_HOURS` | No | `24` | Minimum age of an unreferenced media asset before orphan cleanup can delete it |
 | `DB_PASSWORD` | No | — | Declared for legacy tooling; **not used by application code** |
 
@@ -226,8 +227,8 @@ destinations.
 | `WHATSAPP_PHONE_NUMBER_ID` | For WhatsApp | — | Meta Cloud API phone-number id |
 | `WHATSAPP_API_URL` | No | `https://graph.facebook.com/v20.0` | Meta Graph API base URL |
 
-The scheduler uses `scripts/schedule-booking-notifications.js` to enqueue due
-reminders and review requests; `scripts/send-notifications.js` sends the outbox.
+The scheduler runs `notifications:schedule` (through `scripts/run-worker.js`) to
+enqueue due reminders and review requests; `notifications:send` sends the outbox.
 Email uses the SMTP variables below. SMS and WhatsApp are opt-in per user and are
 disabled unless the matching `*_ENABLED` flag and provider credentials are set.
 Booking/payment API requests never depend on provider availability.
@@ -361,8 +362,9 @@ Production notes:
 - Set `STRIPE_SECRET_KEY`/`STRIPE_WEBHOOK_SECRET` or the `PAYNOW_*` credentials
   before accepting payments, and point the provider result URL at the public API
   host. Keep `PAYMENTS_MOCK=false` in production.
-- Run `scripts/reconcile-payments.js` from cron after payments are enabled; see
-  [OPERATIONS.md](./OPERATIONS.md#maintenance-jobs).
+- Run the worker runtime (`node scripts/run-worker.js`) from the platform
+  scheduler after payments are enabled; see
+  [OPERATIONS.md](./OPERATIONS.md#scheduled-maintenance-jobs).
 - Set `METRICS_ENABLED=true` and a random `METRICS_TOKEN` (≥ 16 chars) only
   when Prometheus is configured to scrape `/metrics`.
 - Set `OTEL_ENABLED=true` and `OTEL_EXPORTER_OTLP_ENDPOINT` when an OTLP collector

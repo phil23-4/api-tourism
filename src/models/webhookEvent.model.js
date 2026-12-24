@@ -11,6 +11,8 @@ const webhookEventSchema = new Schema(
     eventId: { type: String, required: true },
     type: { type: String, default: 'unknown' },
     status: { type: String, enum: WEBHOOK_EVENT_STATUSES, default: 'processing', index: true },
+    processingOwner: { type: String, default: null },
+    processingExpiresAt: { type: Date, default: null },
     attempts: { type: Number, default: 0, min: 0 },
     payloadHash: { type: String, default: null },
     payload: { type: String, default: null, select: false, maxlength: 2000000 },
@@ -30,6 +32,7 @@ webhookEventSchema.plugin(toJSON);
 
 webhookEventSchema.index({ provider: 1, eventId: 1 }, { unique: true });
 webhookEventSchema.index({ status: 1, createdAt: 1 });
+webhookEventSchema.index({ status: 1, processingExpiresAt: 1 });
 webhookEventSchema.index({ createdAt: -1 });
 webhookEventSchema.index({ provider: 1, status: 1, createdAt: -1 });
 webhookEventSchema.index({ type: 1, createdAt: -1 });

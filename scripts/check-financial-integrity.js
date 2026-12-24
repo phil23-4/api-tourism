@@ -2,9 +2,7 @@
 const mongoose = require('mongoose');
 const config = require('../src/config/config');
 const logger = require('../src/config/logger');
-const { withLock } = require('../src/utils/jobLock');
-const { recordJobRun, recordJobFailure } = require('../src/utils/jobHeartbeat');
-const financialIntegrityService = require('../src/services/financialIntegrity.service');
+const { runJob } = require('../src/services/workerJobs.service');
 
 const JOB_NAME = 'financial:integrity';
 
@@ -26,33 +24,12 @@ const run = async () => {
     serverSelectionTimeoutMS: config.mongoose.serverSelectionTimeoutMS,
   });
   try {
-    const outcome = await withLock(JOB_NAME, 15 * 60 * 1000, async () => {
-      const report = await financialIntegrityService.runFinancialIntegrityReport({ currency, limit });
-      const checkEntries = Object.entries(report.checks);
-      const failedChecks = checkEntries.filter(([, check]) => !check.ok);
-      const summary = {
-        ok: report.ok,
-        generatedAt: report.generatedAt,
-        currency: report.currency,
-        issueCount: report.summary.issueCount,
-        checks: Object.fromEntries(
-          checkEntries.map(([key, check]) => [key, { ok: check.ok, checked: check.checked, issueCount: check.issueCount }])
-        ),
-      };
-      await recordJobRun(JOB_NAME, {
-        checked: checkEntries.length,
-        succeeded: checkEntries.length - failedChecks.length,
-        failed: failedChecks.length,
-        stale: report.summary.issueCount,
-        summary,
-      });
-      return report;
-    });
+    const outcome = await runJob(JOB_NAME, { currency, limit });
     if (!outcome.acquired) {
       console.log('Another financial integrity run is active; skipping');
       return;
     }
-    const { report } = { report: outcome.result };
+    const report = outcome.result;
     if (json) {
       console.log(JSON.stringify(report, null, 2));
     } else {
@@ -70,9 +47,6 @@ const run = async () => {
       }
     }
     if (!report.ok) process.exitCode = 1;
-  } catch (error) {
-    await recordJobFailure(JOB_NAME, error).catch(() => {});
-    throw error;
   } finally {
     await mongoose.disconnect();
   }

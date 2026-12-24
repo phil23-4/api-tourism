@@ -147,55 +147,64 @@ a non-default `SEED_USER_PASSWORD`, and is almost never appropriate.
 
 ## Scheduled maintenance jobs
 
-Run these from cron (or a scheduler) in an environment that has the same `.env` as
-the app. All jobs are idempotent; the purge, reconcile, hold-expiry and worker
-jobs take a MongoDB lock, so overlapping runs are safe. `expire-booking-holds`
-also records item counts on its `expire-booking-holds` heartbeat.
+There is **one worker runtime** (see
+[ADR 0002](./adr/0002-worker-runtime.md)): deploy the released API image on the
+managed platform and run this single command once per minute. It picks every due
+job from the schedule registry and its MongoDB heartbeats, runs them
+sequentially, and exits.
 
-| Job | Command | Recommended cadence |
+```bash
+NODE_ENV=production node scripts/run-worker.js
+```
+
+`node scripts/run-worker.js --job=<name>` runs one job explicitly;
+`--all` forces every registered job; `yarn worker:list` prints the names. The
+legacy per-job scripts remain compatibility wrappers but must not be scheduled
+as separate workers. Never run multiple scheduler replicas against the same
+jobs without relying on the lease: a second live worker skips the job.
+
+| Worker job | Schedule | Purpose |
 | --- | --- | --- |
-| Purge expired deletions | `NODE_ENV=production node scripts/purge-deleted.js` | Daily, off-peak |
-| Reconcile soft deletes | `NODE_ENV=production node scripts/reconcile-soft-deletes.js` | Every 15 minutes, or at least hourly |
-| Index migration | `NODE_ENV=production node scripts/migrate-indexes.js` | Once per schema release (see checklist) |
-| Backfill `createdBy` | `NODE_ENV=production node scripts/backfill-created-by.js <adminUserId>` | One-off after legacy import |
-| Backfill author snapshots | `NODE_ENV=production node scripts/backfill-author-snapshots.js` | One-off after upgrading from a version without snapshots |
-| Backfill refund allocations | `NODE_ENV=production yarn migrate:refunds` | Once before enabling FIN-2 code on a database with existing refunds |
-| Backfill FIN-4 financial fields | `NODE_ENV=production yarn migrate:fin4` | Once before enabling FIN-4 code; supports `--dry-run` |
-| Check financial integrity | `NODE_ENV=production yarn check:financial-integrity` | Every 6 hours, before release, and after a restore or high-concurrency run |
-| Expire booking holds | `NODE_ENV=production node scripts/expire-booking-holds.js` | Every minute; writes the `expire-booking-holds` heartbeat |
-| Check booking capacity invariants | `NODE_ENV=production node scripts/check-booking-capacity.js` | Daily, and after a failed booking transition |
-| Send notification outbox | `NODE_ENV=production node scripts/send-notifications.js` | Every minute, or as a supervised worker |
-| Schedule booking reminders/reviews | `NODE_ENV=production node scripts/schedule-booking-notifications.js` | Every 5–15 minutes |
-| Process admin operations and expiry | `NODE_ENV=production node scripts/process-admin-operations.js` | Every minute, or as a supervised worker |
-| Process admin exports | `NODE_ENV=production node scripts/process-exports.js` | Every minute, or as a supervised worker |
-| Process announcements | `NODE_ENV=production node scripts/process-announcements.js` | Every minute, or as a supervised worker |
-| Reconcile payments | `NODE_ENV=production node scripts/reconcile-payments.js` | Every 5–15 minutes |
+| `expire-booking-holds` | every minute | Expire unpaid booking holds and release capacity |
+| `notifications:schedule` | every 10 minutes | Enqueue booking reminders and review requests |
+| `notifications:send` | every minute | Send the durable notification outbox |
+| `reconcile-payments` | every 5 minutes | Reconcile stale payments, refunds, ledger keys, and gift cards |
+| `operations:process` | every minute | Process queued bulk operations and expire approvals |
+| `exports:process` | every minute | Generate exports and remove expired files |
+| `announcements:process` | every minute | Queue due announcements and resume interrupted sends |
+| `webhooks:reclaim` | every minute | Return expired webhook processing leases to a retryable state |
+| `reconcile-soft-deletes` | every 15 minutes | Retry failed/stale deletion batches and remove orphaned children |
+| `purge-deleted` | daily | Purge records past the deletion retention window |
+| `financial:integrity` | every 6 hours | Run the read-only financial-integrity report |
 
-Example crontab:
+Example single scheduler entry:
 
 ```cron
-# every 15 minutes
-*/15 * * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/reconcile-soft-deletes.js >> /var/log/api-tourism-reconcile.log 2>&1
-# daily at 02:15
-15 2 * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/purge-deleted.js >> /var/log/api-tourism-purge.log 2>&1
-# daily at 03:00; exits non-zero and prints any mismatch
-0 3 * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/check-booking-capacity.js >> /var/log/api-tourism-booking-capacity.log 2>&1
-# every minute
-* * * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/expire-booking-holds.js >> /var/log/api-tourism-booking-holds.log 2>&1
-*/10 * * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/schedule-booking-notifications.js >> /var/log/api-tourism-notification-schedule.log 2>&1
-* * * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/send-notifications.js >> /var/log/api-tourism-notifications.log 2>&1
-* * * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/process-admin-operations.js >> /var/log/api-tourism-operations.log 2>&1
-* * * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/process-exports.js >> /var/log/api-tourism-exports.log 2>&1
-* * * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/process-announcements.js >> /var/log/api-tourism-announcements.log 2>&1
-# every 5 minutes (after payments are enabled)
-*/5 * * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/reconcile-payments.js >> /var/log/api-tourism-payments.log 2>&1
-# every 6 hours; exits non-zero and prints issue samples when checks fail
-0 */6 * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/check-financial-integrity.js >> /var/log/api-tourism-financial-integrity.log 2>&1
+* * * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/run-worker.js >> /var/log/api-tourism-workers.log 2>&1
 ```
+
+One-off maintenance jobs are not part of the worker schedule: run
+`NODE_ENV=production node scripts/migrate-indexes.js` once per schema release,
+the `backfill-*` scripts after legacy imports/upgrades, and
+`NODE_ENV=production node scripts/check-booking-capacity.js` daily or after a
+failed booking transition. See the deployment checklist for migration order.
 
 Behavior to expect:
 
-- **Admin operations** claims queued `BulkOperation` rows, runs their
+- **Worker leases and counts:** every job run acquires a renewable lease in
+  `job_locks` with an owner, fencing token, expiry, and heartbeat timestamp.
+  The holder renews it while active; expiry or rejected renewal marks it lost,
+  and a Mongoose write guard plus item-loop checkpoints make a lost holder fail
+  with `JOB_LEASE_LOST` instead of writing. An expired lease is reclaimed by a
+  fresh run. Each run records `itemsClaimed`, `itemsSucceeded`, `itemsFailed`,
+  `itemsRetrying`, `itemsDeadLettered`, and `staleWorkCount` on its heartbeat;
+  any failed/dead-lettered item records `lastRunStatus: failed` and the command
+  exits non-zero. `GET /v1/admin/jobs` exposes the counts and lease metadata;
+  Prometheus exposes backlog/dead-letter/expected-interval gauges and generic
+  worker alerts. See [OPS_2_IMPLEMENTATION.md](./OPS_2_IMPLEMENTATION.md).
+- **Admin operations** claims queued `BulkOperation` rows (including a `running`
+  operation left by an expired worker lease, resetting its stale in-flight
+  items), runs their
   registered action handlers, records per-item success/failure, and expires
   stale approval requests. It holds the `operations:process` lock and updates
   the matching `JobHeartbeat`.
@@ -227,12 +236,13 @@ Behavior to expect:
   any failed item marks the run failed and leaves the job degraded. It is safe
   to run more often than the 15-minute staleness window; the lock prevents
   overlap.
-- **Notification / outbound email worker** (`scripts/send-notifications.js`)
-  claims the durable `Notification` outbox, retries with exponential backoff,
-  recovers stale locks, and now delivers auth verification, password-reset,
+- **Notification / outbound email worker** (`notifications:send` in the worker
+  runtime) claims the durable `Notification` outbox, retries with exponential
+  backoff, recovers stale locks, and now delivers auth verification, password-reset,
   account-existence/restore, and email-change messages (types `auth.*`). It
   records `itemsChecked`/`itemsSucceeded`/`itemsFailed`/`staleWorkCount` on the
-  `notifications:send` heartbeat and exits non-zero when any item failed.
+  `notifications:send` heartbeat (including `itemsRetrying` and
+  `itemsDeadLettered`) and exits non-zero when any item failed.
   Password-reset and verification sends are queued before the SMTP call, so a
   mail-server outage does not lose the message.
 - **Financial integrity report** (`yarn check:financial-integrity`, also
@@ -309,12 +319,12 @@ Behavior to expect:
 
 ## Operational monitoring
 
-`GET /v1/admin/jobs` exposes job heartbeats and Mongo lock records. It is
-read-only: it never releases a lock or starts a job. A job is reported as
-`stale` when its last success is older than twice the expected interval, and as
-`degraded` when its latest error is newer than its latest success. Heartbeats
-for scheduled jobs are still written by the existing workers; this endpoint
-only surfaces them. Notification delivery errors and webhook processing errors
+`GET /v1/admin/jobs` exposes job heartbeats and Mongo lease records (owner,
+`fencingToken`, `heartbeatAt`, expiry, and remaining time). It is read-only: it
+never releases a lease or starts a job. A job is reported as `stale` when its
+last success is older than twice the expected interval, and as `degraded` when
+its latest error is newer than its latest success. Heartbeats and counts are
+written by the shared worker runtime; this endpoint only surfaces them. Notification delivery errors and webhook processing errors
 are available from their respective read endpoints, and deletion batches can be
 inspected with their audit history without changing restore state.
 

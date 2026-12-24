@@ -6,6 +6,7 @@ const ApiError = require('../utils/ApiError');
 const { PRODUCT_TIMEZONE, isDateKeyBeforeToday } = require('../utils/productTime');
 const { hashIdempotencyKey } = require('../utils/idempotencyKey');
 const { withTransaction } = require('../utils/transaction');
+const { assertLeaseWritable } = require('../utils/jobLeaseContext');
 const {
   BOOKING_TRANSITIONS,
   CAPACITY_HOLDING_STATUSES,
@@ -562,6 +563,7 @@ const expireHoldsDetailed = async (limit = 100, now = new Date()) => {
   const stats = { checked: expired.length, expired: 0, succeeded: 0, failed: 0, stale: 0 };
 
   for (const candidate of expired) {
+    assertLeaseWritable();
     let expiredBooking;
     try {
       expiredBooking = await withTransaction(async (session) => {

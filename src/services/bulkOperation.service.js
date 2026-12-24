@@ -1,6 +1,9 @@
 /* eslint-disable no-await-in-loop */
 const httpStatus = require('http-status');
 const mongoose = require('mongoose');
+const crypto = require('crypto');
+const { assertLeaseWritable } = require('../utils/jobLeaseContext');
+const config = require('../config/config');
 const { BulkOperation, BulkOperationItem, User } = require('../models');
 const ApiError = require('../utils/ApiError');
 const auditService = require('./audit.service');
@@ -228,12 +231,28 @@ const listActionCatalogue = async ({ actor }) => {
   return actionRegistry.listActions().filter((action) => action.permissions.every((permission) => granted.has(permission)));
 };
 
-const claimNextOperation = () =>
-  BulkOperation.findOneAndUpdate(
-    { status: 'queued' },
-    { $set: { status: 'running', startedAt: new Date(), finishedAt: null, lastError: null } },
+const claimNextOperation = () => {
+  const now = new Date();
+  const leaseOwner = crypto.randomUUID();
+  return BulkOperation.findOneAndUpdate(
+    // A running operation from an earlier job-lease holder is stale: the
+    // worker runtime never allows two live job leases for the same job. The
+    // global lease write guard prevents the old holder from writing again.
+    { status: { $in: ['queued', 'running'] } },
+    {
+      $set: {
+        status: 'running',
+        startedAt: now,
+        finishedAt: null,
+        lastError: null,
+        leaseOwner,
+        leaseExpiresAt: new Date(now.getTime() + config.worker.leaseSeconds * 1000),
+      },
+      $inc: { attempts: 1 },
+    },
     { sort: { createdAt: 1 }, returnDocument: 'after' }
   );
+};
 
 const finishOperation = async (operation, { cancelled = false, lastError = null } = {}) => {
   const counts = await BulkOperationItem.aggregate([
@@ -252,10 +271,12 @@ const finishOperation = async (operation, { cancelled = false, lastError = null 
   else if (lastError) status = 'failed';
 
   await BulkOperation.updateOne(
-    { _id: operation._id, status: 'running' },
+    { _id: operation._id, status: 'running', leaseOwner: operation.leaseOwner },
     {
       $set: {
         status,
+        leaseOwner: null,
+        leaseExpiresAt: null,
         processedItems: succeeded + failed + skipped,
         succeededItems: succeeded,
         failedItems: failed,
@@ -309,6 +330,7 @@ const processOperation = async (operation) => {
   let cancelled = false;
 
   for (;;) {
+    assertLeaseWritable();
     const current = await BulkOperation.findById(operation._id).select('status cancelRequestedAt').lean();
     if (!current || current.status !== 'running' || current.cancelRequestedAt) {
       if (current && current.cancelRequestedAt) {
@@ -359,11 +381,34 @@ const processOperation = async (operation) => {
 };
 
 const processQueued = async (limit = 25) => {
-  const result = { started: 0, completed: 0, partially_failed: 0, failed: 0, cancelled: 0 };
+  const result = {
+    started: 0,
+    completed: 0,
+    partially_failed: 0,
+    failed: 0,
+    cancelled: 0,
+    reclaimed: 0,
+    reclaimedItems: 0,
+  };
   for (let index = 0; index < limit; index += 1) {
+    assertLeaseWritable();
     const operation = await claimNextOperation();
     if (!operation) break;
     result.started += 1;
+    if (operation.attempts > 1) {
+      result.reclaimed += 1;
+      const reset = await BulkOperationItem.updateMany(
+        { bulkOperation: operation._id, status: 'running' },
+        {
+          $set: {
+            status: 'pending',
+            startedAt: null,
+            error: 'Recovered after the previous worker lease expired',
+          },
+        }
+      );
+      result.reclaimedItems += reset.modifiedCount || 0;
+    }
     await auditService.recordAuditSafe({
       action: 'bulk_operation.started',
       resourceType: 'bulk_operation',
@@ -375,11 +420,13 @@ const processQueued = async (limit = 25) => {
       result[outcome.status] += 1;
     } catch (error) {
       await BulkOperation.updateOne(
-        { _id: operation._id, status: 'running' },
+        { _id: operation._id, status: 'running', leaseOwner: operation.leaseOwner },
         {
           $set: {
             status: 'failed',
             finishedAt: new Date(),
+            leaseOwner: null,
+            leaseExpiresAt: null,
             lastError: String((error && error.message) || error || 'Unknown error').slice(0, 500),
           },
         }

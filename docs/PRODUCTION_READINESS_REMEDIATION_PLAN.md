@@ -1,10 +1,10 @@
 # Production Readiness Remediation Plan
 
 Status: **Phase 0 (`BASE-1`), `FIN-1` through `FIN-5`, `AUTH-1` through
-`AUTH-4`, `DATA-1`, `DATA-2`, and `OPS-1` implemented on 2026-12-25; FIN-5
-staging/synthetic validation and cross-domain transaction coverage noted under
-FIN-1 remain pending; later work packages not started; overall launch verdict
-remains no-go.**
+`AUTH-4`, `DATA-1`, `DATA-2`, `OPS-1`, and `OPS-2` implemented on 2026-12-25;
+FIN-5 staging/synthetic validation and cross-domain transaction coverage noted
+under FIN-1 remain pending; later work packages not started; overall launch
+verdict remains no-go.**
 
 Baseline: `4413da4` (merged into `origin/master` by PR #51), assessed
 2026-12-24. See [PRODUCTION_READINESS.md](./PRODUCTION_READINESS.md) for the
@@ -460,21 +460,23 @@ Status: **Implemented** — see [OPS_1_IMPLEMENTATION.md](./OPS_1_IMPLEMENTATION
 
 ### OPS-2 — Scheduled workers, leases, and job accounting
 
-- [ ] Choose and deploy one scheduler/worker runtime. Include every required
+Status: **Implemented** — see [OPS_2_IMPLEMENTATION.md](./OPS_2_IMPLEMENTATION.md).
+
+- [x] Choose and deploy one scheduler/worker runtime. Include every required
       job: hold expiry, booking-notification scheduling, notification outbox,
       payment reconciliation, admin operations, exports, announcements,
       deletion reconciliation, purge, and the new integrity report.
-- [ ] Replace ad hoc locks with renewable leases or fencing tokens. A lease
+- [x] Replace ad hoc locks with renewable leases or fencing tokens. A lease
       holder that loses its lease must not write. Add locking, heartbeats, and
       stale-claim recovery to hold expiry and every other worker that can write
       inventory, money, or media.
-- [ ] Record per-run counts: claimed, succeeded, failed, retrying, dead-lettered,
+- [x] Record per-run counts: claimed, succeeded, failed, retrying, dead-lettered,
       and stale. A run with item failures must not publish a clean success.
       Expose backlog/dead-letter gauges and alerts.
-- [ ] Fix webhook processing acknowledgement: a duplicate during active
+- [x] Fix webhook processing acknowledgement: a duplicate during active
       processing must not be acknowledged as complete unless the original
       outcome is durably recorded. Add a stale-processing reclaim/sweeper.
-- [ ] Add worker-run tests covering kill mid-run, lease expiry, stale recovery,
+- [x] Add worker-run tests covering kill mid-run, lease expiry, stale recovery,
       and partial item failures.
 
 ### OPS-3 — Runtime observability and alerting
@@ -772,3 +774,14 @@ by digest; added production-only secret-store file loading, a validated reviewed
 production environment template, a six-class credential rotation runbook and
 config rehearsal; and added a gated release workflow that promotes the scanned
 image digest with its SBOM and manifest.
+
+### 2026-12-25 — OPS-2 scheduled workers, leases, and job accounting
+
+Detailed implementation notes and verification results are in
+[OPS_2_IMPLEMENTATION.md](./OPS_2_IMPLEMENTATION.md).
+
+Added the single scheduled worker runtime and schedule registry, renewable
+fenced MongoDB leases with global write protection, per-run claimed/succeeded/
+retrying/dead-lettered/stale accounting, stale recovery for workers and webhook
+processing, backlog/dead-letter gauges with alerts, and worker-run tests for
+kill/expiry/recovery and partial failures.

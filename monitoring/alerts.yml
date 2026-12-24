@@ -86,3 +86,35 @@ groups:
         annotations:
           summary: 'Financial integrity report has not succeeded in 14 hours'
           description: 'Run the financial:integrity job and inspect the report for remaining issues.'
+
+      - alert: ZimTourismWorkerHeartbeatStale
+        expr: |
+          (time() - zim_tourism_job_last_success_timestamp_seconds)
+            > (zim_tourism_job_expected_interval_seconds * 2 + 300)
+          or
+          (zim_tourism_job_expected_interval_seconds * 0 + 1)
+            unless on(job) zim_tourism_job_last_success_timestamp_seconds
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Zim Tourism worker {{ $labels.job }} heartbeat is stale or missing'
+          description: 'No successful run within twice the expected interval plus five minutes; check the worker lease, logs, and queue.'
+
+      - alert: ZimTourismWorkerDeadLetters
+        expr: sum by (job) (zim_tourism_job_dead_letter_items) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Zim Tourism worker {{ $labels.job }} has dead-lettered work'
+          description: 'Failed or manually retryable items are waiting for an operator; inspect the job summary and requeue after fixing the cause.'
+
+      - alert: ZimTourismWorkerBacklogGrowing
+        expr: sum by (job) (zim_tourism_job_backlog_items) > 100
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Zim Tourism worker {{ $labels.job }} backlog is above 100 items'
+          description: 'The worker backlog has stayed above 100 items for 15 minutes; the scheduler or downstream provider may be stalled.'

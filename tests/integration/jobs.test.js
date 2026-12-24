@@ -51,7 +51,7 @@ describe('Job heartbeat and lock inspection', () => {
       running: 1,
       degraded: 1,
       stale: 1,
-      never_run: 6,
+      never_run: 7,
     });
     expect(res.body.locks).toHaveLength(1);
     expect(res.body.locks[0]).toMatchObject({ key: 'exports:process', active: true });
