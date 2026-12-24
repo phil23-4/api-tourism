@@ -1,4 +1,3 @@
-const crypto = require('crypto');
 const { encryptSecret, decryptSecret, secretNeedsReencryption } = require('../../../src/utils/secretBox');
 const config = require('../../../src/config/config');
 
@@ -24,17 +23,14 @@ describe('secretBox', () => {
       jwt: config.jwt.secret,
     };
     try {
+      const legacySecret = 'legacy-mfa-test-key-0123456789abcdef0123456789';
+      // Fixture encrypted with the pre-versioning SHA-256 key derivation.
+      const oldUnversioned = '6YjqZ3stGwTIATsv.Awz37HFbOkmlmlx3PEjo4g.mTY-jM3O56Ij_W4HIY_I';
+      config.mfa.encryptionKey = legacySecret;
       const oldCiphertext = encryptSecret('rotation-secret');
-      const legacyKey = crypto.createHash('sha256').update(`admin-mfa:${original.key}`).digest();
-      const iv = crypto.randomBytes(12);
-      const legacyCipher = crypto.createCipheriv('aes-256-gcm', legacyKey, iv);
-      const legacyBody = Buffer.concat([legacyCipher.update('rotation-secret', 'utf8'), legacyCipher.final()]);
-      const oldUnversioned = `${iv.toString('base64url')}.${legacyCipher
-        .getAuthTag()
-        .toString('base64url')}.${legacyBody.toString('base64url')}`;
       config.mfa.encryptionKeyId = 'v2';
       config.mfa.encryptionKey = 'new-independent-mfa-key-value-0123456789';
-      config.mfa.previousEncryptionKeys = { [original.id]: original.key };
+      config.mfa.previousEncryptionKeys = { v1: legacySecret };
       config.jwt.secret = 'rotated-jwt-secret-value-does-not-affect-mfa';
 
       expect(decryptSecret(oldCiphertext)).toBe('rotation-secret');

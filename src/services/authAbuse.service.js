@@ -20,8 +20,8 @@ const normalizeAccount = (account) =>
     .trim()
     .toLowerCase();
 
-const THROTTLE_KEY_HMAC = 'zim-tourism-auth-abuse-keys-v1';
-const hashKey = (value) => crypto.createHmac('sha256', THROTTLE_KEY_HMAC).update(String(value)).digest('hex');
+const THROTTLE_KEY_SALT = 'zim-tourism-auth-abuse-keys-v1';
+const hashKey = (value) => crypto.scryptSync(String(value), THROTTLE_KEY_SALT, 32).toString('hex');
 
 // Store hashed identifiers so throttle documents contain no raw email/IP PII
 // and every query value is a fixed-length digest rather than request text.
