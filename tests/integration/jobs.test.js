@@ -41,13 +41,17 @@ describe('Job heartbeat and lock inspection', () => {
       lock: { owner: 'worker-1', active: true },
     });
     expect(byName['notifications:schedule']).toMatchObject({ status: 'never_run' });
+    expect(byName['expire-booking-holds']).toMatchObject({
+      status: 'never_run',
+      expectedIntervalSeconds: 60,
+    });
     expect(byName['unknown:job']).toMatchObject({ status: 'healthy' });
     expect(res.body.summary).toMatchObject({
       healthy: 2,
       running: 1,
       degraded: 1,
       stale: 1,
-      never_run: 5,
+      never_run: 6,
     });
     expect(res.body.locks).toHaveLength(1);
     expect(res.body.locks[0]).toMatchObject({ key: 'exports:process', active: true });

@@ -75,16 +75,30 @@ reviewSchema.virtual('authorDisplay').get(function () {
   return 'Deleted user';
 });
 
-reviewSchema.index({ user: 1, tour: 1 }, { unique: true, partialFilterExpression: { tour: { $exists: true } } });
-reviewSchema.index({ user: 1, attraction: 1 }, { unique: true, partialFilterExpression: { attraction: { $exists: true } } });
+reviewSchema.index(
+  { user: 1, tour: 1 },
+  {
+    name: 'review_user_tour_active_unique',
+    unique: true,
+    partialFilterExpression: { tour: { $exists: true }, deletedAt: null },
+  }
+);
+reviewSchema.index(
+  { user: 1, attraction: 1 },
+  {
+    name: 'review_user_attraction_active_unique',
+    unique: true,
+    partialFilterExpression: { attraction: { $exists: true }, deletedAt: null },
+  }
+);
 reviewSchema.index({ tour: 1 });
 reviewSchema.index({ attraction: 1 });
 
-reviewSchema.statics.calcAverageRatings = async function (tourId, attractionId) {
+reviewSchema.statics.calcAverageRatings = async function (tourId, attractionId, session = null) {
   const model = tourId ? Tour : Attraction;
   const id = tourId || attractionId;
 
-  const stats = await this.aggregate([
+  const pipeline = this.aggregate([
     {
       // Moderation-hidden reviews stay in the database but do not count toward
       // the public rating cache until a moderator restores them.
@@ -98,18 +112,24 @@ reviewSchema.statics.calcAverageRatings = async function (tourId, attractionId) 
       },
     },
   ]);
+  if (session) pipeline.session(session);
+  const stats = await pipeline;
   // console.log(stats);
 
   if (stats.length > 0) {
-    await model.findByIdAndUpdate(id, {
-      ratingsQuantity: stats[0].nRating,
-      ratingsAverage: stats[0].avgRating,
-    });
+    await model
+      .findByIdAndUpdate(id, {
+        ratingsQuantity: stats[0].nRating,
+        ratingsAverage: stats[0].avgRating,
+      })
+      .session(session);
   } else {
-    await model.findByIdAndUpdate(id, {
-      ratingsQuantity: 0,
-      ratingsAverage: 0,
-    });
+    await model
+      .findByIdAndUpdate(id, {
+        ratingsQuantity: 0,
+        ratingsAverage: 0,
+      })
+      .session(session);
   }
 };
 // QUERY MIDDLEWARE:

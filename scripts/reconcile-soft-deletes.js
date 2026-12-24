@@ -75,7 +75,9 @@ const run = async () => {
     await deletedAttractions.reduce(
       (promise, attraction) =>
         promise.then(async () => {
-          const tours = await Tour.find({ attraction: attraction._id, deletedAt: null });
+          const tours = await Tour.find({ attraction: attraction._id, deletedAt: null }).setOptions({
+            includeDeleted: true,
+          });
           const reviews = await Review.find({ attraction: attraction._id, deletedAt: null });
           await remove('tour', tours, stats);
           await remove('review', reviews, stats);

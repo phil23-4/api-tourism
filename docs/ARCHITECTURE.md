@@ -184,7 +184,7 @@ erDiagram
 
 | Collection | Purpose | Notable fields and indexes |
 | --- | --- | --- |
-| `users` | Accounts and roles | `username` unique, `email` unique/indexed, `password` hashed (bcrypt, cost 8), `role` (`user`/`guide`/`leadGuide`/`admin`), `profile` ref, `isEmailVerified`, `pendingEmail`/`pendingEmailRequestedAt`/`pendingEmailExpiresAt`, `active` (private), soft-delete fields |
+| `users` | Accounts and roles | `username` unique, `email` unique/indexed, `password` hashed (bcrypt, configured cost ≥10), `role` (`user`/`guide`/`leadGuide`/`admin`), `profile` ref, `isEmailVerified`, `pendingEmail`/`pendingEmailRequestedAt`/`pendingEmailExpiresAt`, `active` (private), soft-delete fields |
 | `profiles` | Personal/contact data | `user` unique ref, `personal_info`, `contact_details`, `emergency_contacts`, `photo`, `profile_status` (private), soft-delete fields |
 | `rate_limit_counters` | Shared fixed-window counters for express-rate-limit middleware | hashed `key` unique, `hits`, `resetAt` TTL index |
 | `auth_throttles` | Per-account/IP exponential auth abuse state | hashed `key`, `scope`, `failures`, `blockedUntil`, TTL `expiresAt`; unique `{scope,key}` |
@@ -192,7 +192,7 @@ erDiagram
 | `destinations` | Top-level places | `name` unique, `slug` indexed, `location` 2dsphere, `cover`, `keywords`, soft-delete fields |
 | `attractions` | Places within destinations | `attractionName` unique, `slug` indexed, `location` 2dsphere, `highlightSpots`, images, `destination` ref |
 | `tours` | Guided experiences | `name` unique, `slug`, `price` + `ratingsAverage` compound index, `location` 2dsphere, `locations`, `guides` refs, `attraction` ref, `secretTour` (private/select false) |
-| `reviews` | Ratings | One per user/tour and user/attraction via partial unique indexes, `authorSnapshot`, moderation `status` (`published`/`flagged`/`hidden`), `reportedCount`, soft-delete fields |
+| `reviews` | Ratings | One active review per user/tour and user/attraction via partial unique indexes (`deletedAt: null`), `authorSnapshot`, moderation `status` (`published`/`flagged`/`hidden`), `reportedCount`, soft-delete fields |
 | `review_reports` | Review moderation queue | unique `{review,reporter}`, `reason`, `status` (`pending`/`resolved`/`dismissed`), resolver fields |
 | `deletion_batches` | One row per delete operation | `batchId` unique, `status` (`in_progress`/`completed`/`failed`), root resource, actor |
 | `restore_requests` | Restore workflow | Partial unique index on pending (`resourceType`, `resourceId`), `status`, `requestedBy`, `decidedBy` |
@@ -311,8 +311,10 @@ physically until a purge job (or admin action) runs after the retention period.
 The response is normally `204` with `X-Deletion-Batch-Id`; review deletion returns
 `200` with a message. Deleted records disappear from
 queries, aggregations, geo results, and virtual populations because the
-soft-delete plugin injects `deletedAt: null`. Unique keys remain reserved until
-purge.
+soft-delete plugin injects `deletedAt: null`. Review uniqueness applies only to
+active reviews (`deletedAt: null`); other unique keys remain reserved until
+purge. The review migration creates the active-only indexes before dropping the
+legacy all-document `user_1_tour_1`/`user_1_attraction_1` indexes.
 
 ### Restore
 
@@ -326,10 +328,16 @@ Restore is owner-initiated and admin-approved:
    request (four-eyes rule), and a parent resource must be restored first
    (destination before attraction, attraction before tour, user before profile,
    target before review).
-3. Approval restores **the whole deletion batch**: `deletedAt` is cleared,
-   `restoredAt`/`restoredBy` set, `active`/`profile_status` re-enabled, and the
-   user↔profile link re-established. `content.restored` audit events are written.
-4. Cancellation (`DELETE /v1/restore-requests/:requestId`) only affects pending
+3. Approval is a conditional pending→decided transition in the same MongoDB
+   transaction as the whole-batch restore: `deletedAt` is cleared,
+   `restoredAt`/`restoredBy` set, `active`/`profile_status` re-enabled, the
+   user↔profile link re-established, and `content.restored` audit events written.
+   A request that is not pending, a lost purge claim race, a missing active
+   parent, or an active review duplicate rolls the decision back. Two reviewers
+   cannot both decide. Cancellation is also a conditional pending transition.
+4. Review conflict is checked explicitly on active reviews only and returns
+   `REVIEW_RESTORE_CONFLICT` (not a raw duplicate-key error).
+5. Cancellation (`DELETE /v1/restore-requests/:requestId`) only affects pending
    requests and is allowed for the requester or an admin.
 
 Account self-restore uses a signed email token: `POST /v1/auth/restore-account`
@@ -343,8 +351,12 @@ request. The admin still approves it.
   recoverable.
 - Purge (`DELETE /v1/restore-requests/purge/:resourceType/:id` or
   `scripts/purge-deleted.js`) requires the retention period to have elapsed and no
-  pending restore request. It deletes the document, removes Cloudinary assets, and
-  writes `content.purged`.
+  pending restore request. It atomically claims the whole batch with a short
+  `purgeClaimToken` lease, re-checks pending restore requests after claiming, and
+  conditions every hard delete on the claim plus `deletedAt != null` and
+  `purgedAt == null`. Restore rejects active claims and rolls back on a lost
+  claim, so restore and purge cannot both win. It also removes Cloudinary assets
+  and writes `content.purged`.
 - A user who has reviews is **anonymized rather than deleted**: their reviews are
   kept (`user.anonymized`), `authorSnapshot` preserves the display name, and the
   `purgedAt` marker blocks future restores. A user with no reviews is purged
@@ -473,7 +485,8 @@ Design points:
   captured, tagged with request ID, method, path, status, and release. The same
   DSN also links errors to OpenTelemetry traces and forwards Winston logs to
   Sentry Logs.
-- **Job freshness**: `purge-deleted` and `reconcile-soft-deletes` write a
+- **Job freshness**: `purge-deleted`, `reconcile-soft-deletes` and
+  `expire-booking-holds` write a
   `JobHeartbeat` on success or failure. `/metrics` exposes the last-success
   timestamp so Prometheus can alert on stale jobs.
 - **SLOs**: Prometheus rules and the Grafana dashboard live in

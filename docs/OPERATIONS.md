@@ -146,8 +146,9 @@ a non-default `SEED_USER_PASSWORD`, and is almost never appropriate.
 ## Scheduled maintenance jobs
 
 Run these from cron (or a scheduler) in an environment that has the same `.env` as
-the app. All jobs are idempotent; the purge and reconcile jobs additionally take a
-MongoDB lock, so overlapping runs of those are safe.
+the app. All jobs are idempotent; the purge, reconcile, hold-expiry and worker
+jobs take a MongoDB lock, so overlapping runs are safe. `expire-booking-holds`
+also records item counts on its `expire-booking-holds` heartbeat.
 
 | Job | Command | Recommended cadence |
 | --- | --- | --- |
@@ -159,7 +160,7 @@ MongoDB lock, so overlapping runs of those are safe.
 | Backfill refund allocations | `NODE_ENV=production yarn migrate:refunds` | Once before enabling FIN-2 code on a database with existing refunds |
 | Backfill FIN-4 financial fields | `NODE_ENV=production yarn migrate:fin4` | Once before enabling FIN-4 code; supports `--dry-run` |
 | Check financial integrity | `NODE_ENV=production yarn check:financial-integrity` | Every 6 hours, before release, and after a restore or high-concurrency run |
-| Expire booking holds | `NODE_ENV=production node scripts/expire-booking-holds.js` | Every minute (or every 5 minutes) |
+| Expire booking holds | `NODE_ENV=production node scripts/expire-booking-holds.js` | Every minute; writes the `expire-booking-holds` heartbeat |
 | Check booking capacity invariants | `NODE_ENV=production node scripts/check-booking-capacity.js` | Daily, and after a failed booking transition |
 | Send notification outbox | `NODE_ENV=production node scripts/send-notifications.js` | Every minute, or as a supervised worker |
 | Schedule booking reminders/reviews | `NODE_ENV=production node scripts/schedule-booking-notifications.js` | Every 5–15 minutes |
@@ -251,9 +252,13 @@ Behavior to expect:
   fees, pending refunds, pre-withdrawal dispute holds, and already-reserved
   pending/processing payouts. Imported settlement fees are posted once as
   `provider_fee` entries deduplicated by provider transaction.
-- Each job logs `Another purge run is active; skipping` or
-  `Another reconciliation run is active; skipping` when its lock is held — that is
-  normal, not an error.
+- Each job logs `Another purge run is active; skipping`, `Another reconciliation
+  run is active; skipping`, or `Another booking hold expiry run is active;
+  skipping` when its lock is held — that is normal, not an error.
+- Hold expiry updates the booking, releases departure capacity, and returns
+  gift-card credit in one transaction. A failed item rolls back, counts in
+  `itemsFailed`, degrades the heartbeat, and remains retryable; the next run can
+  recover it without double-releasing capacity.
 - If a job is killed mid-run, its lock expires (15 minutes) and the next run
   proceeds.
 - Audit events expire automatically via TTL after `AUDIT_RETENTION_DAYS`.
@@ -538,10 +543,11 @@ against production directly.
 | 403 on a review update | Caller is not the original author (admins included) | Update with the author's token |
 | 403 on a profile route | Caller is not the profile owner (admins included) | Use the owner account |
 | 409 creating a review | User already reviewed that target | Use `PATCH` on the existing review |
-| 409 restoring a resource | Parent still deleted, request not pending, or already pending | Restore the parent first; check request status |
-| 409 purging a resource | Retention not elapsed or pending restore request | Wait for `DELETED_RETENTION_DAYS` or resolve the request |
-| Duplicate key after deleting a record | Uniqueness is reserved while soft-deleted | Restore the record or purge it after retention |
-| `migrate-indexes` refuses to run | Duplicate user/target reviews exist | Find and merge/delete duplicates, then re-run |
+| 409 restoring a resource | Parent still deleted, request not pending, purge claim active, or active review duplicate | Restore the parent first; retry a decision that lost its race; resolve the review conflict |
+| 409 purging a resource | Retention not elapsed, pending restore request, or another purge claim | Wait for `DELETED_RETENTION_DAYS`, resolve the request, or let the claim lease expire |
+| 409 `REVIEW_RESTORE_CONFLICT` | Another active review exists for that user and target | Keep the active review or resolve the duplicate before restoring |
+| Duplicate key after deleting a review | Review uniqueness now applies to active reviews only | The new active review is valid; restore the old one only after resolving the conflict |
+| `migrate-indexes` refuses to run | Duplicate active user/target reviews exist | Find and merge/delete duplicates, then re-run; use `--dry-run` to preview the review index change |
 | Batch stuck in `in_progress`/`failed` | Interrupted cascade | Run `NODE_ENV=production node scripts/reconcile-soft-deletes.js` |
 | Payment stuck in `requires_action`/`processing` | Webhook missed or customer abandoned checkout | Call `POST /v1/payments/:id/sync`; stale payments are handled by `scripts/reconcile-payments.js` |
 | Payment/refund is `requires_reconciliation` | Provider timeout/lost response; outcome unknown | Retry the same request/idempotency key or run `scripts/reconcile-payments.js`; never create a second payment/refund attempt |

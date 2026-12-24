@@ -12,6 +12,9 @@ const softDelete = (schema) => {
     restoredAt: { type: Date, default: null, private: true },
     restoredBy: { type: Schema.Types.ObjectId, ref: 'User', default: null, private: true },
     purgedAt: { type: Date, default: null, private: true },
+    purgeClaimToken: { type: String, default: null, private: true },
+    purgeClaimedAt: { type: Date, default: null, private: true },
+    purgeClaimExpiresAt: { type: Date, default: null, private: true },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', default: null, private: true },
   });
 
