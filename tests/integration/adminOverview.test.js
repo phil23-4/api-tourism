@@ -147,7 +147,7 @@ describe('Admin overview counters', () => {
         byStatus: { queued: 2, processing: 1, completed: 4, failed: 1, expired: 2 },
       },
       jobs: {
-        byStatus: { healthy: 2, running: 1, stale: 1, degraded: 1, never_run: 7 },
+        byStatus: { healthy: 2, running: 1, stale: 1, degraded: 1, never_run: 8 },
         activeLocks: 1,
       },
     });

@@ -392,6 +392,32 @@ Production notes:
   still read `.env` and point `MONGODB_URL` at the bundled local replica set; the
   production Compose file has no bundled database.
 
+## Backup runner variables (not read by the API server)
+
+These values are injected only into the separate OPS-4 backup/restore platform
+task. They are not part of `src/config/config.js` and should never be placed in
+the API runtime environment. See the policy in
+[deploy/backup-policy.example.json](../deploy/backup-policy.example.json) and
+the operator runbook in [OPERATIONS.md](./OPERATIONS.md#backups-and-disaster-recovery).
+
+| Variable | Required | Description |
+| --- | --- | --- |
+| `BACKUP_MONGODB_URL` | Backup | Dedicated read-only backup-reader MongoDB URL, distinct from the application `MONGODB_URL` user |
+| `BACKUP_STATUS_MONGODB_URL` | Recommended | Job-heartbeat writer URL (or `MONGODB_URL` in a platform-approved setup) for the `backup:mongodb` status/alerts |
+| `BACKUP_ENCRYPTION_KEY` | Backup/restore | 32-byte key as base64 or 64 hex chars, from the managed secret store; never stored with the archive |
+| `BACKUP_ENCRYPTION_KEY_ID` | No | Key generation label recorded in each manifest (default `v1`) |
+| `BACKUP_OUTPUT_DIR` | Backup | Separate mounted backup/object-store path outside the repository (default policy retention 35 days) |
+| `BACKUP_RETENTION_DAYS` | No | Recorded archive retention hint, default `35` |
+| `BACKUP_DESTINATION` | No | Label for the separate backup account/object store in the manifest |
+| `BACKUP_MANIFEST` | Restore | Path to the encrypted archive's manifest JSON |
+| `RESTORE_DRILL_URL` | Restore | New disposable target whose database name must end in `_restore_drill` |
+| `RESTORE_DRILL_KEEP` | No | Set `true` to keep the disposable target for inspection (default drops after verification) |
+| `RESTORE_DRILL_SKIP_VERIFY` | No | Diagnostic-only escape hatch for `restore-drill.sh`; never use for a release rehearsal |
+
+`BACKUP_MONGODB_URL`, `BACKUP_STATUS_MONGODB_URL`, and
+`BACKUP_ENCRYPTION_KEY` can also be mounted as secret files through
+`SECRETS_DIR`/`NAME_FILE`, using the lower-case file names as described above.
+
 ## Validation rules
 
 - Empty strings are treated as unset for the Mongo URLs (`empty('')`) and

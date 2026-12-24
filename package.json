@@ -34,6 +34,8 @@
     "password:benchmark": "node scripts/benchmark-password-hashing.js",
     "seed:zimbabwe": "node scripts/seed-zimbabwe.js",
     "restore:drill": "bash scripts/restore-drill.sh",
+    "backup:mongodb": "node scripts/backup-mongo.js",
+    "restore:backup": "node scripts/restore-backup.js",
     "openapi:generate": "node scripts/generate-openapi.js",
     "sdk:generate": "node scripts/generate-sdk.js",
     "bookings:expire-holds": "node scripts/expire-booking-holds.js",

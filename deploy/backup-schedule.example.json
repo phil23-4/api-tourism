@@ -1,0 +1,17 @@
+{
+  "note": "Deploy these as separate platform tasks using the released API image digest and runtime secrets. Do not add them to scripts/run-worker.js.",
+  "jobs": [
+    {
+      "name": "backup:mongodb",
+      "command": "node scripts/backup-mongo.js",
+      "schedule": "30 2 * * *",
+      "environment": "BACKUP_MONGODB_URL, BACKUP_STATUS_MONGODB_URL, BACKUP_ENCRYPTION_KEY, BACKUP_OUTPUT_DIR"
+    },
+    {
+      "name": "restore-rehearsal",
+      "command": "node scripts/restore-backup.js",
+      "schedule": "0 3 1 * *",
+      "environment": "BACKUP_MANIFEST, BACKUP_ENCRYPTION_KEY, RESTORE_DRILL_URL"
+    }
+  ]
+}

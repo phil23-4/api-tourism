@@ -154,3 +154,23 @@ groups:
         annotations:
           summary: 'Zim Tourism outbound email has dead-lettered items'
           description: 'Email outbox rows are in failed state; inspect SMTP credentials/connectivity and the notifications:send heartbeat.'
+
+      - alert: ZimTourismBackupFailed
+        expr: zim_tourism_job_dead_letter_items{job="backup:mongodb"} > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Zim Tourism MongoDB backup failed'
+          description: 'The backup:mongodb heartbeat is in failed state; inspect the backup task log, encryption key, destination access, and database availability.'
+
+      - alert: ZimTourismBackupStale
+        expr: |
+          (time() - zim_tourism_job_last_success_timestamp_seconds{job="backup:mongodb"} > 90000)
+          or absent(zim_tourism_job_last_success_timestamp_seconds{job="backup:mongodb"})
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Zim Tourism MongoDB backup is older than 25 hours or missing'
+          description: 'No successful encrypted backup heartbeat in 25 hours. Check the scheduled backup task and its heartbeat destination.'
