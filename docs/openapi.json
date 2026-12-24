@@ -2983,6 +2983,7 @@
                 "requires_action",
                 "processing",
                 "requires_capture",
+                "requires_reconciliation",
                 "succeeded",
                 "failed",
                 "cancelled",
@@ -3408,6 +3409,7 @@
               "type": "string",
               "enum": [
                 "pending",
+                "requires_reconciliation",
                 "succeeded",
                 "failed"
               ]
@@ -3601,6 +3603,7 @@
                 "pending",
                 "processing",
                 "paid",
+                "partially_reversed",
                 "failed"
               ]
             }
@@ -12428,6 +12431,7 @@
               "requires_action",
               "processing",
               "requires_capture",
+              "requires_reconciliation",
               "succeeded",
               "failed",
               "cancelled",
@@ -12576,6 +12580,7 @@
             "type": "string",
             "enum": [
               "pending",
+              "requires_reconciliation",
               "succeeded",
               "failed"
             ]
@@ -12701,6 +12706,10 @@
           "amountMinor": {
             "type": "integer"
           },
+          "reversedAmountMinor": {
+            "type": "integer",
+            "description": "Cumulative amount of the transfer reversed by the provider"
+          },
           "currency": {
             "type": "string",
             "enum": [
@@ -12730,6 +12739,7 @@
               "pending",
               "processing",
               "paid",
+              "partially_reversed",
               "failed"
             ]
           },
@@ -14630,6 +14640,10 @@
           "refundAllocatedMinor": {
             "type": "integer",
             "description": "Sum of pending and succeeded refunds allocated against this booking"
+          },
+          "disputeHoldMinor": {
+            "type": "integer",
+            "description": "Funds held because of open payment disputes on this booking"
           },
           "holdExpiresAt": {
             "type": "string",

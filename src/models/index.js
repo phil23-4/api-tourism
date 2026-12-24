@@ -8,6 +8,7 @@ module.exports.TourDeparture = require('./tourDeparture.model');
 module.exports.Booking = require('./booking.model');
 module.exports.Payment = require('./payment.model');
 module.exports.Refund = require('./refund.model');
+module.exports.PaymentDispute = require('./paymentDispute.model');
 module.exports.Payout = require('./payout.model');
 module.exports.PayoutAccount = require('./payoutAccount.model');
 module.exports.LedgerEntry = require('./ledgerEntry.model');

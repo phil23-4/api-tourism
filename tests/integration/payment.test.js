@@ -280,7 +280,9 @@ describe('Payment routes', () => {
           object: 'charge',
           payment_intent: payment.providerPaymentId,
           amount_refunded: 5000,
-          refunds: { data: [{ id: 're_external_1' }] },
+          refunds: {
+            data: [{ id: 're_external_1', amount: 5000, currency: 'usd', status: 'succeeded' }],
+          },
         },
       },
     };

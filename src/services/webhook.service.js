@@ -11,6 +11,7 @@ const payoutService = require('./payout.service');
 const payoutAccountService = require('./payoutAccount.service');
 const auditService = require('./audit.service');
 const giftCardPurchaseService = require('./giftCardPurchase.service');
+const paymentDisputeService = require('./paymentDispute.service');
 const { stripeProvider, paynowProvider } = require('./payments');
 
 const STALE_PROCESSING_MS = 5 * 60 * 1000;
@@ -187,6 +188,7 @@ const findStripePayment = async (object) => {
   if (object && object.payment_intent) {
     clauses.push({ provider: 'stripe', providerPaymentId: object.payment_intent });
   }
+  if (object && object.charge) clauses.push({ provider: 'stripe', providerChargeId: object.charge });
   if (!clauses.length) return null;
   return Payment.findOne({ $or: clauses });
 };
@@ -292,8 +294,22 @@ const processStripeEvent = async (event, requestId) => {
       return { paymentId: updated && updated._id };
     }
     case 'charge.dispute.created':
-    case 'charge.dispute.funds_withdrawn': {
-      if (payment || !giftCardOrder) return { ignored: true };
+    case 'charge.dispute.funds_withdrawn':
+    case 'charge.dispute.funds_reinstated':
+    case 'charge.dispute.closed': {
+      if (payment) {
+        const dispute = await paymentDisputeService.applyStripeDisputeEvent({
+          payment,
+          eventType: event.type,
+          object,
+          requestId,
+        });
+        return { paymentId: payment._id, disputeId: dispute && dispute._id };
+      }
+      if (!giftCardOrder) return { ignored: true };
+      if (!['charge.dispute.created', 'charge.dispute.funds_withdrawn'].includes(event.type)) {
+        return { ignored: true };
+      }
       const updatedOrder = await giftCardPurchaseService.recordProviderReversal({
         order: giftCardOrder,
         kind: 'chargeback',
@@ -342,19 +358,27 @@ const processStripeEvent = async (event, requestId) => {
         return { ignored: true };
       }
       if (!payment) return { ignored: true };
-      const providerRefundId =
-        object.refunds && object.refunds.data && object.refunds.data.length ? object.refunds.data[0].id : null;
-      const refund = await paymentService.recordExternalRefund(
-        payment,
-        {
-          amountMinor: object.amount_refunded,
-          providerRefundId,
-          providerStatus: 'succeeded',
-          reason: 'Refund reported by Stripe',
-        },
-        requestId
-      );
-      return { paymentId: payment._id, refundId: refund && refund._id };
+      const providerRefunds = (object.refunds && object.refunds.data) || [];
+      let latestRefund = null;
+      await providerRefunds
+        .filter((item) => item && item.id && item.status === 'succeeded')
+        .reduce(
+          (promise, item) =>
+            promise.then(async () => {
+              latestRefund = await paymentService.recordExternalRefund(
+                payment,
+                {
+                  amountMinor: item.amount,
+                  providerRefundId: item.id,
+                  providerStatus: item.status,
+                  reason: 'Refund reported by Stripe',
+                },
+                requestId
+              );
+            }),
+          Promise.resolve()
+        );
+      return { paymentId: payment._id, refundId: latestRefund && latestRefund._id };
     }
     case 'charge.refund.updated':
     case 'refund.updated': {
@@ -410,8 +434,10 @@ const processStripeEvent = async (event, requestId) => {
     case 'transfer.failed':
     case 'transfer.reversed': {
       const status = event.type === 'transfer.paid' ? 'paid' : 'failed';
+      const reversedMinor = Number(object.amount_reversed);
       const payout = await payoutService.applyTransferEvent(object.id, status, requestId, {
         failureReason: event.type === 'transfer.reversed' ? 'Transfer reversed' : undefined,
+        ...(event.type === 'transfer.reversed' && Number.isFinite(reversedMinor) ? { reversedMinor } : {}),
       });
       return { payoutId: payout && payout._id, ignored: !payout };
     }

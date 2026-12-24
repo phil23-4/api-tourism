@@ -1340,8 +1340,16 @@ requires_payment -> requires_action -> processing -> succeeded
                               |              |
                               +-> requires_capture -> succeeded (manual capture)
                               +-> failed / cancelled
+                              +-> requires_reconciliation -> resolved by retry/reconciliation
 succeeded -> partially_refunded -> refunded
 ```
+
+An ambiguous provider outcome (timeout, connection loss, or 5xx after the
+provider may have accepted the request) keeps the local Payment active in
+`requires_reconciliation`; it is not marked failed. Retrying the same request
+(with the same `Idempotency-Key`) or the normal payment retry path reuses that
+Payment and its persisted provider idempotency key. The reconciliation job also
+retries the same attempt. Definitive provider rejections are marked `failed`.
 
 ### `POST /v1/payments`
 
@@ -1366,6 +1374,9 @@ Errors: `400 PAYMENT_CURRENCY_UNSUPPORTED`/`PAYMENT_METHOD_UNSUPPORTED`/
 `PAYMENT_PHONE_REQUIRED`, `403 FORBIDDEN`, `404 BOOKING_NOT_FOUND`,
 `409 BOOKING_NOT_PAYABLE`/`BOOKING_ALREADY_PAID`/`BOOKING_HOLD_EXPIRED`/
 `PAYMENT_ALREADY_ACTIVE`, `503 PAYMENT_PROVIDER_NOT_CONFIGURED`.
+An ambiguous provider outcome returns `502 PAYMENT_PROVIDER_RECONCILIATION_REQUIRED`
+and leaves the Payment in `requires_reconciliation`; retrying the same request
+is safe and resumes that Payment.
 
 For deposit bookings the `amountMinor` shown here is the next installment, not
 the full booking total. The unique active-payment guard still applies between
@@ -1427,7 +1438,9 @@ the amount on the payment and, where the cancellation policy applies, against on
 booking-level allocation shared by all of its payments. For a cancelled booking
 the snapshotted cancellation policy caps the refund; an admin can pass
 `overridePolicy: true` for a goodwill refund. A failed refund releases its
-reservation.
+reservation. An ambiguous provider outcome keeps the reservation and the refund
+in `requires_reconciliation`; reconciliation retries the same Refund with its
+persisted provider idempotency key.
 
 ### `POST /v1/payments/:paymentId/refund`
 
@@ -1442,7 +1455,7 @@ rails have no automated refund API, so the refund is recorded as
 `status: "pending"`, `manual: true`; an operator settles the money and calls the
 completion route. Errors: `403`, `409 PAYMENT_NOT_REFUNDABLE`/
 `REFUND_EXCEEDS_PAYMENT`/`REFUND_NOT_ALLOWED_BY_POLICY`/`REFUND_EXCEEDS_POLICY`/
-`REFUND_REQUIRES_MANUAL_PROCESSING`.
+`REFUND_REQUIRES_MANUAL_PROCESSING`, `502 REFUND_PROVIDER_RECONCILIATION_REQUIRED`.
 
 ### `POST /v1/refunds/:refundId/complete`
 
@@ -1462,6 +1475,10 @@ Payouts pay guides/operators from the platform ledger. The available balance per
 currency is charges plus adjustments minus refunds and paid payouts, with pending
 payouts reserved. `stripe_connect` transfers execute through Stripe Connect;
 `manual` and `paynow` payouts stay pending until an operator settles them.
+Open Stripe payment disputes hold the booking's `disputeHoldMinor`, block payouts
+for that booking, and post dispute debit/reinstatement adjustments. Partial
+transfer reversals set `status: "partially_reversed"` and
+`reversedAmountMinor`; the ledger adjustment is only the newly reversed amount.
 
 ### `POST /v1/payouts`
 

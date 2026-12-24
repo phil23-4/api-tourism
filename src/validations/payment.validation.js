@@ -6,6 +6,7 @@ const PAYMENT_STATUSES = [
   'requires_action',
   'processing',
   'requires_capture',
+  'requires_reconciliation',
   'succeeded',
   'failed',
   'cancelled',
@@ -67,7 +68,7 @@ const createRefund = {
 const listRefunds = {
   params: paymentIdParams,
   query: Joi.object().keys({
-    status: Joi.string().valid('pending', 'succeeded', 'failed'),
+    status: Joi.string().valid('pending', 'requires_reconciliation', 'succeeded', 'failed'),
     type: Joi.string().valid('operator', 'cancellation', 'late_payment', 'chargeback'),
     sortBy: Joi.string().pattern(/^(createdAt|amountMinor)(:(asc|desc))?$/),
     page: Joi.number().integer().min(1),

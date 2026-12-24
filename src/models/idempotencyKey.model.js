@@ -9,7 +9,7 @@ const idempotencyKeySchema = new Schema(
     method: { type: String, required: true },
     path: { type: String, required: true },
     requestHash: { type: String, required: true },
-    state: { type: String, enum: ['processing', 'completed'], default: 'processing' },
+    state: { type: String, enum: ['processing', 'completed', 'retryable'], default: 'processing' },
     responseStatus: { type: Number, default: null },
     responseBody: { type: Schema.Types.Mixed, default: null },
     contentType: { type: String, default: null },

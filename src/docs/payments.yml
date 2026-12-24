@@ -59,8 +59,8 @@ paths:
           schema:
             type: string
             enum:
-              [requires_payment, requires_action, processing, requires_capture, succeeded, failed, cancelled,
-               partially_refunded, refunded]
+              [requires_payment, requires_action, processing, requires_capture, requires_reconciliation, succeeded, failed,
+               cancelled, partially_refunded, refunded]
         - in: query
           name: provider
           schema:
@@ -310,7 +310,7 @@ paths:
           name: status
           schema:
             type: string
-            enum: [pending, succeeded, failed]
+            enum: [pending, requires_reconciliation, succeeded, failed]
         - in: query
           name: page
           schema:
@@ -429,7 +429,7 @@ paths:
           name: status
           schema:
             type: string
-            enum: [pending, processing, paid, failed]
+            enum: [pending, processing, paid, partially_reversed, failed]
         - in: query
           name: provider
           schema:
@@ -638,8 +638,8 @@ components:
         status:
           type: string
           enum:
-            [requires_payment, requires_action, processing, requires_capture, succeeded, failed, cancelled,
-             partially_refunded, refunded]
+            [requires_payment, requires_action, processing, requires_capture, requires_reconciliation, succeeded, failed,
+             cancelled, partially_refunded, refunded]
         active:
           type: boolean
         captureMethod:
@@ -736,7 +736,7 @@ components:
           type: integer
         status:
           type: string
-          enum: [pending, succeeded, failed]
+          enum: [pending, requires_reconciliation, succeeded, failed]
         trigger:
           type: string
           enum: [operator, cancellation, late_payment, chargeback]
@@ -809,6 +809,9 @@ components:
           nullable: true
         amountMinor:
           type: integer
+        reversedAmountMinor:
+          type: integer
+          description: Cumulative amount of the transfer reversed by the provider
         currency:
           type: string
           enum: [USD, ZiG]
@@ -823,7 +826,7 @@ components:
           nullable: true
         status:
           type: string
-          enum: [pending, processing, paid, failed]
+          enum: [pending, processing, paid, partially_reversed, failed]
         referenceNote:
           type: string
           nullable: true

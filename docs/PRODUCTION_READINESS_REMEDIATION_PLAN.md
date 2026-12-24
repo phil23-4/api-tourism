@@ -1,8 +1,8 @@
 # Production Readiness Remediation Plan
 
-Status: **Phase 0 (`BASE-1`), `FIN-1`, and `FIN-2` implemented on 2026-12-24;
-cross-domain transaction coverage noted under FIN-1 remains partial; later work
-packages not started; overall launch verdict remains no-go.**
+Status: **Phase 0 (`BASE-1`), `FIN-1`, `FIN-2`, and `FIN-3` implemented on
+2026-12-24; cross-domain transaction coverage noted under FIN-1 remains
+partial; later work packages not started; overall launch verdict remains no-go.**
 
 Baseline: `4413da4` (merged into `origin/master` by PR #51), assessed
 2026-12-24. See [PRODUCTION_READINESS.md](./PRODUCTION_READINESS.md) for the
@@ -184,33 +184,36 @@ the invoice balance always equals its source payments and credit notes.
 
 ### FIN-3 — Uncertain provider outcomes, disputes, and late success
 
+Status: **Implemented** — see
+[FIN_3_IMPLEMENTATION.md](./FIN_3_IMPLEMENTATION.md).
+
 Current failures: a timeout is recorded as a definitive failure, the request
 idempotency record is deleted, and a retry uses a new local/provider key.
 Chargebacks against ordinary payments are ignored, and late overpayments are not
 refunded.
 
-- [ ] Add an explicit `unknown`/`requires_reconciliation` state to payment and
+- [x] Add an explicit `unknown`/`requires_reconciliation` state to payment and
       refund attempts. Persist the local attempt and its provider idempotency
       key before calling the provider.
-- [ ] On timeout, connection loss, or 5xx after the provider may have accepted
+- [x] On timeout, connection loss, or 5xx after the provider may have accepted
       the request, keep that same attempt. Retries must reuse its local record
       and provider key; never create a second provider operation for the same
       logical request.
-- [ ] Change request idempotency so a 5xx/timeout does not delete the key or
+- [x] Change request idempotency so a 5xx/timeout does not delete the key or
       allow unrelated re-execution. Preserve the original outcome as unknown or
       retryable, and let domain keys resolve it.
-- [ ] Include failed, cancelled, and unknown payments/refunds in reconciliation
+- [x] Include failed, cancelled, and unknown payments/refunds in reconciliation
       lookback. If a late success arrives after another payment settled or after
       cancellation, record the full receipt and create an excess-refund or
       refund-owed adjustment automatically.
-- [ ] Add Stripe dispute handling for ordinary payments (created, funds
+- [x] Add Stripe dispute handling for ordinary payments (created, funds
       withdrawn, closed/won): debit/reinstate the ledger, put the booking
       payable balance on hold, and block affected payouts. Keep handling
       idempotent by provider object ID.
-- [ ] Process external partial refunds by provider refund ID and their own
+- [x] Process external partial refunds by provider refund ID and their own
       amount, not by subtracting a cumulative event total. Handle partial
       transfer reversals by actual reversed amount.
-- [ ] Add tests for a timeout followed by a successful retry, a provider replying
+- [x] Add tests for a timeout followed by a successful retry, a provider replying
       after the timeout, two concurrent refunds, duplicate/out-of-order
       webhooks, late success, chargeback, partial refund, and partial reversal.
 
@@ -617,3 +620,15 @@ allocation, atomic refund completion/failure transitions, manual-completion
 evidence requirements, full booking payment/refund status recomputation,
 refund-linked automatic credit notes, and invoice net-paid refreshes. Added the
 idempotent `yarn migrate:refunds` backfill for existing pending/succeeded refunds.
+
+### 2026-12-24 — FIN-3 uncertain provider outcomes, disputes, and late success
+
+Detailed implementation notes and verification results are in
+[FIN_3_IMPLEMENTATION.md](./FIN_3_IMPLEMENTATION.md).
+
+Implemented `requires_reconciliation` payment/refund states and persisted
+provider idempotency keys, retryable request-idempotency records, same-attempt
+payment/refund retries through reconciliation, failed/cancelled/unknown
+lookback, automatic excess refunds on late success, idempotent Stripe dispute
+accounting and booking payout holds, provider-refund-ID partial refund
+processing, and partial transfer reversals.

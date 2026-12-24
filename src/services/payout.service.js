@@ -3,7 +3,8 @@ const httpStatus = require('http-status');
 const config = require('../config/config');
 const logger = require('../config/logger');
 const ApiError = require('../utils/ApiError');
-const { Booking, Payout, PayoutAccount, User } = require('../models');
+const { withTransaction } = require('../utils/transaction');
+const { Booking, PaymentDispute, Payout, PayoutAccount, User } = require('../models');
 const softDeleteService = require('./softDelete.service');
 const ledgerService = require('./ledger.service');
 const providers = require('./payments');
@@ -69,6 +70,16 @@ const createPayout = async (actor, payload, requestId, idempotencyKey) => {
   if (payload.booking) {
     const booking = await Booking.findById(payload.booking);
     if (!booking) throw new ApiError(httpStatus.NOT_FOUND, 'Booking not found', true, '', 'BOOKING_NOT_FOUND');
+    const openDispute = await PaymentDispute.exists({ booking: booking._id, status: 'open' });
+    if (booking.disputeHoldMinor > 0 || openDispute) {
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        'Payout is blocked while a payment dispute is open for this booking',
+        true,
+        '',
+        'PAYOUT_BLOCKED_BY_DISPUTE'
+      );
+    }
   }
 
   await assertBalance(payload.currency, payload.amountMinor);
@@ -231,36 +242,74 @@ const failPayout = async (actor, payoutId, payload, requestId) => {
 };
 
 const applyTransferEvent = async (providerTransferId, status, requestId, metadata = {}) => {
-  const payout = await Payout.findOne({ providerTransferId });
-  if (!payout) return null;
-  if (status === 'paid' && payout.status !== 'paid') {
-    payout.status = 'paid';
-    payout.processedAt = new Date();
-    await payout.save();
-    await ledgerService.recordPayout(payout, null);
-    await audit('payout.paid', payout, null, requestId, { providerTransferId, ...metadata });
-  } else if (status === 'failed' && payout.status !== 'failed') {
-    const wasPaid = payout.status === 'paid';
-    payout.status = 'failed';
-    payout.failureReason = metadata.failureReason || 'Provider reported a failed transfer';
-    await payout.save();
-    if (wasPaid) {
-      // Restore the ledger balance if a transfer that we had recorded as paid
-      // is later reversed or fails.
-      await ledgerService.recordAdjustment({
-        reference: `payout-reversal:${payout._id}`,
-        direction: 'in',
-        account: 'operator_payout',
-        amountMinor: payout.amountMinor,
-        currency: payout.currency,
-        payout: payout._id,
-        description: `Payout ${payout.reference} reversed`,
-        metadata: { payout: payout._id, providerTransferId },
-      });
+  if (status === 'paid') {
+    const payout = await Payout.findOne({ providerTransferId });
+    if (!payout) return null;
+    if (payout.status !== 'paid') {
+      payout.status = 'paid';
+      payout.processedAt = new Date();
+      await payout.save();
+      await ledgerService.recordPayout(payout, null);
+      await audit('payout.paid', payout, null, requestId, { providerTransferId, ...metadata });
     }
-    await audit('payout.failed', payout, null, requestId, { providerTransferId, ...metadata });
+    return payout;
   }
-  return payout;
+  if (status !== 'failed') return Payout.findOne({ providerTransferId });
+
+  const outcome = await withTransaction(async (session) => {
+    const payout = await Payout.findOne({ providerTransferId }).session(session);
+    if (!payout) return null;
+    const previousReversed = payout.reversedAmountMinor || 0;
+    let reversedMinor;
+    if (metadata.reversedMinor === undefined) {
+      reversedMinor = payout.amountMinor;
+    } else {
+      const reported = Number(metadata.reversedMinor);
+      reversedMinor = Number.isFinite(reported)
+        ? Math.min(payout.amountMinor, Math.max(previousReversed, reported))
+        : payout.amountMinor;
+    }
+    const delta = reversedMinor - previousReversed;
+    const wasPaid = ['paid', 'partially_reversed'].includes(payout.status);
+    if (!wasPaid && payout.status === 'failed' && delta <= 0) return { payout, delta: 0, changed: false };
+
+    payout.reversedAmountMinor = reversedMinor;
+    payout.status = reversedMinor >= payout.amountMinor ? 'failed' : 'partially_reversed';
+    if (reversedMinor >= payout.amountMinor) {
+      payout.failureReason = metadata.failureReason || 'Provider reported a failed transfer';
+    } else {
+      payout.failureReason = `Provider reversed ${reversedMinor} minor units`;
+    }
+    await payout.save({ session });
+
+    if (wasPaid && delta > 0) {
+      // Restore only the newly reversed portion. The cumulative reference makes
+      // a replay/out-of-order event an idempotent no-op.
+      await ledgerService.recordAdjustment(
+        {
+          reference: `payout-reversal:${payout._id}:${reversedMinor}`,
+          direction: 'in',
+          account: 'operator_payout',
+          amountMinor: delta,
+          currency: payout.currency,
+          payout: payout._id,
+          description: `Payout ${payout.reference} reversed (${reversedMinor} minor units cumulative)`,
+          metadata: { payout: payout._id, providerTransferId, reversedMinor },
+        },
+        session
+      );
+    }
+    return { payout, delta, changed: true };
+  });
+  if (!outcome) return null;
+  if (outcome.changed) {
+    await audit(outcome.payout.status === 'failed' ? 'payout.failed' : 'payout.reversed', outcome.payout, null, requestId, {
+      providerTransferId,
+      reversedMinor: outcome.payout.reversedAmountMinor,
+      ...metadata,
+    });
+  }
+  return outcome.payout;
 };
 
 module.exports = {

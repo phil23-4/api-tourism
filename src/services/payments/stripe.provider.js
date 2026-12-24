@@ -92,7 +92,7 @@ const createPayment = async ({ payment, user }) => {
       metadata,
       ...(user && user.email ? { receipt_email: user.email } : {}),
     },
-    { idempotencyKey: `payment-intent:${payment._id}` }
+    { idempotencyKey: payment.providerIdempotencyKey || `payment-intent:${payment._id}` }
   );
 
   return {
@@ -154,7 +154,7 @@ const refundPayment = async ({ payment, refund, amountMinor }) => {
         bookingId: payment.booking.toString(),
       },
     },
-    { idempotencyKey: `refund:${refund._id}` }
+    { idempotencyKey: refund.providerIdempotencyKey || `refund:${refund._id}` }
   );
 
   return {
