@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const { encryptSecret, decryptSecret, secretNeedsReencryption } = require('../../../src/utils/secretBox');
 const config = require('../../../src/config/config');
 
@@ -13,8 +14,6 @@ describe('secretBox', () => {
     expect(secretNeedsReencryption(first)).toBe(false);
     const tamperedTag = `${tag[0] === 'A' ? 'B' : 'A'}${tag.slice(1)}`;
     expect(() => decryptSecret(`${keyId}.${iv}.${tamperedTag}.${ciphertext}`)).toThrow();
-    expect(decryptSecret(`${iv}.${tag}.${ciphertext}`)).toBe('totp-secret');
-    expect(secretNeedsReencryption(`${iv}.${tag}.${ciphertext}`)).toBe(true);
   });
 
   test('decrypts old-key and unversioned credentials through a versioned key rotation', () => {
@@ -26,7 +25,13 @@ describe('secretBox', () => {
     };
     try {
       const oldCiphertext = encryptSecret('rotation-secret');
-      const oldUnversioned = oldCiphertext.split('.').slice(1).join('.');
+      const legacyKey = crypto.createHash('sha256').update(`admin-mfa:${original.key}`).digest();
+      const iv = crypto.randomBytes(12);
+      const legacyCipher = crypto.createCipheriv('aes-256-gcm', legacyKey, iv);
+      const legacyBody = Buffer.concat([legacyCipher.update('rotation-secret', 'utf8'), legacyCipher.final()]);
+      const oldUnversioned = `${iv.toString('base64url')}.${legacyCipher
+        .getAuthTag()
+        .toString('base64url')}.${legacyBody.toString('base64url')}`;
       config.mfa.encryptionKeyId = 'v2';
       config.mfa.encryptionKey = 'new-independent-mfa-key-value-0123456789';
       config.mfa.previousEncryptionKeys = { [original.id]: original.key };

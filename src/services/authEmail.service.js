@@ -1,7 +1,8 @@
 const crypto = require('crypto');
 const notificationService = require('./notification.service');
 
-const tokenFingerprint = (token) => crypto.createHash('sha256').update(String(token)).digest('hex');
+const EMAIL_FINGERPRINT_HMAC = 'zim-tourism-auth-email-fingerprint-v1';
+const tokenFingerprint = (token) => crypto.createHmac('sha256', EMAIL_FINGERPRINT_HMAC).update(String(token)).digest('hex');
 
 const enqueueAuthEmail = ({ type, recipient, payload, user = null, dedupeKey }) =>
   notificationService.enqueueGenericNotification({

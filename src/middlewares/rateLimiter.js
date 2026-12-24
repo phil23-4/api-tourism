@@ -39,6 +39,18 @@ const authLimiter = rateLimitWithStore('authLimiter', {
   handler: handler('Too many authentication attempts, please try again later'),
 });
 
+// Route-level counterpart for login: the global `/v1/auth` limiter still
+// applies, but keeping an explicit credential-attempt limiter on the route
+// makes the protection obvious to both operators and static review.
+const loginLimiter = rateLimitWithStore('loginLimiter', {
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  skipSuccessfulRequests: true,
+  skip: () => !isProduction(),
+  keyGenerator: accountIpKey,
+  handler: handler('Too many authentication attempts, please try again later'),
+});
+
 const restoreLimiter = rateLimitWithStore('restoreLimiter', {
   windowMs: 60 * 60 * 1000,
   max: 5,
@@ -162,6 +174,7 @@ const giftCardBalanceLimiter = rateLimitWithStore('giftCardBalanceLimiter', {
 
 module.exports = {
   authLimiter,
+  loginLimiter,
   restoreLimiter,
   registerLimiter,
   uploadLimiter,

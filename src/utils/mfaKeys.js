@@ -2,7 +2,10 @@
 const crypto = require('crypto');
 const config = require('../config/config');
 
-const deriveKey = (secret) => crypto.createHash('sha256').update(`admin-mfa:${secret}`).digest();
+const deriveKey = (secret) =>
+  Buffer.from(
+    crypto.hkdfSync('sha256', Buffer.from(secret), Buffer.from('zim-tourism-admin-mfa'), Buffer.from('encryption'), 32)
+  );
 
 /** @returns {Array<{id: string, secret: string, key: Buffer}>} current key first */
 const getMfaKeyRing = () => {

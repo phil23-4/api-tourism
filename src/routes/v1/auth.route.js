@@ -6,12 +6,12 @@ const sessionController = require('../../controllers/session.controller');
 const emailChangeController = require('../../controllers/emailChange.controller');
 const emailChangeValidation = require('../../validations/emailChange.validation');
 const auth = require('../../middlewares/auth');
-const { registerLimiter, sensitiveEmailLimiter } = require('../../middlewares/rateLimiter');
+const { registerLimiter, loginLimiter, sensitiveEmailLimiter } = require('../../middlewares/rateLimiter');
 
 const router = express.Router();
 
 router.post('/register', registerLimiter, validate(authValidation.register), authController.register);
-router.post('/login', validate(authValidation.login), authController.login);
+router.post('/login', loginLimiter, validate(authValidation.login), authController.login);
 router.post('/mfa/verify', validate(authValidation.verifyMfa), authController.verifyMfa);
 router.get('/mfa/status', auth(), authController.getMfaStatus);
 router.post('/mfa/setup', auth(), validate(authValidation.mfaPassword), authController.setupMfa);
