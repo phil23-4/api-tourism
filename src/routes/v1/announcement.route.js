@@ -3,7 +3,7 @@ const auth = require('../../middlewares/auth');
 const authorize = require('../../middlewares/authorize');
 const idempotency = require('../../middlewares/idempotency');
 const validate = require('../../middlewares/validate');
-const { expensiveOperationLimiter } = require('../../middlewares/rateLimiter');
+const { expensiveOperationLimiter, idempotencyRequestLimiter } = require('../../middlewares/rateLimiter');
 const announcementValidation = require('../../validations/announcement.validation');
 const announcementController = require('../../controllers/announcement.controller');
 
@@ -14,6 +14,7 @@ router.get('/', ...canManage, validate(announcementValidation.listAnnouncements)
 router.post(
   '/',
   ...canManage,
+  idempotencyRequestLimiter,
   idempotency,
   validate(announcementValidation.createAnnouncement),
   announcementController.create
@@ -22,6 +23,7 @@ router.get('/:announcementId', ...canManage, validate(announcementValidation.ann
 router.patch(
   '/:announcementId',
   ...canManage,
+  idempotencyRequestLimiter,
   idempotency,
   validate(announcementValidation.updateAnnouncement),
   announcementController.update
@@ -36,6 +38,7 @@ router.post(
   '/:announcementId/send',
   ...canManage,
   expensiveOperationLimiter,
+  idempotencyRequestLimiter,
   idempotency,
   validate(announcementValidation.sendAnnouncement),
   announcementController.send
@@ -43,6 +46,7 @@ router.post(
 router.post(
   '/:announcementId/cancel',
   ...canManage,
+  idempotencyRequestLimiter,
   idempotency,
   validate(announcementValidation.announcementId),
   announcementController.cancel

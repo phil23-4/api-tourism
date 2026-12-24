@@ -1,10 +1,11 @@
-/* eslint-disable no-param-reassign, no-use-before-define, no-await-in-loop, no-restricted-syntax */
+/* eslint-disable no-param-reassign, no-use-before-define, no-await-in-loop, no-restricted-syntax, no-continue */
 const mongoose = require('mongoose');
 const httpStatus = require('http-status');
 const config = require('../config/config');
 const logger = require('../config/logger');
 const ApiError = require('../utils/ApiError');
 const { withTransaction } = require('../utils/transaction');
+const { isAmbiguousProviderError } = require('../utils/providerOutcome');
 const { Booking, DepositSchedule, Payment, Refund, User } = require('../models');
 const softDeleteService = require('./softDelete.service');
 const ledgerService = require('./ledger.service');
@@ -142,134 +143,7 @@ const assertBookingPayable = (booking) => {
   }
 };
 
-const createPayment = async (actor, payload, requestId, idempotencyKey) => {
-  const booking = await findBookingForPayment(payload.booking);
-  const bookingUserId = booking.user && (booking.user._id || booking.user);
-  if (bookingUserId.toString() !== actor.id.toString() && !isAdmin(actor)) {
-    throw new ApiError(httpStatus.FORBIDDEN, 'You do not own this booking', true, '', 'FORBIDDEN');
-  }
-
-  assertBookingPayable(booking);
-
-  if (!Number.isInteger(booking.totalPriceMinor) || booking.totalPriceMinor < 1) {
-    throw new ApiError(httpStatus.CONFLICT, 'Booking has no payable amount', true, '', 'PAYMENT_AMOUNT_INVALID');
-  }
-
-  const { provider } = payload;
-  const method = payload.method || providers.defaultMethod(provider);
-  assertProviderConfigured(provider);
-  assertCurrencySupported(provider, booking.currency);
-  assertMethodSupported(provider, method);
-
-  if (providers.isMobileMoneyMethod(provider, method) && !payload.phone) {
-    throw new ApiError(
-      httpStatus.BAD_REQUEST,
-      'A phone number is required for mobile money payments',
-      true,
-      '',
-      'PAYMENT_PHONE_REQUIRED'
-    );
-  }
-
-  const active = await Payment.findOne({ booking: booking._id, active: true });
-  if (active) {
-    throw new ApiError(
-      httpStatus.CONFLICT,
-      'A payment is already in progress for this booking',
-      true,
-      '',
-      'PAYMENT_ALREADY_ACTIVE'
-    );
-  }
-
-  const schedule = await DepositSchedule.findOne({
-    booking: booking._id,
-    status: { $in: ['pending_deposit', 'deposit_paid'] },
-  });
-  let amountMinor;
-  let purpose = 'full';
-  if (schedule) {
-    const installment = depositScheduleService.nextInstallment(schedule);
-    if (!installment) {
-      throw new ApiError(
-        httpStatus.CONFLICT,
-        'The deposit schedule has no outstanding installment',
-        true,
-        '',
-        'BOOKING_ALREADY_PAID'
-      );
-    }
-    amountMinor = installment.amountMinor;
-    purpose = installment.purpose;
-  } else {
-    amountMinor = bookingAmountDue(booking) - bookingPaidAmount(booking);
-  }
-  if (!Number.isInteger(amountMinor) || amountMinor < 1) {
-    throw new ApiError(httpStatus.CONFLICT, 'Booking has no payable amount', true, '', 'PAYMENT_AMOUNT_INVALID');
-  }
-
-  const paymentId = new mongoose.Types.ObjectId();
-  let payment;
-  try {
-    payment = await Payment.create({
-      _id: paymentId,
-      reference: `PAY-${paymentId.toHexString().slice(-12).toUpperCase()}`,
-      booking: booking._id,
-      user: bookingUserId,
-      provider,
-      method,
-      currency: booking.currency,
-      amountMinor,
-      status: 'requires_payment',
-      active: true,
-      purpose,
-      schedule: schedule ? schedule._id : null,
-      captureMethod: provider === 'stripe' ? config.payments.stripe.captureMethod : 'automatic',
-      idempotencyKey: idempotencyKey || null,
-      metadata: { returnUrl: payload.returnUrl || null },
-    });
-  } catch (error) {
-    if (error.code === 11000) {
-      throw new ApiError(
-        httpStatus.CONFLICT,
-        'A payment is already in progress for this booking',
-        true,
-        '',
-        'PAYMENT_ALREADY_ACTIVE'
-      );
-    }
-    throw error;
-  }
-
-  let user = actor;
-  if (actor.role === 'admin' && bookingUserId.toString() !== actor.id.toString()) {
-    user = await User.findById(bookingUserId).select('username email');
-  } else {
-    user = await User.findById(actor.id).select('username email');
-  }
-
-  let result;
-  try {
-    result = await providers.getProvider(provider).createPayment({
-      payment,
-      user,
-      method,
-      phone: payload.phone,
-      returnUrl: payload.returnUrl,
-    });
-  } catch (error) {
-    payment.status = 'failed';
-    payment.active = false;
-    payment.failedAt = new Date();
-    payment.failureCode = error.errorCode || 'PAYMENT_PROVIDER_ERROR';
-    payment.failureMessage = String(error.message || 'Unable to start payment').slice(0, 500);
-    await payment.save();
-    await auditPayment(payment, 'payment.failed', actor, requestId, { reason: 'provider_error' });
-    if (error instanceof ApiError) throw error;
-    logger.warn(`Unable to start ${provider} payment: ${error.message}`);
-    throw new ApiError(httpStatus.BAD_GATEWAY, 'Unable to start the payment', true, '', 'PAYMENT_PROVIDER_ERROR');
-  }
-
+const completePaymentInitiation = async ({ payment, booking, result, actor, requestId }) => {
   const immediateSuccess = result.status === 'succeeded';
   payment.providerPaymentId = result.providerPaymentId || null;
   payment.providerChargeId = result.providerChargeId || null;
@@ -311,7 +185,7 @@ const createPayment = async (actor, payload, requestId, idempotencyKey) => {
   }
 
   await auditPayment(payment, 'payment.created', actor, requestId, {
-    method,
+    method: payment.method,
     providerPaymentId: payment.providerPaymentId,
   });
 
@@ -328,8 +202,155 @@ const createPayment = async (actor, payload, requestId, idempotencyKey) => {
       requestId
     );
   }
-
   return { payment: savedPayment, clientSecret: result.clientSecret || null };
+};
+
+const createPayment = async (actor, payload, requestId, idempotencyKey) => {
+  const booking = await findBookingForPayment(payload.booking);
+  const bookingUserId = booking.user && (booking.user._id || booking.user);
+  if (bookingUserId.toString() !== actor.id.toString() && !isAdmin(actor)) {
+    throw new ApiError(httpStatus.FORBIDDEN, 'You do not own this booking', true, '', 'FORBIDDEN');
+  }
+
+  assertBookingPayable(booking);
+
+  if (!Number.isInteger(booking.totalPriceMinor) || booking.totalPriceMinor < 1) {
+    throw new ApiError(httpStatus.CONFLICT, 'Booking has no payable amount', true, '', 'PAYMENT_AMOUNT_INVALID');
+  }
+
+  const { provider } = payload;
+  const method = payload.method || providers.defaultMethod(provider);
+  assertProviderConfigured(provider);
+  assertCurrencySupported(provider, booking.currency);
+  assertMethodSupported(provider, method);
+
+  if (providers.isMobileMoneyMethod(provider, method) && !payload.phone) {
+    throw new ApiError(
+      httpStatus.BAD_REQUEST,
+      'A phone number is required for mobile money payments',
+      true,
+      '',
+      'PAYMENT_PHONE_REQUIRED'
+    );
+  }
+
+  let payment = await Payment.findOne({ booking: booking._id, active: true });
+  if (payment) {
+    if (payment.status !== 'requires_reconciliation' || payment.provider !== provider || payment.method !== method) {
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        'A payment is already in progress for this booking',
+        true,
+        '',
+        'PAYMENT_ALREADY_ACTIVE'
+      );
+    }
+  } else {
+    const schedule = await DepositSchedule.findOne({
+      booking: booking._id,
+      status: { $in: ['pending_deposit', 'deposit_paid'] },
+    });
+    let amountMinor;
+    let purpose = 'full';
+    if (schedule) {
+      const installment = depositScheduleService.nextInstallment(schedule);
+      if (!installment) {
+        throw new ApiError(
+          httpStatus.CONFLICT,
+          'The deposit schedule has no outstanding installment',
+          true,
+          '',
+          'BOOKING_ALREADY_PAID'
+        );
+      }
+      amountMinor = installment.amountMinor;
+      purpose = installment.purpose;
+    } else {
+      amountMinor = bookingAmountDue(booking) - bookingPaidAmount(booking);
+    }
+    if (!Number.isInteger(amountMinor) || amountMinor < 1) {
+      throw new ApiError(httpStatus.CONFLICT, 'Booking has no payable amount', true, '', 'PAYMENT_AMOUNT_INVALID');
+    }
+
+    const paymentId = new mongoose.Types.ObjectId();
+    try {
+      payment = await Payment.create({
+        _id: paymentId,
+        reference: `PAY-${paymentId.toHexString().slice(-12).toUpperCase()}`,
+        booking: booking._id,
+        user: bookingUserId,
+        provider,
+        method,
+        currency: booking.currency,
+        amountMinor,
+        status: 'requires_payment',
+        active: true,
+        purpose,
+        schedule: schedule ? schedule._id : null,
+        captureMethod: provider === 'stripe' ? config.payments.stripe.captureMethod : 'automatic',
+        idempotencyKey: idempotencyKey || null,
+        providerIdempotencyKey: provider === 'stripe' ? `payment-intent:${paymentId}` : null,
+        metadata: { returnUrl: payload.returnUrl || null, phone: payload.phone || null },
+      });
+    } catch (error) {
+      if (error.code === 11000) {
+        throw new ApiError(
+          httpStatus.CONFLICT,
+          'A payment is already in progress for this booking',
+          true,
+          '',
+          'PAYMENT_ALREADY_ACTIVE'
+        );
+      }
+      throw error;
+    }
+  }
+
+  let user = actor;
+  if (actor.role === 'admin' && bookingUserId.toString() !== actor.id.toString()) {
+    user = await User.findById(bookingUserId).select('username email');
+  } else {
+    user = await User.findById(actor.id).select('username email');
+  }
+
+  let result;
+  try {
+    result = await providers.getProvider(provider).createPayment({
+      payment,
+      user,
+      method,
+      phone: payload.phone || (payment.metadata && payment.metadata.phone),
+      returnUrl: payload.returnUrl || (payment.metadata && payment.metadata.returnUrl),
+    });
+  } catch (error) {
+    if (isAmbiguousProviderError(error)) {
+      payment.status = 'requires_reconciliation';
+      payment.active = true;
+      payment.failureCode = 'PROVIDER_OUTCOME_UNKNOWN';
+      payment.failureMessage = String(error.message || 'Payment provider outcome is unknown').slice(0, 500);
+      await payment.save();
+      await auditPayment(payment, 'payment.requires_reconciliation', actor, requestId, { reason: 'provider_error' });
+      throw new ApiError(
+        httpStatus.BAD_GATEWAY,
+        'Payment provider did not return a final outcome; retry the request or let reconciliation resolve it',
+        true,
+        '',
+        'PAYMENT_PROVIDER_RECONCILIATION_REQUIRED'
+      );
+    }
+    payment.status = 'failed';
+    payment.active = false;
+    payment.failedAt = new Date();
+    payment.failureCode = error.errorCode || 'PAYMENT_PROVIDER_ERROR';
+    payment.failureMessage = String(error.message || 'Unable to start payment').slice(0, 500);
+    await payment.save();
+    await auditPayment(payment, 'payment.failed', actor, requestId, { reason: 'provider_error' });
+    if (error instanceof ApiError) throw error;
+    logger.warn(`Unable to start ${provider} payment: ${error.message}`);
+    throw new ApiError(httpStatus.BAD_GATEWAY, 'Unable to start the payment', true, '', 'PAYMENT_PROVIDER_ERROR');
+  }
+
+  return completePaymentInitiation({ payment, booking, result, actor, requestId });
 };
 
 const listPayments = async (actor, filter, options) => {
@@ -343,6 +364,46 @@ const getPayment = (actor, paymentId) => getOwnedPayment(actor, paymentId);
 const syncPaymentBySystem = async (payment, actor, requestId) => {
   const provider = providers.getProvider(payment.provider);
   let result;
+  if (
+    payment.status === 'requires_reconciliation' &&
+    payment.provider === 'stripe' &&
+    !payment.providerPaymentId &&
+    payment.providerIdempotencyKey
+  ) {
+    const user = await User.findById(payment.user).select('username email');
+    try {
+      result = await provider.createPayment({
+        payment,
+        user,
+        method: payment.method,
+        phone: payment.metadata && payment.metadata.phone,
+        returnUrl: payment.metadata && payment.metadata.returnUrl,
+      });
+    } catch (error) {
+      if (isAmbiguousProviderError(error)) {
+        throw new ApiError(
+          httpStatus.BAD_GATEWAY,
+          'The payment provider still has not returned a final outcome',
+          true,
+          '',
+          'PAYMENT_PROVIDER_RECONCILIATION_REQUIRED'
+        );
+      }
+      return markPaymentFailed(
+        payment,
+        {
+          failureCode: error.errorCode || 'PAYMENT_PROVIDER_ERROR',
+          failureMessage: error.message,
+        },
+        actor,
+        requestId
+      );
+    }
+    const booking = await findBookingForPayment(payment.booking);
+    const completed = await completePaymentInitiation({ payment, booking, result, actor, requestId });
+    return Payment.findById(completed.payment._id);
+  }
+
   try {
     result = await provider.retrievePayment(payment);
   } catch (error) {
@@ -510,6 +571,19 @@ const applySucceededSideEffects = async (payment, actor, requestId) => {
       await notificationService
         .enqueueBookingNotification(booking._id, 'booking.confirmed')
         .catch((error) => logger.warn(`Unable to enqueue payment-confirmed notification: ${error.message}`));
+    }
+
+    const overpaymentMinor = Math.max(0, (booking.paidAmountMinor || 0) - bookingAmountDue(booking));
+    const refundableOverpayment = Math.min(overpaymentMinor, refundableAmount(payment));
+    if (refundableOverpayment > 0) {
+      await createRefundForPayment(payment, {
+        amountMinor: refundableOverpayment,
+        reason: 'Payment exceeded the booking amount due',
+        trigger: 'late_payment',
+        overridePolicy: true,
+        actor,
+        requestId,
+      }).catch((error) => logger.warn(`Unable to refund excess payment ${payment.reference}: ${error.message}`));
     }
   }
 
@@ -757,7 +831,7 @@ const refreshBookingRefundState = async ({ bookingId, session }) => {
   ]).session(session);
   const refunds = await Refund.find({ booking: bookingId }).select('amountMinor status').session(session).lean();
   const pendingRefund = refunds
-    .filter((refund) => refund.status === 'pending')
+    .filter((refund) => ['pending', 'requires_reconciliation'].includes(refund.status))
     .reduce((sum, refund) => sum + refund.amountMinor, 0);
   const succeededRefund = refunds
     .filter((refund) => refund.status === 'succeeded')
@@ -942,6 +1016,7 @@ const reserveRefundForPayment = async ({
           reason: reason || null,
           overridePolicy,
           requestedBy: actor ? actor._id || actor.id : null,
+          providerIdempotencyKey: payment.provider === 'stripe' ? `refund:${refundId}` : null,
           metadata: requestId ? { requestId } : {},
           ...extra,
         },
@@ -991,7 +1066,7 @@ const completeRefund = async (refund, details = {}, actor, requestId, options = 
           'REFUND_INVALID_TRANSITION'
         );
       }
-    } else if (!['pending', 'failed'].includes(current.status)) {
+    } else if (!['pending', 'failed', 'requires_reconciliation'].includes(current.status)) {
       throw new ApiError(
         httpStatus.CONFLICT,
         `Refund cannot be completed from ${current.status}`,
@@ -1001,7 +1076,7 @@ const completeRefund = async (refund, details = {}, actor, requestId, options = 
       );
     }
 
-    const allowedStatuses = providerVerified ? ['pending', 'failed'] : ['pending'];
+    const allowedStatuses = providerVerified ? ['pending', 'failed', 'requires_reconciliation'] : ['pending'];
     const completionFields = {
       status: 'succeeded',
       providerStatus: (details && details.providerStatus) || 'succeeded',
@@ -1129,7 +1204,7 @@ const failRefund = async (refund, details = {}, actor, requestId) => {
     if (['failed', 'succeeded'].includes(current.status)) return { refund: current, changed: false };
 
     const updated = await Refund.findOneAndUpdate(
-      { _id: refund._id, status: 'pending' },
+      { _id: refund._id, status: { $in: ['pending', 'requires_reconciliation'] } },
       {
         $set: {
           status: 'failed',
@@ -1166,30 +1241,96 @@ const failRefund = async (refund, details = {}, actor, requestId) => {
   return outcome.refund;
 };
 
+const markRefundRequiresReconciliation = async (refund, details = {}, actor, requestId) => {
+  const set = {
+    status: 'requires_reconciliation',
+    providerStatus: details.providerStatus || 'unknown',
+    failureCode: 'PROVIDER_OUTCOME_UNKNOWN',
+    failureMessage: String(details.failureMessage || 'The provider refund outcome is unknown').slice(0, 500),
+  };
+  if (details.providerRefundId) set.providerRefundId = details.providerRefundId;
+  const updated = await Refund.findOneAndUpdate(
+    { _id: refund._id, status: { $in: ['pending', 'requires_reconciliation'] } },
+    { $set: set },
+    { returnDocument: 'after' }
+  );
+  if (!updated) return Refund.findById(refund._id);
+  await audit('refund.requires_reconciliation', 'refund', updated._id, actor, requestId, {
+    payment: updated.payment,
+    amountMinor: updated.amountMinor,
+    reason: updated.failureMessage,
+  });
+  return updated;
+};
+
+const finalizeProviderRefundResult = async (refund, result, actor, requestId) => {
+  if (result.status === 'succeeded') {
+    return completeRefund(refund, result, actor, requestId, { providerVerified: true });
+  }
+  if (result.status === 'failed') {
+    return failRefund(refund, result, actor, requestId);
+  }
+
+  const set = { providerStatus: result.providerStatus || 'pending' };
+  if (result.providerRefundId) set.providerRefundId = result.providerRefundId;
+  if (refund.status === 'requires_reconciliation') set.status = 'pending';
+  return Refund.findByIdAndUpdate(refund._id, { $set: set }, { returnDocument: 'after' });
+};
+
 const executeRefund = async (refund, payment, actor, requestId) => {
   if (payment.provider === 'stripe') {
+    let result;
     try {
-      const result = await providers.getProvider('stripe').refundPayment({
+      result = await providers.getProvider('stripe').refundPayment({
         payment,
         refund,
         amountMinor: refund.amountMinor,
       });
-      if (result.status === 'succeeded') {
-        return completeRefund(refund, result, actor, requestId, { providerVerified: true });
-      }
-      if (result.status === 'failed') {
-        await failRefund(refund, result, actor, requestId);
-        throw new ApiError(httpStatus.BAD_GATEWAY, 'Stripe rejected the refund', true, '', 'REFUND_FAILED');
-      }
-      refund.providerRefundId = result.providerRefundId || null;
-      refund.providerStatus = result.providerStatus || 'pending';
-      await refund.save();
-      return refund;
     } catch (error) {
-      if (error instanceof ApiError) throw error;
+      if (isAmbiguousProviderError(error)) {
+        const unknownRefund = await markRefundRequiresReconciliation(
+          refund,
+          {
+            providerRefundId: error.providerRefundId,
+            providerStatus: error.providerStatus || 'unknown',
+            failureMessage: error.message,
+          },
+          actor,
+          requestId
+        );
+        if (unknownRefund.status !== 'requires_reconciliation') return unknownRefund;
+        throw new ApiError(
+          httpStatus.BAD_GATEWAY,
+          'The refund provider did not return a final outcome; reconciliation will resolve it',
+          true,
+          '',
+          'REFUND_PROVIDER_RECONCILIATION_REQUIRED'
+        );
+      }
       await failRefund(refund, { failureCode: 'REFUND_PROVIDER_ERROR', failureMessage: error.message }, actor, requestId);
       throw new ApiError(httpStatus.BAD_GATEWAY, `Unable to process refund: ${error.message}`, true, '', 'REFUND_FAILED');
     }
+
+    let finalized;
+    try {
+      finalized = await finalizeProviderRefundResult(refund, result, actor, requestId);
+    } catch (error) {
+      await markRefundRequiresReconciliation(
+        refund,
+        {
+          providerRefundId: result.providerRefundId,
+          providerStatus: result.providerStatus,
+          failureMessage: error.message,
+        },
+        actor,
+        requestId
+      );
+      throw error;
+    }
+    if (result.status === 'failed') {
+      throw new ApiError(httpStatus.BAD_GATEWAY, 'Stripe rejected the refund', true, '', 'REFUND_FAILED');
+    }
+    return finalized;
   }
 
   // Paynow/local rails do not expose an automated refund API. The refund is
@@ -1275,7 +1416,7 @@ const refundForCancellation = async (booking, actor, requestId) => {
   if (!payments.length) return null;
   const existingRefunds = await Refund.find({
     booking: booking._id,
-    status: { $in: ['pending', 'succeeded'] },
+    status: { $in: ['pending', 'requires_reconciliation', 'succeeded'] },
   });
   const currentBooking = await Booking.findById(booking._id).select('refundAmountMinor refundAllocatedMinor').lean();
   let remaining = Math.max(0, (currentBooking.refundAmountMinor || 0) - (currentBooking.refundAllocatedMinor || 0));
@@ -1322,12 +1463,11 @@ const recordExternalRefund = async (payment, details, requestId) => {
     }
   }
 
-  const delta = Math.max(0, (amountMinor || payment.refundedAmountMinor) - payment.refundedAmountMinor);
-  if (delta < 1) return null;
+  if (!Number.isInteger(amountMinor) || amountMinor < 1) return null;
 
   const refund = await reserveRefundForPayment({
     paymentId: payment._id,
-    amountMinor: delta,
+    amountMinor,
     reason: reason || 'Refund reported by the payment provider',
     trigger: 'chargeback',
     overridePolicy: true,
@@ -1371,12 +1511,25 @@ const reconcilePayments = async () => {
   const staleMinutes = config.payments.reconcileStaleMinutes;
   const limit = config.payments.reconcileBatchSize;
   const cutoff = new Date(Date.now() - staleMinutes * 60 * 1000);
+  const lookbackStart = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
   const stats = { payments: 0, refunds: 0, repaired: 0, errors: 0 };
 
   const stalePayments = await Payment.find({
-    status: { $in: ACTIVE_STATUSES },
-    $or: [{ lastSyncedAt: null }, { lastSyncedAt: { $lte: cutoff } }],
     createdAt: { $lte: cutoff },
+    $and: [
+      {
+        $or: [
+          { status: { $in: ACTIVE_STATUSES } },
+          { status: 'requires_reconciliation' },
+          {
+            status: { $in: ['failed', 'cancelled'] },
+            providerPaymentId: { $type: 'string' },
+            createdAt: { $gte: lookbackStart },
+          },
+        ],
+      },
+      { $or: [{ lastSyncedAt: null }, { lastSyncedAt: { $lte: cutoff } }] },
+    ],
   }).limit(limit);
 
   for (const payment of stalePayments) {
@@ -1389,24 +1542,43 @@ const reconcilePayments = async () => {
     }
   }
 
-  const pendingStripeRefunds = await Refund.find({
+  const reconcileRefunds = await Refund.find({
     provider: 'stripe',
-    status: 'pending',
-    providerRefundId: { $type: 'string' },
     createdAt: { $lte: cutoff },
+    $or: [
+      { status: { $in: ['pending', 'requires_reconciliation'] } },
+      { status: 'failed', providerRefundId: { $type: 'string' }, createdAt: { $gte: lookbackStart } },
+    ],
   }).limit(limit);
 
-  for (const refund of pendingStripeRefunds) {
+  for (const refund of reconcileRefunds) {
     try {
-      const result = await providers.getProvider('stripe').retrieveRefund(refund);
-      if (result.status === 'succeeded') {
-        await completeRefund(refund, result, null, 'job:reconcile-payments', { providerVerified: true });
-        stats.refunds += 1;
-      } else if (result.status === 'failed') {
-        await failRefund(refund, result, null, 'job:reconcile-payments');
-        stats.refunds += 1;
+      const provider = providers.getProvider('stripe');
+      let result;
+      if (refund.providerRefundId) {
+        result = await provider.retrieveRefund(refund);
+      } else if (refund.providerIdempotencyKey && ['pending', 'requires_reconciliation'].includes(refund.status)) {
+        const payment = await Payment.findById(refund.payment);
+        if (!payment) throw new ApiError(httpStatus.NOT_FOUND, 'Payment not found', true, '', 'PAYMENT_NOT_FOUND');
+        result = await provider.refundPayment({
+          payment,
+          refund,
+          amountMinor: refund.amountMinor,
+        });
+      } else {
+        continue;
       }
+      await finalizeProviderRefundResult(refund, result, null, 'job:reconcile-payments');
+      if (['succeeded', 'failed'].includes(result.status)) stats.refunds += 1;
     } catch (error) {
+      if (isAmbiguousProviderError(error)) {
+        await markRefundRequiresReconciliation(
+          refund,
+          { providerStatus: 'unknown', failureMessage: error.message },
+          null,
+          'job:reconcile-payments'
+        ).catch(() => {});
+      }
       stats.errors += 1;
       logger.warn(`Refund reconciliation failed for ${refund.reference}: ${error.message}`);
     }

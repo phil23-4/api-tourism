@@ -25,7 +25,7 @@ export interface Payment {
   /** Amount reserved for pending refunds and unavailable to future refund requests */
   reservedRefundMinor?: number;
   capturedAmountMinor?: number;
-  status?: "requires_payment" | "requires_action" | "processing" | "requires_capture" | "succeeded" | "failed" | "cancelled" | "partially_refunded" | "refunded";
+  status?: "requires_payment" | "requires_action" | "processing" | "requires_capture" | "requires_reconciliation" | "succeeded" | "failed" | "cancelled" | "partially_refunded" | "refunded";
   active?: boolean;
   captureMethod?: "automatic" | "manual";
   providerPaymentId?: string | null;
@@ -65,7 +65,7 @@ export interface Refund {
   provider?: "stripe" | "paynow" | "manual";
   currency?: "USD" | "ZiG";
   amountMinor?: number;
-  status?: "pending" | "succeeded" | "failed";
+  status?: "pending" | "requires_reconciliation" | "succeeded" | "failed";
   trigger?: "operator" | "cancellation" | "late_payment" | "chargeback";
   reason?: string | null;
   overridePolicy?: boolean;
@@ -97,11 +97,13 @@ export interface Payout {
   recipient?: (string | User);
   booking?: string | null;
   amountMinor?: number;
+  /** Cumulative amount of the transfer reversed by the provider */
+  reversedAmountMinor?: number;
   currency?: "USD" | "ZiG";
   provider?: "stripe_connect" | "paynow" | "manual";
   providerAccountId?: string | null;
   providerTransferId?: string | null;
-  status?: "pending" | "processing" | "paid" | "failed";
+  status?: "pending" | "processing" | "paid" | "partially_reversed" | "failed";
   referenceNote?: string | null;
   notes?: string | null;
   failureReason?: string | null;
@@ -637,6 +639,8 @@ export interface Booking {
   refundAmountMinor?: number;
   /** Sum of pending and succeeded refunds allocated against this booking */
   refundAllocatedMinor?: number;
+  /** Funds held because of open payment disputes on this booking */
+  disputeHoldMinor?: number;
   holdExpiresAt?: string | null;
   /** Set when the booking's party places were returned to the departure */
   capacityReleasedAt?: string | null;

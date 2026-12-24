@@ -17,7 +17,7 @@ const auditService = require('./audit.service');
 
 const PAYOUT_PROVIDER = { stripe: 'stripe_connect', paynow: 'paynow' };
 const SETTLED_PAYMENT = ['succeeded', 'partially_refunded', 'refunded'];
-const PENDING_PAYMENT = ['requires_payment', 'requires_action', 'processing', 'requires_capture'];
+const PENDING_PAYMENT = ['requires_payment', 'requires_action', 'processing', 'requires_capture', 'requires_reconciliation'];
 const STATUS_MATCHES = {
   payment: {
     settled: SETTLED_PAYMENT,
@@ -27,7 +27,7 @@ const STATUS_MATCHES = {
   },
   refund: {
     settled: ['succeeded'],
-    pending: ['pending'],
+    pending: ['pending', 'requires_reconciliation'],
     failed: ['failed'],
     reversed: ['failed'],
   },
@@ -35,7 +35,7 @@ const STATUS_MATCHES = {
     settled: ['paid'],
     pending: ['pending', 'processing'],
     failed: ['failed'],
-    reversed: ['failed'],
+    reversed: ['partially_reversed', 'failed'],
   },
 };
 

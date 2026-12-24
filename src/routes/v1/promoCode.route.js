@@ -2,6 +2,7 @@ const express = require('express');
 const auth = require('../../middlewares/auth');
 const authorize = require('../../middlewares/authorize');
 const idempotency = require('../../middlewares/idempotency');
+const { idempotencyRequestLimiter } = require('../../middlewares/rateLimiter');
 const validate = require('../../middlewares/validate');
 const promoCodeValidation = require('../../validations/promoCode.validation');
 const promoCodeController = require('../../controllers/promoCode.controller');
@@ -19,6 +20,7 @@ router.post(
   '/',
   auth(),
   authorize('promotions.manage'),
+  idempotencyRequestLimiter,
   idempotency,
   validate(promoCodeValidation.createPromoCode),
   promoCodeController.create
@@ -34,6 +36,7 @@ router.patch(
   '/:promoCodeId',
   auth(),
   authorize('promotions.manage'),
+  idempotencyRequestLimiter,
   idempotency,
   validate(promoCodeValidation.updatePromoCode),
   promoCodeController.update
@@ -42,6 +45,7 @@ router.post(
   '/:promoCodeId/deactivate',
   auth(),
   authorize('promotions.manage'),
+  idempotencyRequestLimiter,
   idempotency,
   validate(promoCodeValidation.promoCodeId),
   promoCodeController.deactivate

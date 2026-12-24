@@ -9,6 +9,7 @@ const paymentStatuses = [
   'requires_action',
   'processing',
   'requires_capture',
+  'requires_reconciliation',
   'succeeded',
   'failed',
   'cancelled',
@@ -27,7 +28,7 @@ const paymentStatusesForBookings = [
 const refundStatuses = ['none', 'pending', 'refunded', 'failed'];
 const paymentMethods = ['card', 'ecocash', 'onemoney', 'innbucks', 'paynow', 'other'];
 const paymentPurposes = ['full', 'deposit', 'balance'];
-const payoutStatuses = ['pending', 'processing', 'paid', 'failed'];
+const payoutStatuses = ['pending', 'processing', 'paid', 'partially_reversed', 'failed'];
 const payoutProviders = ['stripe_connect', 'paynow', 'manual'];
 
 const dateRange = {

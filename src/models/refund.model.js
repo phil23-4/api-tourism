@@ -12,7 +12,12 @@ const refundSchema = new Schema(
     provider: { type: String, enum: ['stripe', 'paynow', 'manual'], required: true, index: true },
     currency: { type: String, enum: ['USD', 'ZiG'], required: true },
     amountMinor: { type: Number, required: true, min: 1 },
-    status: { type: String, enum: ['pending', 'succeeded', 'failed'], default: 'pending', index: true },
+    status: {
+      type: String,
+      enum: ['pending', 'requires_reconciliation', 'succeeded', 'failed'],
+      default: 'pending',
+      index: true,
+    },
     trigger: {
       type: String,
       enum: ['operator', 'cancellation', 'late_payment', 'chargeback'],
@@ -22,6 +27,7 @@ const refundSchema = new Schema(
     overridePolicy: { type: Boolean, default: false },
     manual: { type: Boolean, default: false },
     evidenceReference: { type: String, trim: true, maxlength: 500, default: null },
+    providerIdempotencyKey: { type: String, default: null },
     providerRefundId: { type: String, default: null, index: true },
     providerStatus: { type: String, default: null },
     failureCode: { type: String, default: null },

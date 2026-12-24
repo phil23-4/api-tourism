@@ -203,10 +203,16 @@ Behavior to expect:
   deletions.
 - **Reconcile** retries `failed` batches and `in_progress` batches older than
   five minutes, and re-deletes orphaned children whose parent is gone.
-- **Payment reconciliation** polls stale in-flight payments (Stripe
-  PaymentIntents and Paynow poll URLs), completes or fails pending Stripe
-  refunds, and writes a `reconcile-payments` heartbeat. It is safe to run more
-  often than the 15-minute staleness window; the lock prevents overlap.
+- **Payment reconciliation** polls stale in-flight, failed, cancelled, and
+  `requires_reconciliation` payments (Stripe PaymentIntents and Paynow poll
+  URLs), retries unknown Stripe operations with their persisted provider
+  idempotency keys, resolves pending/unknown Stripe refunds (including the
+  recent failed-refund lookback), and writes a `reconcile-payments` heartbeat.
+  It is safe to run more often than the 15-minute staleness window; the lock
+  prevents overlap.
+- A request `Idempotency-Key` that receives a 5xx/408 is retained as
+  `retryable` rather than deleted. An operator or client should retry the same
+  path and body with that key; a different body is still rejected.
 - Each job logs `Another purge run is active; skipping` or
   `Another reconciliation run is active; skipping` when its lock is held — that is
   normal, not an error.
@@ -255,8 +261,11 @@ set in the environment.
    `https://<api-host>/v1/webhooks/stripe`.
 2. Subscribe to `payment_intent.succeeded`, `payment_intent.payment_failed`,
    `payment_intent.amount_capturable_updated`, `payment_intent.canceled`,
-   `charge.refunded`, `charge.refund.updated`, `refund.updated`, and
-   `transfer.paid`/`transfer.failed` (for Stripe Connect payouts).
+   `charge.refunded`, `charge.refund.updated`, `refund.updated`,
+   `charge.dispute.created`, `charge.dispute.funds_withdrawn`,
+   `charge.dispute.funds_reinstated`, `charge.dispute.closed`, and
+   `transfer.paid`/`transfer.failed`/`transfer.reversed` (for Stripe Connect
+   payouts).
 3. Copy the endpoint signing secret into `STRIPE_WEBHOOK_SECRET` and restart.
 4. For Stripe Connect payouts, create connected accounts in Stripe, then pass the
    `acct_…` id as `providerAccountId` when creating a payout.
@@ -474,6 +483,8 @@ against production directly.
 | `migrate-indexes` refuses to run | Duplicate user/target reviews exist | Find and merge/delete duplicates, then re-run |
 | Batch stuck in `in_progress`/`failed` | Interrupted cascade | Run `NODE_ENV=production node scripts/reconcile-soft-deletes.js` |
 | Payment stuck in `requires_action`/`processing` | Webhook missed or customer abandoned checkout | Call `POST /v1/payments/:id/sync`; stale payments are handled by `scripts/reconcile-payments.js` |
+| Payment/refund is `requires_reconciliation` | Provider timeout/lost response; outcome unknown | Retry the same request/idempotency key or run `scripts/reconcile-payments.js`; never create a second payment/refund attempt |
+| Payout returns `409 PAYOUT_BLOCKED_BY_DISPUTE` | A Stripe payment dispute is open for the booking | Resolve the dispute in Stripe; the webhook clears `disputeHoldMinor` on close |
 | Payment remains `requires_capture` | Stripe capture is manual and no one captured | Admin calls `POST /v1/payments/:id/capture` or cancel and retry |
 | Webhook returns `400 PAYMENT_WEBHOOK_INVALID_SIGNATURE` | Wrong secret, proxy rewrote the body, or wrong raw-body mount | Verify provider secret and that the raw route is before JSON parsing |
 | Paynow refund stays `pending` | Paynow has no automated refund API | Settle manually, then `POST /v1/refunds/:id/complete` with `{ "evidenceReference": "..." }` |

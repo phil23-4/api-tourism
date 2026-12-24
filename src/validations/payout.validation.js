@@ -20,7 +20,7 @@ const createPayout = {
 
 const listPayouts = {
   query: Joi.object().keys({
-    status: Joi.string().valid('pending', 'processing', 'paid', 'failed'),
+    status: Joi.string().valid('pending', 'processing', 'paid', 'partially_reversed', 'failed'),
     provider: Joi.string().valid('stripe_connect', 'paynow', 'manual'),
     currency: Joi.string().valid('USD', 'ZiG'),
     recipient: Joi.string().custom(objectId),

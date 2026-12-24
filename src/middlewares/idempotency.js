@@ -79,42 +79,71 @@ const idempotency = async (req, res, next) => {
     }
     if (existing.state === 'completed') return replay(existing);
 
-    const age = Date.now() - new Date(existing.updatedAt).getTime();
-    if (age <= STALE_PROCESSING_MS) {
-      return next(
-        new ApiError(
-          httpStatus.CONFLICT,
-          'A request with this Idempotency-Key is still in progress',
-          true,
-          '',
-          'IDEMPOTENCY_IN_PROGRESS'
-        )
+    if (existing.state === 'retryable') {
+      const resumed = await IdempotencyKey.findOneAndUpdate(
+        { _id: existing._id, state: 'retryable' },
+        { $set: { state: 'processing', expiresAt: expiry } },
+        { returnDocument: 'after' }
       );
-    }
+      if (!resumed) {
+        return next(
+          new ApiError(
+            httpStatus.CONFLICT,
+            'A request with this Idempotency-Key is still in progress',
+            true,
+            '',
+            'IDEMPOTENCY_IN_PROGRESS'
+          )
+        );
+      }
+      record = resumed;
+    } else {
+      const age = Date.now() - new Date(existing.updatedAt).getTime();
+      if (age <= STALE_PROCESSING_MS) {
+        return next(
+          new ApiError(
+            httpStatus.CONFLICT,
+            'A request with this Idempotency-Key is still in progress',
+            true,
+            '',
+            'IDEMPOTENCY_IN_PROGRESS'
+          )
+        );
+      }
 
-    await existing.deleteOne();
-    record = await IdempotencyKey.create({
-      ...scope,
-      method: req.method,
-      path: req.originalUrl || req.url,
-      requestHash: hash,
-      expiresAt: expiry,
-    });
+      await existing.deleteOne();
+      record = await IdempotencyKey.create({
+        ...scope,
+        method: req.method,
+        path: req.originalUrl || req.url,
+        requestHash: hash,
+        expiresAt: expiry,
+      });
+    }
   }
 
   // Capture the response before it is written. Successful responses are stored
-  // for replay; failed responses release the key so the client can retry.
+  // for replay. A 5xx/timeout is a retryable outcome, not a release of the key:
+  // the same request may retry while a changed request is rejected. Definitive
+  // 4xx failures release the key so the client can correct and retry.
   const originalSend = res.send.bind(res);
   res.send = function sendWithIdempotency(body) {
     const status = res.statusCode;
     const contentType = res.getHeader('content-type');
-    const save =
-      status >= 200 && status < 300 && body !== undefined
-        ? IdempotencyKey.updateOne(
-            { _id: record._id },
-            { $set: { state: 'completed', responseStatus: status, responseBody: body, contentType } }
-          )
-        : IdempotencyKey.deleteOne({ _id: record._id });
+    let save;
+    if (status >= 200 && status < 300 && body !== undefined) {
+      save = IdempotencyKey.updateOne(
+        { _id: record._id },
+        { $set: { state: 'completed', responseStatus: status, responseBody: body, contentType } }
+      );
+    } else if (status >= 500 || status === 408) {
+      save = IdempotencyKey.updateOne(
+        { _id: record._id, state: 'processing' },
+        { $set: { state: 'retryable', responseStatus: status, responseBody: body, contentType } }
+      );
+    } else {
+      save = IdempotencyKey.deleteOne({ _id: record._id });
+    }
 
     save
       .catch(() => {})

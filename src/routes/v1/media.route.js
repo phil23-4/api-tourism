@@ -5,7 +5,7 @@ const idempotency = require('../../middlewares/idempotency');
 const validate = require('../../middlewares/validate');
 const parseJsonFields = require('../../middlewares/parseJsonFields');
 const { singleFile } = require('../../utils/multer');
-const { uploadLimiter } = require('../../middlewares/rateLimiter');
+const { uploadLimiter, idempotencyRequestLimiter } = require('../../middlewares/rateLimiter');
 const mediaValidation = require('../../validations/media.validation');
 const mediaController = require('../../controllers/media.controller');
 
@@ -26,6 +26,7 @@ router.post(
   '/cleanup',
   auth(),
   authorize('media.cleanup'),
+  idempotencyRequestLimiter,
   idempotency,
   validate(mediaValidation.cleanup),
   mediaController.cleanup
@@ -35,6 +36,7 @@ router.patch(
   '/:assetId',
   auth(),
   authorize('media.manage'),
+  idempotencyRequestLimiter,
   idempotency,
   validate(mediaValidation.updateAsset),
   mediaController.update
@@ -43,6 +45,7 @@ router.post(
   '/:assetId/attach',
   auth(),
   authorize('media.manage'),
+  idempotencyRequestLimiter,
   idempotency,
   validate(mediaValidation.attachAsset),
   mediaController.attach
@@ -51,6 +54,7 @@ router.delete(
   '/:assetId/references/:referenceId',
   auth(),
   authorize('media.manage'),
+  idempotencyRequestLimiter,
   idempotency,
   validate(mediaValidation.detachAsset),
   mediaController.detach
@@ -59,6 +63,7 @@ router.delete(
   '/:assetId',
   auth(),
   authorize('media.manage'),
+  idempotencyRequestLimiter,
   idempotency,
   validate(mediaValidation.assetId),
   mediaController.remove

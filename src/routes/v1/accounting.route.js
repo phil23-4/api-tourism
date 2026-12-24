@@ -3,7 +3,7 @@ const auth = require('../../middlewares/auth');
 const authorize = require('../../middlewares/authorize');
 const idempotency = require('../../middlewares/idempotency');
 const validate = require('../../middlewares/validate');
-const { expensiveOperationLimiter } = require('../../middlewares/rateLimiter');
+const { expensiveOperationLimiter, idempotencyRequestLimiter } = require('../../middlewares/rateLimiter');
 const exportValidation = require('../../validations/export.validation');
 const accountingController = require('../../controllers/accounting.controller');
 
@@ -22,6 +22,7 @@ router.post(
   auth(),
   authorize('accounting.export'),
   expensiveOperationLimiter,
+  idempotencyRequestLimiter,
   idempotency,
   validate(exportValidation.createExport),
   accountingController.create

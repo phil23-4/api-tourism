@@ -1,15 +1,17 @@
 const { LedgerEntry } = require('../models');
 
-const createEntry = async (entry) => {
+const createEntry = async (entry, session = null) => {
   try {
     return await LedgerEntry.findOneAndUpdate(
       { dedupeKey: entry.dedupeKey },
       { $setOnInsert: entry },
-      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true, ...(session && { session }) }
     );
   } catch (error) {
     if (error.code !== 11000) throw error;
-    return LedgerEntry.findOne({ dedupeKey: entry.dedupeKey });
+    const query = LedgerEntry.findOne({ dedupeKey: entry.dedupeKey });
+    if (session) query.session(session);
+    return query;
   }
 };
 
@@ -44,37 +46,43 @@ const recordRefund = (refund, actor) =>
     metadata: { provider: refund.provider, providerRefundId: refund.providerRefundId },
   });
 
-const recordPayout = (payout, actor) =>
-  createEntry({
-    dedupeKey: `payout:${payout._id}`,
-    type: 'payout',
-    direction: 'out',
-    account: 'operator_payout',
-    amountMinor: payout.amountMinor,
-    currency: payout.currency,
-    payout: payout._id,
-    booking: payout.booking,
-    description: `Payout ${payout.reference} to operator`,
-    createdBy: actor && actor.id,
-    metadata: { provider: payout.provider, providerTransferId: payout.providerTransferId },
-  });
+const recordPayout = (payout, actor, session = null) =>
+  createEntry(
+    {
+      dedupeKey: `payout:${payout._id}`,
+      type: 'payout',
+      direction: 'out',
+      account: 'operator_payout',
+      amountMinor: payout.amountMinor,
+      currency: payout.currency,
+      payout: payout._id,
+      booking: payout.booking,
+      description: `Payout ${payout.reference} to operator`,
+      createdBy: actor && actor.id,
+      metadata: { provider: payout.provider, providerTransferId: payout.providerTransferId },
+    },
+    session
+  );
 
-const recordAdjustment = (entry) =>
-  createEntry({
-    dedupeKey: `adjustment:${entry.reference}`,
-    type: 'adjustment',
-    direction: entry.direction,
-    account: entry.account || 'platform_cash',
-    amountMinor: entry.amountMinor,
-    currency: entry.currency,
-    payment: entry.payment || null,
-    booking: entry.booking || null,
-    refund: entry.refund || null,
-    payout: entry.payout || null,
-    description: entry.description,
-    createdBy: entry.createdBy,
-    metadata: entry.metadata,
-  });
+const recordAdjustment = (entry, session = null) =>
+  createEntry(
+    {
+      dedupeKey: `adjustment:${entry.reference}`,
+      type: 'adjustment',
+      direction: entry.direction,
+      account: entry.account || 'platform_cash',
+      amountMinor: entry.amountMinor,
+      currency: entry.currency,
+      payment: entry.payment || null,
+      booking: entry.booking || null,
+      refund: entry.refund || null,
+      payout: entry.payout || null,
+      description: entry.description,
+      createdBy: entry.createdBy,
+      metadata: entry.metadata,
+    },
+    session
+  );
 
 const recordPromoDiscount = (booking, actor) =>
   createEntry({

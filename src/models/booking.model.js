@@ -47,6 +47,7 @@ const bookingSchema = new Schema(
     // Sum of pending and succeeded refunds. Enforces one cancellation-policy
     // cap across every payment attached to this booking.
     refundAllocatedMinor: { type: Number, default: 0, min: 0 },
+    disputeHoldMinor: { type: Number, default: 0, min: 0 },
     subtotalMinor: { type: Number, default: null, min: 0 },
     promoDiscountMinor: { type: Number, default: 0, min: 0 },
     giftCardCreditMinor: { type: Number, default: 0, min: 0 },

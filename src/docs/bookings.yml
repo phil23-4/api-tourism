@@ -277,6 +277,9 @@ components:
         refundAllocatedMinor:
           type: integer
           description: Sum of pending and succeeded refunds allocated against this booking
+        disputeHoldMinor:
+          type: integer
+          description: Funds held because of open payment disputes on this booking
         holdExpiresAt:
           type: string
           format: date-time

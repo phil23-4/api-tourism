@@ -1,6 +1,7 @@
 const express = require('express');
 const auth = require('../../middlewares/auth');
 const idempotency = require('../../middlewares/idempotency');
+const { idempotencyRequestLimiter } = require('../../middlewares/rateLimiter');
 const validate = require('../../middlewares/validate');
 const { paymentValidation } = require('../../validations');
 const { paymentController } = require('../../controllers');
@@ -11,13 +12,20 @@ router.get('/ledger', auth('managePayments'), validate(paymentValidation.ledger)
 
 router
   .route('/')
-  .post(auth(), idempotency, validate(paymentValidation.createPayment), paymentController.createPayment)
+  .post(
+    auth(),
+    idempotencyRequestLimiter,
+    idempotency,
+    validate(paymentValidation.createPayment),
+    paymentController.createPayment
+  )
   .get(auth(), validate(paymentValidation.listPayments), paymentController.listPayments);
 
 router.get('/:paymentId/refunds', auth(), validate(paymentValidation.listRefunds), paymentController.listRefunds);
 router.post(
   '/:paymentId/refunds',
   auth('managePayments'),
+  idempotencyRequestLimiter,
   idempotency,
   validate(paymentValidation.createRefund),
   paymentController.createRefund
@@ -25,6 +33,7 @@ router.post(
 router.post(
   '/:paymentId/refund',
   auth('managePayments'),
+  idempotencyRequestLimiter,
   idempotency,
   validate(paymentValidation.createRefund),
   paymentController.createRefund

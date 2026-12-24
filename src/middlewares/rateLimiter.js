@@ -73,6 +73,19 @@ const authenticatedApiLimiter = rateLimit({
   handler: handler('Too many requests for this account, please try again later'),
 });
 
+// Idempotency reads and writes its key record before the route handler. The
+// authenticated limiter has already attached its quota state at this point, so
+// this route-level declaration avoids double-counting while keeping the
+// protection explicit in every idempotent route chain.
+const idempotencyRequestLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 600,
+  skipSuccessfulRequests: false,
+  skip: (req) => !isProduction() || Boolean(req.rateLimit),
+  keyGenerator: (req) => (req.user ? `user:${req.user.id}` : ipKeyGenerator(req.ip)),
+  handler: handler('Too many requests for this account, please try again later'),
+});
+
 // Exports, reconciliation runs, bulk jobs, report generation and template
 // resends are materially more expensive than ordinary CRUD traffic.
 const expensiveOperationLimiter = rateLimit({
@@ -123,6 +136,7 @@ module.exports = {
   uploadLimiter,
   apiLimiter,
   authenticatedApiLimiter,
+  idempotencyRequestLimiter,
   expensiveOperationLimiter,
   supportIntakeLimiter,
   publicAccessLimiter,

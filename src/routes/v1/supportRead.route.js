@@ -3,6 +3,7 @@ const auth = require('../../middlewares/auth');
 const authorize = require('../../middlewares/authorize');
 const validate = require('../../middlewares/validate');
 const idempotency = require('../../middlewares/idempotency');
+const { idempotencyRequestLimiter } = require('../../middlewares/rateLimiter');
 const supportReadValidation = require('../../validations/supportRead.validation');
 const supportWriteValidation = require('../../validations/supportWrite.validation');
 const supportPublicValidation = require('../../validations/supportPublic.validation');
@@ -25,6 +26,7 @@ router.post(
   '/:ticketId/reply',
   auth(),
   authorize('support.reply'),
+  idempotencyRequestLimiter,
   idempotency,
   validate(supportWriteValidation.replyToTicket),
   supportWriteController.reply

@@ -502,14 +502,27 @@ Design points:
    `succeeded`, writes a `charge` ledger entry, and confirms the booking (or
    queues a refund if the booking was already cancelled). Refund and cancel
    transitions likewise use atomic state guards and deduplicated ledger keys.
-6. `POST /v1/payments/:id/sync` and `scripts/reconcile-payments.js` retrieve the
-   provider state for stale in-flight payments and pending Stripe refunds. The
-   job holds a `JobLock` and writes a `JobHeartbeat`, so re-runs are safe.
-7. Refunds are capped by the payment amount and, for cancellations, by the
+6. A provider timeout, connection loss, or 5xx after a request may have been
+   accepted keeps the local Payment/Refund active in
+   `requires_reconciliation`. Its local record and provider idempotency key are
+   persisted before the call, so a retry or reconciliation reuses them instead
+   of creating a second provider operation.
+7. `POST /v1/payments/:id/sync` and `scripts/reconcile-payments.js` retrieve the
+   provider state for stale in-flight, failed, cancelled, and unknown payments
+   and refunds within the lookback window. Refunds with a known provider id are
+   retrieved; an unknown Stripe initiation/refund is retried with its original
+   idempotency key. The job holds a `JobLock` and writes a `JobHeartbeat`, so
+   re-runs are safe.
+8. Refunds are capped by the payment amount and, for cancellations, by the
    snapshotted policy. Stripe refunds execute through the provider; Paynow/local
    rails record a pending manual refund that an operator completes.
-8. Payouts pay guides/operators from the ledger balance. Stripe Connect transfers
-   execute immediately; manual/Paynow payouts stay pending until settled.
+9. Stripe dispute events are idempotent by provider dispute id. An open dispute
+   holds `Booking.disputeHoldMinor` and blocks payouts for that booking; funds
+   withdrawn are debited to the ledger and won/reinstated funds are credited.
+   Partial transfer reversals record `Payout.reversedAmountMinor` and restore
+   only the newly reversed portion.
+10. Payouts pay guides/operators from the ledger balance. Stripe Connect transfers
+    execute immediately; manual/Paynow payouts stay pending until settled.
 
 ## Notification outbox
 

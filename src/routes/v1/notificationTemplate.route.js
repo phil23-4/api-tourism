@@ -3,7 +3,7 @@ const auth = require('../../middlewares/auth');
 const authorize = require('../../middlewares/authorize');
 const idempotency = require('../../middlewares/idempotency');
 const validate = require('../../middlewares/validate');
-const { expensiveOperationLimiter } = require('../../middlewares/rateLimiter');
+const { expensiveOperationLimiter, idempotencyRequestLimiter } = require('../../middlewares/rateLimiter');
 const notificationTemplateValidation = require('../../validations/notificationTemplate.validation');
 const notificationTemplateController = require('../../controllers/notificationTemplate.controller');
 
@@ -20,6 +20,7 @@ router.post(
   '/',
   auth(),
   authorize('templates.manage'),
+  idempotencyRequestLimiter,
   idempotency,
   validate(notificationTemplateValidation.createTemplate),
   notificationTemplateController.create
@@ -35,6 +36,7 @@ router.patch(
   '/:templateId',
   auth(),
   authorize('templates.manage'),
+  idempotencyRequestLimiter,
   idempotency,
   validate(notificationTemplateValidation.updateTemplate),
   notificationTemplateController.update
@@ -43,6 +45,7 @@ router.post(
   '/:templateId/publish',
   auth(),
   authorize('templates.manage'),
+  idempotencyRequestLimiter,
   idempotency,
   validate(notificationTemplateValidation.templateId),
   notificationTemplateController.publish
@@ -51,6 +54,7 @@ router.post(
   '/:templateId/archive',
   auth(),
   authorize('templates.manage'),
+  idempotencyRequestLimiter,
   idempotency,
   validate(notificationTemplateValidation.templateId),
   notificationTemplateController.archive
@@ -67,6 +71,7 @@ router.post(
   auth(),
   authorize('templates.manage'),
   expensiveOperationLimiter,
+  idempotencyRequestLimiter,
   idempotency,
   validate(notificationTemplateValidation.resendTemplate),
   notificationTemplateController.resend

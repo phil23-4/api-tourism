@@ -1,6 +1,7 @@
 const express = require('express');
 const auth = require('../../middlewares/auth');
 const idempotency = require('../../middlewares/idempotency');
+const { idempotencyRequestLimiter } = require('../../middlewares/rateLimiter');
 const validate = require('../../middlewares/validate');
 const userInvoiceValidation = require('../../validations/userInvoice.validation');
 const userInvoiceController = require('../../controllers/userInvoice.controller');
@@ -12,6 +13,7 @@ router.use(auth());
 router.get('/', validate(userInvoiceValidation.listInvoices), userInvoiceController.list);
 router.post(
   '/:invoiceId/share-links',
+  idempotencyRequestLimiter,
   idempotency,
   validate(userInvoiceValidation.createShareLink),
   userInvoiceController.createShareLink
