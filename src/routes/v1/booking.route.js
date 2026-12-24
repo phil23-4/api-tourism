@@ -1,6 +1,7 @@
 const express = require('express');
 const auth = require('../../middlewares/auth');
 const idempotency = require('../../middlewares/idempotency');
+const { idempotencyRequestLimiter } = require('../../middlewares/rateLimiter');
 const validate = require('../../middlewares/validate');
 const { bookingValidation, giftCardValidation, depositScheduleValidation } = require('../../validations');
 const { bookingController, giftCardController, depositScheduleController } = require('../../controllers');
@@ -11,7 +12,13 @@ router.get('/availability/:tourId', validate(bookingValidation.availability), bo
 
 router
   .route('/')
-  .post(auth(), idempotency, validate(bookingValidation.createBooking), bookingController.createBooking)
+  .post(
+    auth(),
+    idempotencyRequestLimiter,
+    idempotency,
+    validate(bookingValidation.createBooking),
+    bookingController.createBooking
+  )
   .get(auth(), validate(bookingValidation.listBookings), bookingController.listBookings);
 
 router.post(
@@ -38,6 +45,7 @@ router.post('/:bookingId/cancel', auth(), validate(bookingValidation.cancelBooki
 router.post(
   '/:bookingId/gift-cards',
   auth(),
+  idempotencyRequestLimiter,
   idempotency,
   validate(giftCardValidation.redeemGiftCard),
   giftCardController.redeem
@@ -51,6 +59,7 @@ router.get(
 router.post(
   '/:bookingId/payment-schedule',
   auth(),
+  idempotencyRequestLimiter,
   idempotency,
   validate(depositScheduleValidation.createForBooking),
   depositScheduleController.createForBooking

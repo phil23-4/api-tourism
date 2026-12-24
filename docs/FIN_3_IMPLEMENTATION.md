@@ -55,10 +55,11 @@ identity fixes, and operational gates are still required.
   The same user/key/request hash may retry and returns to `processing`; a
   different body still gets `409 IDEMPOTENCY_KEY_REUSED`. Definitive 4xx errors
   continue to release the key.
-- Idempotent route chains explicitly include the authenticated rate limiter
-  wrapper (the earlier `auth()` quota state is reused, so a request is not
-  double-counted). This keeps the database access introduced by the idempotency
-  middleware covered by route-level rate-limit analysis.
+- Idempotent route chains place an explicit `idempotencyRequestLimiter`
+  immediately before the idempotency middleware (the earlier `auth()` quota
+  state is reused, so a request is not double-counted). This keeps the database
+  access introduced by the idempotency middleware covered by route-level
+  rate-limit analysis.
 
 ### 4. Late success and excess refunds
 

@@ -3,6 +3,7 @@ const auth = require('../../middlewares/auth');
 const authorize = require('../../middlewares/authorize');
 const validate = require('../../middlewares/validate');
 const idempotency = require('../../middlewares/idempotency');
+const { idempotencyRequestLimiter } = require('../../middlewares/rateLimiter');
 const deletionBatchValidation = require('../../validations/deletionBatch.validation');
 const deletionBatchController = require('../../controllers/deletionBatch.controller');
 
@@ -28,6 +29,7 @@ router.post(
   '/:batchId/restore',
   auth(),
   authorize('deletionBatches.manage'),
+  idempotencyRequestLimiter,
   idempotency,
   validate(deletionBatchValidation.batchAction),
   deletionBatchController.restore
@@ -37,6 +39,7 @@ router.post(
   '/:batchId/purge',
   auth(),
   authorize('deletionBatches.manage'),
+  idempotencyRequestLimiter,
   idempotency,
   validate(deletionBatchValidation.batchAction),
   deletionBatchController.purge
