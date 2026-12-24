@@ -1,10 +1,10 @@
 # Production Readiness Remediation Plan
 
 Status: **Phase 0 (`BASE-1`), `FIN-1` through `FIN-5`, `AUTH-1` through
-`AUTH-4`, `DATA-1`, `DATA-2`, `OPS-1`, and `OPS-2` implemented on 2026-12-25;
-FIN-5 staging/synthetic validation and cross-domain transaction coverage noted
-under FIN-1 remain pending; later work packages not started; overall launch
-verdict remains no-go.**
+`AUTH-4`, `DATA-1`, `DATA-2`, `OPS-1`, `OPS-2`, and `OPS-3` implemented on
+2026-12-25; FIN-5 staging/synthetic validation and cross-domain transaction
+coverage noted under FIN-1 remain pending; later work packages not started;
+overall launch verdict remains no-go.**
 
 Baseline: `4413da4` (merged into `origin/master` by PR #51), assessed
 2026-12-24. See [PRODUCTION_READINESS.md](./PRODUCTION_READINESS.md) for the
@@ -481,18 +481,20 @@ Status: **Implemented** — see [OPS_2_IMPLEMENTATION.md](./OPS_2_IMPLEMENTATION
 
 ### OPS-3 — Runtime observability and alerting
 
-- [ ] Enable metrics, tracing, and error reporting for the production service.
+Status: **Implemented** — see [OPS_3_IMPLEMENTATION.md](./OPS_3_IMPLEMENTATION.md).
+
+- [x] Enable metrics, tracing, and error reporting for the production service.
       Configure the collector and Sentry DSN, set a release identifier, and
       verify delivery in staging.
-- [ ] Make database readiness measured on scrape or by an independent probe,
+- [x] Make database readiness measured on scrape or by an independent probe,
       not only when a user happens to call `/ready`. Keep liveness on `/health`;
       provision a separate readiness probe for traffic admission and alerts.
-- [ ] Add alerts for every job heartbeat, dead-letter/backlog growth, payment
+- [x] Add alerts for every job heartbeat, dead-letter/backlog growth, payment
       unknown states, reconciliation exceptions, webhook failures, and
       outbound-email failure. Route them to an on-call destination.
-- [ ] Add explicit server request/header timeouts and proxy/body-size limits,
+- [x] Add explicit server request/header timeouts and proxy/body-size limits,
       and set container log rotation so logs cannot fill the host.
-- [ ] Verify that request IDs appear on request-correlated logs and that
+- [x] Verify that request IDs appear on request-correlated logs and that
       sensitive query/path values remain redacted. Correct the current
       documentation overclaim rather than relying on it.
 
@@ -785,3 +787,15 @@ fenced MongoDB leases with global write protection, per-run claimed/succeeded/
 retrying/dead-lettered/stale accounting, stale recovery for workers and webhook
 processing, backlog/dead-letter gauges with alerts, and worker-run tests for
 kill/expiry/recovery and partial failures.
+
+### 2026-12-25 — OPS-3 runtime observability and alerting
+
+Detailed implementation notes and verification results are in
+[OPS_3_IMPLEMENTATION.md](./OPS_3_IMPLEMENTATION.md).
+
+Enabled reviewed production telemetry configuration and release metadata,
+measured database readiness on scrape with a separate readiness probe contract,
+added operational payment/reconciliation/webhook/email gauges and alert rules
+with on-call Alertmanager routing, applied explicit HTTP server and body limits,
+bounded container log rotation, and added async request-ID log context and
+sensitive query/path redaction with tests.

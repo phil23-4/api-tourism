@@ -118,3 +118,39 @@ groups:
         annotations:
           summary: 'Zim Tourism worker {{ $labels.job }} backlog is above 100 items'
           description: 'The worker backlog has stayed above 100 items for 15 minutes; the scheduler or downstream provider may be stalled.'
+
+      - alert: ZimTourismPaymentUnknownState
+        expr: sum(zim_tourism_payment_unknown_states) > 0
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Zim Tourism has payment/refund outcomes requiring reconciliation'
+          description: 'A payment or refund has stayed in requires_reconciliation for 10 minutes. Review the reconciliation queue and provider status; do not create a second charge/refund.'
+
+      - alert: ZimTourismReconciliationExceptionsOpen
+        expr: zim_tourism_reconciliation_exceptions{status="open"} > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Zim Tourism provider reconciliation has open exceptions'
+          description: 'Open reconciliation exceptions have been present for 10 minutes; inspect the reconciliation run report and assign an owner.'
+
+      - alert: ZimTourismWebhookFailures
+        expr: sum(zim_tourism_webhook_failed_events) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Zim Tourism has failed webhook events'
+          description: 'One or more provider webhook events are in failed state. Check provider retries, webhook signatures, and the admin replay/trace details.'
+
+      - alert: ZimTourismOutboundEmailFailures
+        expr: zim_tourism_notification_outbox_failed_items{channel="email"} > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Zim Tourism outbound email has dead-lettered items'
+          description: 'Email outbox rows are in failed state; inspect SMTP credentials/connectivity and the notifications:send heartbeat.'

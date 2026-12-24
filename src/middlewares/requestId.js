@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const { runWithRequestContext } = require('../utils/requestContext');
 
 const HEADER = 'x-request-id';
 const VALID_REQUEST_ID = /^[A-Za-z0-9._-]{1,128}$/;
@@ -14,7 +15,7 @@ const requestId = (req, res, next) => {
   req.id = id;
   res.locals.requestId = id;
   res.setHeader('X-Request-Id', id);
-  next();
+  return runWithRequestContext({ requestId: id }, next);
 };
 
 module.exports = requestId;

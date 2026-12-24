@@ -1,5 +1,6 @@
 const winston = require('winston');
 const config = require('./config');
+const { currentRequestContext } = require('../utils/requestContext');
 
 const enumerateErrorFormat = winston.format((info) => {
   if (info instanceof Error) {
@@ -8,8 +9,15 @@ const enumerateErrorFormat = winston.format((info) => {
   return info;
 });
 
+const requestContextFormat = winston.format((info) => {
+  const context = currentRequestContext();
+  if (context && context.requestId && !info.requestId) Object.assign(info, { requestId: context.requestId });
+  return info;
+});
+
 const developmentFormat = winston.format.combine(
   enumerateErrorFormat(),
+  requestContextFormat(),
   winston.format.colorize(),
   winston.format.timestamp({ format: 'HH:mm:ss' }),
   winston.format.splat(),
@@ -22,6 +30,7 @@ const developmentFormat = winston.format.combine(
 
 const productionFormat = winston.format.combine(
   enumerateErrorFormat(),
+  requestContextFormat(),
   winston.format.timestamp(),
   winston.format.uncolorize(),
   winston.format.splat(),

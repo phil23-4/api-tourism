@@ -6,7 +6,7 @@ morgan.token('message', (req, res) => res.locals.errorMessage || '');
 morgan.token('requestId', (req) => req.id || '-');
 
 const SENSITIVE_QUERY_PARAM =
-  /([?&](?:token|access_token|accessToken|refresh_token|refreshToken|resetToken|verifyToken)=)[^&#]*/gi;
+  /([?&](?:token|access_token|accessToken|refresh_token|refreshToken|resetToken|verifyToken|apiKey|api_key|apikey|secret|secretKey|secret_key|password|passcode|signature|sig|id_token|code_verifier|code_challenge|session|sessionId)=)[^&#]*/gi;
 
 const redactUrl = (url = '') =>
   url.replace(SENSITIVE_QUERY_PARAM, '$1[REDACTED]').replace(/(\/public\/invoices\/)[^/?#]+/gi, '$1[REDACTED]');

@@ -21,4 +21,12 @@ describe('morgan redactUrl', () => {
     expect(redactUrl('/v1/public/invoices/secret-token?x=1')).toBe('/v1/public/invoices/[REDACTED]?x=1');
     expect(redactUrl('/v1/public/invoices/secret-token')).toBe('/v1/public/invoices/[REDACTED]');
   });
+
+  test('redacts API keys, passwords, signatures, and other capability query values', () => {
+    expect(redactUrl('/v1/x?apiKey=secret&x=1')).toBe('/v1/x?apiKey=[REDACTED]&x=1');
+    expect(redactUrl('/v1/x?api_key=secret&secret=abc&password=pw')).toBe(
+      '/v1/x?api_key=[REDACTED]&secret=[REDACTED]&password=[REDACTED]'
+    );
+    expect(redactUrl('/v1/x?signature=sig&id_token=id')).toBe('/v1/x?signature=[REDACTED]&id_token=[REDACTED]');
+  });
 });

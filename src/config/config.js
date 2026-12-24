@@ -168,6 +168,40 @@ const envVarsSchema = Joi.object()
       .max(10)
       .default(0)
       .description('Number of reverse proxies in front of Express (0 disables trust proxy)'),
+    HTTP_REQUEST_TIMEOUT_MS: Joi.number()
+      .integer()
+      .min(1000)
+      .max(600000)
+      .default(30000)
+      .description('Maximum time to receive a complete HTTP request'),
+    HTTP_HEADERS_TIMEOUT_MS: Joi.number()
+      .integer()
+      .min(1000)
+      .max(600000)
+      .default(15000)
+      .description('Maximum time to receive request headers; must not exceed HTTP_REQUEST_TIMEOUT_MS'),
+    HTTP_KEEP_ALIVE_TIMEOUT_MS: Joi.number()
+      .integer()
+      .min(1)
+      .max(600000)
+      .default(5000)
+      .description('Idle keep-alive timeout for HTTP connections'),
+    HTTP_MAX_HEADERS_COUNT: Joi.number()
+      .integer()
+      .min(1)
+      .max(2000)
+      .default(200)
+      .description('Maximum number of HTTP request headers'),
+    HTTP_BODY_LIMIT: Joi.string()
+      .pattern(/^\d{1,7}(?:b|kb|mb)$/i)
+      .default('1mb')
+      .description('Maximum JSON, urlencoded, and webhook request body size'),
+    HTTP_PARAMETER_LIMIT: Joi.number()
+      .integer()
+      .min(1)
+      .max(10000)
+      .default(1000)
+      .description('Maximum number of urlencoded parameters per request'),
     METRICS_ENABLED: Joi.boolean()
       .default(false)
       .description('Expose Prometheus metrics at /metrics; production requires METRICS_TOKEN'),
@@ -292,6 +326,10 @@ if (error) {
   throw new Error(`Config validation error: ${error.message}`);
 }
 
+if (envVars.HTTP_HEADERS_TIMEOUT_MS > envVars.HTTP_REQUEST_TIMEOUT_MS) {
+  throw new Error('Config validation error: "HTTP_HEADERS_TIMEOUT_MS" must not exceed "HTTP_REQUEST_TIMEOUT_MS"');
+}
+
 const databaseUrl = envVars.MONGODB_URL || envVars.MONGODB_ATLAS_URL;
 
 if (envVars.NODE_ENV !== 'test' && !databaseUrl) {
@@ -300,6 +338,30 @@ if (envVars.NODE_ENV !== 'test' && !databaseUrl) {
 
 if (envVars.METRICS_ENABLED && envVars.NODE_ENV === 'production' && !envVars.METRICS_TOKEN) {
   throw new Error('Config validation error: "METRICS_TOKEN" is required when METRICS_ENABLED=true in production');
+}
+
+if (
+  envVars.METRICS_ENABLED &&
+  envVars.NODE_ENV === 'production' &&
+  /CHANGE_ME|replace-with|change-me/i.test(envVars.METRICS_TOKEN || '')
+) {
+  throw new Error('Config validation error: "METRICS_TOKEN" must not be a placeholder in production');
+}
+
+if (envVars.OTEL_ENABLED && envVars.NODE_ENV === 'production' && !envVars.OTEL_EXPORTER_OTLP_ENDPOINT) {
+  throw new Error('Config validation error: "OTEL_EXPORTER_OTLP_ENDPOINT" is required when OTEL_ENABLED=true in production');
+}
+
+if (
+  envVars.NODE_ENV === 'production' &&
+  envVars.SENTRY_DSN &&
+  /CHANGE_ME|examplePublicKey|replace-with/i.test(envVars.SENTRY_DSN)
+) {
+  throw new Error('Config validation error: "SENTRY_DSN" must not be a placeholder in production');
+}
+
+if (envVars.NODE_ENV === 'production' && envVars.RELEASE && /^CHANGE_ME|^replace-with/i.test(envVars.RELEASE)) {
+  throw new Error('Config validation error: "RELEASE" must be a real release identifier in production');
 }
 
 if (envVars.PAYMENTS_MOCK && envVars.NODE_ENV === 'production') {
@@ -458,6 +520,14 @@ module.exports = {
     origins: corsOrigins,
   },
   trustProxy: envVars.TRUST_PROXY,
+  http: {
+    requestTimeoutMs: envVars.HTTP_REQUEST_TIMEOUT_MS,
+    headersTimeoutMs: envVars.HTTP_HEADERS_TIMEOUT_MS,
+    keepAliveTimeoutMs: envVars.HTTP_KEEP_ALIVE_TIMEOUT_MS,
+    maxHeadersCount: envVars.HTTP_MAX_HEADERS_COUNT,
+    bodyLimit: envVars.HTTP_BODY_LIMIT,
+    parameterLimit: envVars.HTTP_PARAMETER_LIMIT,
+  },
   metrics: {
     enabled: envVars.METRICS_ENABLED,
     token: envVars.METRICS_TOKEN,

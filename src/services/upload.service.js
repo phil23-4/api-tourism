@@ -37,7 +37,7 @@ const validateImage = async (buffer) => {
     throw new ApiError(httpStatus.BAD_REQUEST, 'Image dimensions could not be determined');
   }
   if (metadata.width * metadata.height > MAX_PIXELS) {
-    throw new ApiError(httpStatus.PAYLOAD_TOO_LARGE, 'Image dimensions are too large');
+    throw new ApiError(httpStatus.REQUEST_ENTITY_TOO_LARGE, 'Image dimensions are too large');
   }
 
   return metadata;

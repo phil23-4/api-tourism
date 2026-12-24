@@ -32,6 +32,10 @@ describe('observability manifests', () => {
         'ZimTourismWorkerHeartbeatStale',
         'ZimTourismWorkerDeadLetters',
         'ZimTourismWorkerBacklogGrowing',
+        'ZimTourismPaymentUnknownState',
+        'ZimTourismReconciliationExceptionsOpen',
+        'ZimTourismWebhookFailures',
+        'ZimTourismOutboundEmailFailures',
       ])
     );
   });
@@ -57,5 +61,27 @@ describe('observability manifests', () => {
     expect(script).toContain('_restore_drill');
     expect(script).toContain('mongorestore');
     expect(script).toContain('collection_counts');
+  });
+
+  test('routes alerts to Alertmanager and documents the on-call webhook', () => {
+    expect(prometheus.alerting.alertmanagers[0].static_configs[0].targets).toContain('alertmanager:9093');
+    const alertmanager = load('monitoring/alertmanager.example.yml');
+    expect(alertmanager.route.receiver).toBe('oncall');
+    expect(alertmanager.receivers.find((receiver) => receiver.name === 'oncall').webhook_configs[0].url).toMatch(/^https:/);
+    expect(read('monitoring/README.md')).toContain('Alertmanager');
+  });
+
+  test('the deployment examples define separate probes and edge limits', () => {
+    const probes = JSON.parse(read('deploy/platform-probes.example.json'));
+    expect(probes.liveness.path).toBe('/health');
+    expect(probes.readiness.path).toBe('/ready');
+    expect(probes.trafficAdmission.use).toBe('readiness');
+    const proxy = read('deploy/reverse-proxy-limits.example.nginx.conf');
+    expect(proxy).toContain('client_max_body_size');
+    expect(proxy).toContain('client_header_timeout');
+    expect(proxy).toContain('proxy_read_timeout');
+    expect(proxy).toContain('proxy_send_timeout');
+    expect(read('docker-compose.yml')).toContain("max-size: '10m'");
+    expect(read('docker-compose.yml')).toContain("max-file: '5'");
   });
 });

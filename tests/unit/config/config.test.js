@@ -20,7 +20,7 @@ const runConfig = (overrides = {}) => {
   const script = `
     try {
       const config = require('./src/config/config');
-      console.log(JSON.stringify({ cors: config.cors, clientUrl: config.clientUrl, publicApiUrl: config.publicApiUrl, trustProxy: config.trustProxy, env: config.env, metrics: config.metrics, otel: config.otel, sentry: config.sentry, payments: config.payments, mfa: config.mfa, auth: config.auth }));
+      console.log(JSON.stringify({ cors: config.cors, clientUrl: config.clientUrl, publicApiUrl: config.publicApiUrl, trustProxy: config.trustProxy, env: config.env, http: config.http, metrics: config.metrics, otel: config.otel, sentry: config.sentry, payments: config.payments, mfa: config.mfa, auth: config.auth }));
     } catch (error) {
       console.error(error.message);
       process.exit(1);
@@ -193,5 +193,68 @@ describe('production config validation', () => {
 
     expect(result.status).toBe(0);
     expect(readConfig(result).env).toBe('development');
+  });
+
+  test('sets explicit HTTP request/header/body limits', () => {
+    const result = runConfig({
+      HTTP_REQUEST_TIMEOUT_MS: '25000',
+      HTTP_HEADERS_TIMEOUT_MS: '12000',
+      HTTP_KEEP_ALIVE_TIMEOUT_MS: '4000',
+      HTTP_MAX_HEADERS_COUNT: '150',
+      HTTP_BODY_LIMIT: '2mb',
+      HTTP_PARAMETER_LIMIT: '500',
+    });
+
+    expect(result.status).toBe(0);
+    expect(readConfig(result).http).toEqual({
+      requestTimeoutMs: 25000,
+      headersTimeoutMs: 12000,
+      keepAliveTimeoutMs: 4000,
+      maxHeadersCount: 150,
+      bodyLimit: '2mb',
+      parameterLimit: 500,
+    });
+  });
+
+  test('rejects a header timeout longer than the request timeout', () => {
+    const result = runConfig({ HTTP_REQUEST_TIMEOUT_MS: '5000', HTTP_HEADERS_TIMEOUT_MS: '6000' });
+
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('HTTP_HEADERS_TIMEOUT_MS');
+  });
+
+  test('rejects placeholder metrics tokens in production', () => {
+    const result = runConfig({ METRICS_ENABLED: 'true', METRICS_TOKEN: 'CHANGE_ME_METRICS_TOKEN' });
+
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('METRICS_TOKEN');
+    expect(result.stderr).toContain('placeholder');
+  });
+
+  test('requires an OTLP endpoint when tracing is enabled in production', () => {
+    const missing = runConfig({ OTEL_ENABLED: 'true', OTEL_EXPORTER_OTLP_ENDPOINT: '' });
+    expect(missing.status).not.toBe(0);
+    expect(missing.stderr).toContain('OTEL_EXPORTER_OTLP_ENDPOINT');
+
+    const valid = runConfig({ OTEL_ENABLED: 'true', OTEL_EXPORTER_OTLP_ENDPOINT: 'https://otel.example.test/v1/traces' });
+    expect(valid.status).toBe(0);
+    expect(readConfig(valid).otel.endpoint).toBe('https://otel.example.test/v1/traces');
+  });
+
+  test('rejects placeholder Sentry DSN and release identifiers in production', () => {
+    const dsn = runConfig({ SENTRY_DSN: 'https://CHANGE_ME@o0.ingest.sentry.io/0' });
+    expect(dsn.status).not.toBe(0);
+    expect(dsn.stderr).toContain('SENTRY_DSN');
+
+    const release = runConfig({ RELEASE: 'CHANGE_ME_RELEASE' });
+    expect(release.status).not.toBe(0);
+    expect(release.stderr).toContain('RELEASE');
+
+    const valid = runConfig({
+      SENTRY_DSN: 'https://public@o0.ingest.sentry.io/0',
+      RELEASE: 'zim-tourism-app@2026.12.25',
+    });
+    expect(valid.status).toBe(0);
+    expect(readConfig(valid).sentry.release).toBe('zim-tourism-app@2026.12.25');
   });
 });

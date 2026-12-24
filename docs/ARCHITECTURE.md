@@ -469,17 +469,23 @@ Design points:
 
 - **Request IDs**: `X-Request-Id` is generated (UUID) when absent or unsafe and is
   echoed on every response, exposed via CORS, included in logs and health output.
-- **HTTP logs**: Morgan logs method, URL (with sensitive query params redacted),
-  status, response time, and request ID.
+- **HTTP logs**: Morgan logs method, URL (with sensitive query params and public
+  invoice capability paths redacted), status, response time, and request ID.
 - **Application logs**: Winston with levels `error`, `warn`, `info`, `http`,
-  `verbose`, `debug`; all levels in development, `info`+ in production. The
-  managed container platform captures stdout/stderr.
-- **Health probes**: `/health` is process liveness; `/ready` checks Mongo
-  connectivity plus `ping`. Docker's `HEALTHCHECK` uses `/health`.
+  `verbose`, `debug`; all levels in development, `info`+ in production. An
+  async request context adds `requestId` to logs emitted while handling a
+  request; worker/background logs have no request ID. The managed container
+  platform captures stdout/stderr and enforces bounded log retention.
+- **Health probes**: `/health` is process liveness (no DB check); `/ready`
+  checks Mongo connectivity plus `ping` and is the separate probe for traffic
+  admission. Each `/metrics` scrape also re-measures and sets
+  `zim_tourism_database_ready`; Docker's `HEALTHCHECK` uses `/health`.
 - **Metrics**: `GET /metrics` is opt-in via `METRICS_ENABLED`; in production it
   requires a bearer `METRICS_TOKEN` and returns `404` when disabled. HTTP counters
   and latency histograms use Express route patterns, not raw IDs, so cardinality
-  stays bounded.
+  stays bounded. Worker backlog/dead-letter/expected-interval, payment unknown
+  state, reconciliation exception, webhook failure, notification failure, and
+  scrape-time DB readiness gauges feed the worker/operational alerts.
 - **Tracing**: OpenTelemetry traces are opt-in via `OTEL_ENABLED` or a
   `SENTRY_DSN`; incoming HTTP and MongoDB calls are instrumented, with
   health/readiness/metrics probes excluded. The OTLP/HTTP exporter and sampling

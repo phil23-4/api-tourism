@@ -103,6 +103,12 @@ runbook is in [OPERATIONS.md](./OPERATIONS.md#credential-rotation-runbook).
 | `TRUST_PROXY` | No | `0` | Number of reverse proxies in front of Express; set `1` behind nginx/ALB/PaaS |
 | `OPENAPI_SERVER_URL` | No | `http://localhost:<PORT>/v1` | Server URL embedded in `docs/openapi.json` |
 | `SHUTDOWN_TIMEOUT_MS` | No | `10000` | Graceful shutdown grace period before a forced exit |
+| `HTTP_REQUEST_TIMEOUT_MS` | No | `30000` | Maximum time to receive a complete HTTP request |
+| `HTTP_HEADERS_TIMEOUT_MS` | No | `15000` | Maximum time to receive request headers; must not exceed request timeout |
+| `HTTP_KEEP_ALIVE_TIMEOUT_MS` | No | `5000` | Idle keep-alive timeout for HTTP connections |
+| `HTTP_MAX_HEADERS_COUNT` | No | `200` | Maximum number of request headers |
+| `HTTP_BODY_LIMIT` | No | `1mb` | Maximum JSON, urlencoded, and webhook body size (`b`, `kb`, `mb`) |
+| `HTTP_PARAMETER_LIMIT` | No | `1000` | Maximum urlencoded parameters per request |
 
 CORS behavior:
 
@@ -118,6 +124,13 @@ CORS behavior:
 one nginx/ALB/PaaS proxy so `req.ip`, rate limits, and logs use the client IP.
 Leave it at `0` when clients connect directly. Do not set it to a value larger
 than the real proxy chain, or clients can spoof `X-Forwarded-For`.
+
+`HTTP_REQUEST_TIMEOUT_MS`, `HTTP_HEADERS_TIMEOUT_MS`, `HTTP_KEEP_ALIVE_TIMEOUT_MS`,
+`HTTP_MAX_HEADERS_COUNT`, and `HTTP_BODY_LIMIT` are applied explicitly to the
+Node HTTP server and Express body parsers. Keep proxy/ALB header, read, and
+write timeouts slightly above the API values; see the example edge configuration
+in [deploy/reverse-proxy-limits.example.nginx.conf](../deploy/reverse-proxy-limits.example.nginx.conf).
+Upload routes still enforce their own 5 MB/image checks.
 
 ## Database variables
 
@@ -180,21 +193,25 @@ sample values; startup fails otherwise.
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
-| `METRICS_ENABLED` | No | `false` | Expose Prometheus metrics at `/metrics` |
-| `METRICS_TOKEN` | When metrics are enabled in production | — | Bearer token for `/metrics`; minimum 16 characters |
-| `OTEL_ENABLED` | No | `false` | Enable OpenTelemetry tracing |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | No | OTel exporter default | OTLP/HTTP trace endpoint |
+| `METRICS_ENABLED` | No | `false` (reviewed production template: `true`) | Expose Prometheus metrics at `/metrics` |
+| `METRICS_TOKEN` | When metrics are enabled in production | — | Bearer token for `/metrics`; minimum 16 characters; production rejects placeholders |
+| `OTEL_ENABLED` | No | `false` (reviewed production template: `true`) | Enable OpenTelemetry tracing; production requires an OTLP endpoint when enabled |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | When OTEL enabled in production | OTel exporter default outside production | OTLP/HTTP trace endpoint |
 | `OTEL_SERVICE_NAME` | No | `zim-tourism-api` | `service.name` resource attribute |
 | `OTEL_SAMPLE_RATE` | No | `0.1` | Root trace sampling ratio (0–1) |
-| `SENTRY_DSN` | No | — | Enables Sentry errors, OpenTelemetry trace export, and Winston log forwarding when set |
+| `SENTRY_DSN` | Enabled by reviewed production template | — | Enables Sentry errors, OpenTelemetry trace export, and Winston log forwarding when set; production rejects placeholder DSNs |
 | `SENTRY_ENVIRONMENT` | No | `NODE_ENV` | Sentry environment tag |
-| `RELEASE` | No | `zim-tourism-app@1.0.0` | Release attached to Sentry events and traces |
+| `RELEASE` | Set by release platform | `zim-tourism-app@1.0.0` | Release attached to Sentry events and traces; production rejects placeholder values |
 
 `/metrics` is disabled by default and returns `404` when disabled. In production,
 enabling it without `METRICS_TOKEN` fails startup. Scrapers must send
-`Authorization: Bearer $METRICS_TOKEN` (or `X-Metrics-Token`). See
-[monitoring/README.md](../monitoring/README.md) for Prometheus, alert, and
-dashboard setup.
+`Authorization: Bearer $METRICS_TOKEN` (or `X-Metrics-Token`). Each scrape
+re-measures MongoDB readiness (`zim_tourism_database_ready`) rather than relying
+on a prior `/ready` request. The reviewed production template sets
+`METRICS_ENABLED=true`, `OTEL_ENABLED=true`, placeholder `SENTRY_DSN` and
+`RELEASE` values, and an explicit collector endpoint; replace those values in
+the managed secret store before deploying. See [monitoring/README.md](../monitoring/README.md) for
+Prometheus, alert, Alertmanager, probe, and dashboard setup.
 
 Tracing starts before Express and Mongoose load, so HTTP and MongoDB calls are
 instrumented. Health, readiness, and metrics requests are excluded from incoming

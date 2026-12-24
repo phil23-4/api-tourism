@@ -1,0 +1,24 @@
+# Example Alertmanager routing for the Zim Tourism API.
+# Replace the on-call receiver URL with the destination supplied by your
+# incident/on-call provider (or a relay holding that secret) before deploying.
+# Alertmanager configuration is not applied by the API process.
+route:
+  receiver: oncall
+  group_by: ['alertname', 'job', 'severity']
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    - matchers: ['severity="critical"']
+      receiver: oncall
+      group_wait: 10s
+      repeat_interval: 1h
+    - matchers: ['alertname=~"ZimTourism(Worker|Payment|Reconciliation|Webhook|OutboundEmail).*"']
+      receiver: oncall
+      repeat_interval: 2h
+
+receivers:
+  - name: oncall
+    webhook_configs:
+      - url: 'https://oncall.example.invalid/hooks/zim-tourism'
+        send_resolved: true

@@ -28,6 +28,12 @@ describe('reviewed production environment template', () => {
     expect(template.BCRYPT_COST).toBe('10');
     expect(template.EXPORT_LEASE_SECONDS).toBe('300');
     expect(template.UNSUBSCRIBE_TOKEN_MINUTES).toBe('60');
+    expect(template.METRICS_ENABLED).toBe('true');
+    expect(template.OTEL_ENABLED).toBe('true');
+    expect(template.METRICS_TOKEN).toBe('CHANGE_ME_METRICS_TOKEN');
+    expect(template.SENTRY_DSN).toContain('CHANGE_ME');
+    expect(template.RELEASE).toBe('CHANGE_ME_RELEASE');
+    expect(template.HTTP_BODY_LIMIT).toBe('1mb');
 
     const invalid = runConfig({
       ...template,
@@ -48,6 +54,9 @@ describe('reviewed production environment template', () => {
       MONGODB_URL: 'mongodb://127.0.0.1:27017/zim_tourism?replicaSet=rs0',
       JWT_SECRET: 'a'.repeat(64),
       MFA_ENCRYPTION_KEY: 'b'.repeat(64),
+      METRICS_TOKEN: 'm'.repeat(32),
+      SENTRY_DSN: 'https://public@o0.ingest.sentry.io/0',
+      RELEASE: 'zim-tourism-app@2026.12.25',
     });
     expect(valid.status).toBe(0);
     expect(valid.stdout).toContain('config loaded');
