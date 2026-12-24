@@ -1,7 +1,9 @@
 # Production Readiness Remediation Plan
 
-Status: **Phase 0 (`BASE-1`) code foundations implemented on 2026-12-24;
-later phases not started; overall launch verdict remains no-go.**
+Status: **Phase 0 (`BASE-1`) implemented and `FIN-1` booking-state/inventory
+fixes implemented on 2026-12-24; cross-domain transaction coverage noted under
+FIN-1 remains partial; later work packages not started; overall launch verdict
+remains no-go.**
 
 Baseline: `4413da4` (merged into `origin/master` by PR #51), assessed
 2026-12-24. See [PRODUCTION_READINESS.md](./PRODUCTION_READINESS.md) for the
@@ -114,31 +116,38 @@ multi-document transactions. No production code behavior changes in this task.
 
 ### FIN-1 — Atomic booking lifecycle and inventory
 
+Status: **Booking state and inventory implemented; cross-domain transaction
+coverage remains partial** — see
+[FIN_1_IMPLEMENTATION.md](./FIN_1_IMPLEMENTATION.md).
+
 Current failure: cancellation is a read-check-save sequence; two concurrent
 cancels both release capacity. Payment success and expiry also write back a
 stale booking document.
 
-- [ ] Define one transition table for `pending`, `confirmed`, `completed`,
+- [x] Define one transition table for `pending`, `confirmed`, `completed`,
       `cancelled` and `no-show`, including who may trigger each transition.
-- [ ] Implement each transition as one conditional atomic claim on the current
+- [x] Implement each transition as one conditional atomic claim on the current
       status (and a version/updated marker where needed). Side effects run only
       after the caller wins the claim.
-- [ ] Make capacity release exactly-once. Add a persisted release marker (or an
+- [x] Make capacity release exactly-once. Add a persisted release marker (or an
       equivalent guarded inventory update) and include the marker in every
       cancellation/expiry path before the departure is incremented.
-- [ ] Replace whole-document booking saves in payment and expiry side effects
+- [x] Replace whole-document booking saves in payment and expiry side effects
       with a recomputation helper that derives totals from stored payments and
       applies a conditional update. Do not overwrite a concurrent status change.
-- [ ] Put the booking claim, capacity update, ledger/credit updates, and audit
+- [~] Put the booking claim, capacity update, ledger/credit updates, and audit
       writes in one MongoDB transaction where they remain local. If a provider
       action is required, commit the local intent and let an idempotent worker
       perform the external call.
-- [ ] Add the following race tests:
+      The booking claim and capacity update are transactional; provider calls
+      and cross-domain refund/ledger follow-up effects remain post-commit
+      idempotent operations to be completed by FIN-2 through FIN-5.
+- [x] Add the following race tests:
       `cancel/cancel`, `cancel/confirm`, `cancel/payment success`,
       `expire/payment success`, `complete/cancel`, and `booking-create failure
       after capacity reservation`. Assert capacity never exceeds its original
       value and never leaks.
-- [ ] Add an invariant check that reconstructs reserved places from active
+- [x] Add an invariant check that reconstructs reserved places from active
       bookings and compares them with each departure.
 
 **Exit:** the reproduced `capacity 4 → remaining 7` case cannot occur; all race
@@ -584,3 +593,15 @@ Implemented:
 Still release-owner actions: record the payment freeze, assign issue owners, and
 keep live credentials out of service until Gate 1. Phase 1 (`FIN-*`) remains the
 next implementation gate.
+
+### 2026-12-24 — FIN-1 atomic booking lifecycle and inventory
+
+Detailed implementation notes and verification results are in
+[FIN_1_IMPLEMENTATION.md](./FIN_1_IMPLEMENTATION.md).
+
+Implemented the transition table, conditional lifecycle claims, transactional
+booking creation/cancellation/hold expiry, exactly-once capacity release,
+payment-success booking recomputation without whole-document saves, race
+regression tests, and the `bookings:check-capacity` invariant report. The one
+partial item is transaction coverage for cross-domain ledger/refund/audit
+follow-up effects, which remains with FIN-2 through FIN-5 as noted above.

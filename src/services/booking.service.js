@@ -1,9 +1,16 @@
-/* eslint-disable no-param-reassign */
+/* eslint-disable no-param-reassign, no-await-in-loop, no-continue, no-restricted-syntax */
 const httpStatus = require('http-status');
 const config = require('../config/config');
 const logger = require('../config/logger');
 const ApiError = require('../utils/ApiError');
-const { Booking, DepositSchedule, Tour, TourDeparture } = require('../models');
+const { withTransaction } = require('../utils/transaction');
+const {
+  BOOKING_TRANSITIONS,
+  CAPACITY_HOLDING_STATUSES,
+  PAID_PAYMENT_STATUSES,
+  canTransition,
+} = require('../config/bookingState');
+const { Booking, DepositSchedule, Payment, Tour, TourDeparture } = require('../models');
 const softDeleteService = require('./softDelete.service');
 const paymentService = require('./payment.service');
 const notificationService = require('./notification.service');
@@ -13,7 +20,6 @@ const depositScheduleService = require('./depositSchedule.service');
 const ledgerService = require('./ledger.service');
 
 const HOLD_MS = config.booking.holdMinutes * 60 * 1000;
-const PAID_PAYMENT_STATUSES = ['paid', 'deposit_paid', 'partially_refunded', 'refunded'];
 
 const normalizeDate = (value) => {
   const date = new Date(value);
@@ -62,11 +68,11 @@ const ensureDeparture = async (tour, date) => {
   return departure;
 };
 
-const reserveCapacity = async (departure, partySize) => {
+const reserveCapacity = async (departure, partySize, session = null) => {
   const reserved = await TourDeparture.findOneAndUpdate(
     { _id: departure._id, remaining: { $gte: partySize } },
     { $inc: { remaining: -partySize } },
-    { returnDocument: 'after' }
+    { returnDocument: 'after', ...(session && { session }) }
   );
   if (!reserved) {
     throw new ApiError(httpStatus.CONFLICT, 'Not enough places remain on this departure', true, '', 'BOOKING_SOLD_OUT');
@@ -74,11 +80,39 @@ const reserveCapacity = async (departure, partySize) => {
   return reserved;
 };
 
-const releaseCapacity = async (booking) => {
-  await TourDeparture.updateOne(
-    { tour: booking.tour._id || booking.tour, date: booking.departureDate },
-    { $inc: { remaining: booking.partySize } }
+const releaseCapacity = async (booking, session) => {
+  // The capacity guard prevents any accidental release beyond the departure's
+  // original capacity. The caller must have claimed capacityReleasedAt first.
+  const updated = await TourDeparture.updateOne(
+    {
+      tour: booking.tour._id || booking.tour,
+      date: booking.departureDate,
+      $expr: { $lte: ['$remaining', { $subtract: ['$capacity', booking.partySize] }] },
+    },
+    { $inc: { remaining: booking.partySize } },
+    { session }
   );
+  if (!updated.matchedCount) {
+    throw new Error(`Unable to release ${booking.partySize} places for booking ${booking._id}`);
+  }
+};
+
+const cancellationRefundFields = (booking, now) => {
+  const hoursUntilDeparture = (new Date(booking.departureDate).getTime() - now.getTime()) / (60 * 60 * 1000);
+  const eligible = hoursUntilDeparture >= booking.cancellationPolicy.freeCancellationHours;
+  if (!['paid', 'deposit_paid', 'partially_refunded'].includes(booking.paymentStatus)) {
+    return { refundStatus: 'none', refundAmountMinor: 0 };
+  }
+  let { paidAmountMinor } = booking;
+  if (paidAmountMinor === null || paidAmountMinor === undefined) {
+    paidAmountMinor = ['paid', 'partially_refunded'].includes(booking.paymentStatus) ? booking.totalPriceMinor : 0;
+  }
+  return {
+    refundStatus: eligible ? 'pending' : 'none',
+    refundAmountMinor: eligible
+      ? Math.min(paidAmountMinor, Math.round((booking.totalPriceMinor * booking.cancellationPolicy.refundPercentage) / 100))
+      : 0,
+  };
 };
 
 const auditBooking = (booking, action, actor, requestId, metadata = {}) =>
@@ -146,32 +180,42 @@ const createBooking = async (actor, payload, requestId) => {
   const totalPriceMinor = subtotalMinor - promoDiscountMinor;
 
   const departure = await ensureDeparture(tour, departureDate);
-  const reserved = await reserveCapacity(departure, partySize);
   let booking;
   let schedule;
+  let remainingAfter;
 
   try {
-    booking = await Booking.create({
-      user: actor.id,
-      tour: tour._id,
-      departureDate,
-      partySize,
-      unitPriceMinor,
-      subtotalMinor,
-      promoDiscountMinor,
-      giftCardCreditMinor: 0,
-      amountDueMinor: totalPriceMinor,
-      paidAmountMinor: 0,
-      totalPriceMinor,
-      currency,
-      status: 'pending',
-      paymentStatus: 'unpaid',
-      holdExpiresAt: new Date(Date.now() + HOLD_MS),
-      cancellationPolicy: {
-        freeCancellationHours: config.booking.freeCancellationHours,
-        refundPercentage: config.booking.refundPercentage,
-      },
-      notes: payload.notes,
+    await withTransaction(async (session) => {
+      const reserved = await reserveCapacity(departure, partySize, session);
+      const [created] = await Booking.create(
+        [
+          {
+            user: actor.id,
+            tour: tour._id,
+            departureDate,
+            partySize,
+            unitPriceMinor,
+            subtotalMinor,
+            promoDiscountMinor,
+            giftCardCreditMinor: 0,
+            amountDueMinor: totalPriceMinor,
+            paidAmountMinor: 0,
+            totalPriceMinor,
+            currency,
+            status: 'pending',
+            paymentStatus: 'unpaid',
+            holdExpiresAt: new Date(Date.now() + HOLD_MS),
+            cancellationPolicy: {
+              freeCancellationHours: config.booking.freeCancellationHours,
+              refundPercentage: config.booking.refundPercentage,
+            },
+            notes: payload.notes,
+          },
+        ],
+        { session, ordered: true }
+      );
+      booking = created;
+      remainingAfter = reserved.remaining;
     });
 
     if (promoQuote) {
@@ -204,26 +248,38 @@ const createBooking = async (actor, payload, requestId) => {
     if (booking.amountDueMinor === 0 && booking.paymentStatus !== 'paid') {
       const now = new Date();
       const wasPending = booking.status === 'pending';
-      booking.paymentStatus = 'paid';
-      booking.paidAt = booking.paidAt || now;
-      booking.fullyPaidAt = now;
-      if (wasPending) {
-        booking.status = 'confirmed';
-        booking.confirmedAt = now;
-        booking.holdExpiresAt = null;
-      }
-      await booking.save();
-      await promoCodeService.markPromoApplied(booking).catch(() => {});
-      if (booking.promoDiscountMinor > 0) {
-        await ledgerService.recordPromoDiscount(booking, actor).catch(() => {});
-      }
-      if (wasPending) {
-        await auditBooking(booking, 'booking.confirmed', actor, requestId, { source: 'zero_total' });
+      const claimed = await Booking.findOneAndUpdate(
+        { _id: booking._id, status: booking.status },
+        {
+          $set: {
+            paymentStatus: 'paid',
+            paidAt: booking.paidAt || now,
+            fullyPaidAt: now,
+            ...(wasPending && {
+              status: 'confirmed',
+              confirmedAt: now,
+              holdExpiresAt: null,
+            }),
+          },
+        },
+        { returnDocument: 'after' }
+      );
+      if (claimed) {
+        booking = claimed;
+        await promoCodeService.markPromoApplied(booking).catch(() => {});
+        if (booking.promoDiscountMinor > 0) {
+          await ledgerService.recordPromoDiscount(booking, actor).catch(() => {});
+        }
+        if (wasPending) {
+          await auditBooking(booking, 'booking.confirmed', actor, requestId, { source: 'zero_total' });
+        }
+      } else {
+        booking = await Booking.findById(booking._id);
       }
     }
 
     await auditBooking(booking, 'booking.created', actor, requestId, {
-      remainingAfter: reserved.remaining,
+      remainingAfter,
       promoDiscountMinor,
       totalPriceMinor,
       giftCardCreditMinor: booking.giftCardCreditMinor,
@@ -241,9 +297,16 @@ const createBooking = async (actor, payload, requestId) => {
     if (schedule) await DepositSchedule.deleteOne({ _id: schedule._id }).catch(() => {});
     if (booking) {
       await promoCodeService.releasePromoForBooking(booking).catch(() => {});
-      await Booking.deleteOne({ _id: booking._id }).catch(() => {});
+      await withTransaction(async (session) => {
+        const deleted = await Booking.findOneAndDelete({ _id: booking._id, capacityReleasedAt: null }, { session });
+        if (!deleted) return;
+        await releaseCapacity(deleted, session);
+      }).catch((rollbackError) => {
+        logger.error(`Unable to roll back booking ${booking._id} after creation failure`, {
+          stack: rollbackError.stack,
+        });
+      });
     }
-    await TourDeparture.updateOne({ _id: departure._id }, { $inc: { remaining: partySize } }).catch(() => {});
     throw error;
   }
 };
@@ -257,41 +320,61 @@ const listBookings = async (actor, filter, options) => {
 
 const getBooking = (actor, bookingId) => getOwnedBooking(actor, bookingId);
 
-const cancelBooking = async (actor, bookingId, reason, requestId) => {
-  const booking = await getOwnedBooking(actor, bookingId);
-  if (!['pending', 'confirmed'].includes(booking.status)) {
-    throw new ApiError(
-      httpStatus.CONFLICT,
-      `Booking cannot be cancelled from ${booking.status}`,
-      true,
-      '',
-      'BOOKING_INVALID_TRANSITION'
-    );
-  }
+const statusesLeadingTo = (target) => Object.keys(BOOKING_TRANSITIONS).filter((status) => canTransition(status, target));
 
-  await releaseCapacity(booking);
+const cancelBooking = async (actor, bookingId, reason, requestId) => {
+  await getOwnedBooking(actor, bookingId);
+  const now = new Date();
+  const booking = await withTransaction(async (session) => {
+    const current = await Booking.findById(bookingId).session(session);
+    if (!current) {
+      throw new ApiError(httpStatus.NOT_FOUND, 'Booking not found', true, '', 'BOOKING_NOT_FOUND');
+    }
+    if (!canTransition(current.status, 'cancelled') || current.capacityReleasedAt) {
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        `Booking cannot be cancelled from ${current.status}`,
+        true,
+        '',
+        'BOOKING_INVALID_TRANSITION'
+      );
+    }
+
+    const claimed = await Booking.findOneAndUpdate(
+      {
+        _id: bookingId,
+        status: { $in: statusesLeadingTo('cancelled') },
+        capacityReleasedAt: null,
+      },
+      {
+        $set: {
+          status: 'cancelled',
+          cancelledAt: now,
+          cancellationReason: reason || 'Cancelled by user',
+          holdExpiresAt: null,
+          capacityReleasedAt: now,
+          ...cancellationRefundFields(current, now),
+        },
+      },
+      { session, returnDocument: 'after' }
+    );
+    if (!claimed) {
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        `Booking cannot be cancelled from ${current.status}`,
+        true,
+        '',
+        'BOOKING_INVALID_TRANSITION'
+      );
+    }
+    await releaseCapacity(claimed, session);
+    return claimed;
+  });
+
   await paymentService.cancelActivePaymentsForBooking(booking, actor, requestId);
   await depositScheduleService.cancelForBooking({ bookingId: booking._id, actor, requestId }).catch(() => {});
   await promoCodeService.releasePromoForBooking(booking).catch(() => {});
 
-  const hoursUntilDeparture = (new Date(booking.departureDate).getTime() - Date.now()) / (60 * 60 * 1000);
-  const eligible = hoursUntilDeparture >= booking.cancellationPolicy.freeCancellationHours;
-  if (['paid', 'deposit_paid', 'partially_refunded'].includes(booking.paymentStatus)) {
-    booking.refundStatus = eligible ? 'pending' : 'none';
-    let { paidAmountMinor } = booking;
-    if (paidAmountMinor === null || paidAmountMinor === undefined) {
-      paidAmountMinor = ['paid', 'partially_refunded'].includes(booking.paymentStatus) ? booking.totalPriceMinor : 0;
-    }
-    booking.refundAmountMinor = eligible
-      ? Math.min(paidAmountMinor, Math.round((booking.totalPriceMinor * booking.cancellationPolicy.refundPercentage) / 100))
-      : 0;
-  }
-
-  booking.status = 'cancelled';
-  booking.cancelledAt = new Date();
-  booking.cancellationReason = reason || 'Cancelled by user';
-  booking.holdExpiresAt = null;
-  await booking.save();
   await auditBooking(booking, 'booking.cancelled', actor, requestId, { reason: booking.cancellationReason });
 
   if (booking.refundAmountMinor > 0 && booking.refundStatus === 'pending') {
@@ -309,9 +392,11 @@ const cancelBooking = async (actor, bookingId, reason, requestId) => {
 };
 
 const confirmBooking = async (actor, bookingId, requestId) => {
+  const now = new Date();
   const booking = await Booking.findById(bookingId);
   if (!booking) throw new ApiError(httpStatus.NOT_FOUND, 'Booking not found', true, '', 'BOOKING_NOT_FOUND');
-  if (!['pending', 'confirmed'].includes(booking.status)) {
+  if (booking.status === 'confirmed') return populateBooking(Booking.findById(booking._id));
+  if (!canTransition(booking.status, 'confirmed')) {
     throw new ApiError(
       httpStatus.CONFLICT,
       `Booking cannot be confirmed from ${booking.status}`,
@@ -320,12 +405,11 @@ const confirmBooking = async (actor, bookingId, requestId) => {
       'BOOKING_INVALID_TRANSITION'
     );
   }
-  if (booking.status === 'confirmed') return populateBooking(Booking.findById(booking._id));
 
   if (
     booking.status === 'pending' &&
     booking.holdExpiresAt &&
-    new Date(booking.holdExpiresAt).getTime() <= Date.now() &&
+    new Date(booking.holdExpiresAt).getTime() <= now.getTime() &&
     !PAID_PAYMENT_STATUSES.includes(booking.paymentStatus)
   ) {
     throw new ApiError(
@@ -337,21 +421,58 @@ const confirmBooking = async (actor, bookingId, requestId) => {
     );
   }
 
-  booking.status = 'confirmed';
-  booking.confirmedAt = new Date();
-  booking.holdExpiresAt = null;
-  await booking.save();
-  await auditBooking(booking, 'booking.confirmed', actor, requestId);
+  const filter = { _id: bookingId, status: 'pending' };
+  if (!PAID_PAYMENT_STATUSES.includes(booking.paymentStatus)) {
+    filter.$or = [{ holdExpiresAt: null }, { holdExpiresAt: { $gt: now } }];
+  }
+  const claimed = await Booking.findOneAndUpdate(
+    filter,
+    { $set: { status: 'confirmed', confirmedAt: now, holdExpiresAt: null } },
+    { returnDocument: 'after' }
+  );
+  if (!claimed) {
+    const current = await Booking.findById(bookingId);
+    if (!current) throw new ApiError(httpStatus.NOT_FOUND, 'Booking not found', true, '', 'BOOKING_NOT_FOUND');
+    if (current.status === 'confirmed') return populateBooking(Booking.findById(current._id));
+    if (
+      current.status === 'pending' &&
+      current.holdExpiresAt &&
+      new Date(current.holdExpiresAt).getTime() <= now.getTime() &&
+      !PAID_PAYMENT_STATUSES.includes(current.paymentStatus)
+    ) {
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        'The booking hold has expired; create a new booking',
+        true,
+        '',
+        'BOOKING_HOLD_EXPIRED'
+      );
+    }
+    throw new ApiError(
+      httpStatus.CONFLICT,
+      `Booking cannot be confirmed from ${current.status}`,
+      true,
+      '',
+      'BOOKING_INVALID_TRANSITION'
+    );
+  }
+  await auditBooking(claimed, 'booking.confirmed', actor, requestId);
   await notificationService
-    .enqueueBookingNotification(booking._id, 'booking.confirmed')
+    .enqueueBookingNotification(claimed._id, 'booking.confirmed')
     .catch((error) => logger.warn(`Unable to enqueue booking-confirmed notification: ${error.message}`));
-  return populateBooking(Booking.findById(booking._id));
+  return populateBooking(Booking.findById(claimed._id));
 };
 
 const completeBooking = async (actor, bookingId, requestId) => {
-  const booking = await Booking.findById(bookingId);
-  if (!booking) throw new ApiError(httpStatus.NOT_FOUND, 'Booking not found', true, '', 'BOOKING_NOT_FOUND');
-  if (booking.status !== 'confirmed') {
+  const now = new Date();
+  const booking = await Booking.findOneAndUpdate(
+    { _id: bookingId, status: { $in: statusesLeadingTo('completed') } },
+    { $set: { status: 'completed', completedAt: now } },
+    { returnDocument: 'after' }
+  );
+  if (!booking) {
+    const current = await Booking.findById(bookingId).select('_id').lean();
+    if (!current) throw new ApiError(httpStatus.NOT_FOUND, 'Booking not found', true, '', 'BOOKING_NOT_FOUND');
     throw new ApiError(
       httpStatus.CONFLICT,
       'Only confirmed bookings can be completed',
@@ -360,17 +481,19 @@ const completeBooking = async (actor, bookingId, requestId) => {
       'BOOKING_INVALID_TRANSITION'
     );
   }
-  booking.status = 'completed';
-  booking.completedAt = new Date();
-  await booking.save();
   await auditBooking(booking, 'booking.completed', actor, requestId);
   return populateBooking(Booking.findById(booking._id));
 };
 
 const markNoShow = async (actor, bookingId, requestId) => {
-  const booking = await Booking.findById(bookingId);
-  if (!booking) throw new ApiError(httpStatus.NOT_FOUND, 'Booking not found', true, '', 'BOOKING_NOT_FOUND');
-  if (booking.status !== 'confirmed') {
+  const booking = await Booking.findOneAndUpdate(
+    { _id: bookingId, status: { $in: statusesLeadingTo('no-show') } },
+    { $set: { status: 'no-show' } },
+    { returnDocument: 'after' }
+  );
+  if (!booking) {
+    const current = await Booking.findById(bookingId).select('_id').lean();
+    if (!current) throw new ApiError(httpStatus.NOT_FOUND, 'Booking not found', true, '', 'BOOKING_NOT_FOUND');
     throw new ApiError(
       httpStatus.CONFLICT,
       'Only confirmed bookings can be marked no-show',
@@ -379,28 +502,38 @@ const markNoShow = async (actor, bookingId, requestId) => {
       'BOOKING_INVALID_TRANSITION'
     );
   }
-  booking.status = 'no-show';
-  await booking.save();
   await auditBooking(booking, 'booking.no_show', actor, requestId);
   return populateBooking(Booking.findById(booking._id));
 };
 
 const expireHolds = async (limit = 100) => {
   const now = new Date();
-  const expired = await Booking.find({ status: 'pending', holdExpiresAt: { $lte: now } }).limit(limit);
+  const expired = await Booking.find({
+    status: 'pending',
+    holdExpiresAt: { $lte: now },
+    capacityReleasedAt: null,
+  }).limit(limit);
   let cancelled = 0;
 
-  await expired.reduce(
-    (promise, booking) =>
-      promise.then(async () => {
-        // Re-check atomically so a payment that completed concurrently can win.
-        // A paid booking must never be cancelled by the hold-expiry job.
-        const expiredBooking = await Booking.findOneAndUpdate(
+  for (const candidate of expired) {
+    let expiredBooking;
+    try {
+      expiredBooking = await withTransaction(async (session) => {
+        // A provider may already have settled a payment while the booking's
+        // denormalized paymentStatus is still catching up. Do not cancel it.
+        const settledPayment = await Payment.exists({
+          booking: candidate._id,
+          status: { $in: ['succeeded', 'partially_refunded', 'refunded'] },
+        }).session(session);
+        if (settledPayment) return null;
+
+        const claimed = await Booking.findOneAndUpdate(
           {
-            _id: booking._id,
+            _id: candidate._id,
             status: 'pending',
             holdExpiresAt: { $lte: now },
             paymentStatus: { $nin: PAID_PAYMENT_STATUSES },
+            capacityReleasedAt: null,
           },
           {
             $set: {
@@ -408,29 +541,75 @@ const expireHolds = async (limit = 100) => {
               cancelledAt: now,
               cancellationReason: 'Hold expired before confirmation',
               holdExpiresAt: null,
+              capacityReleasedAt: now,
             },
           },
-          { returnDocument: 'after' }
+          { session, returnDocument: 'after' }
         );
-        if (!expiredBooking) return;
+        if (!claimed) return null;
 
-        cancelled += 1;
-        await releaseCapacity(expiredBooking);
-        await depositScheduleService
-          .cancelForBooking({ bookingId: expiredBooking._id, requestId: 'job:expire-booking-holds' })
-          .catch(() => {});
-        await promoCodeService.releasePromoForBooking(expiredBooking).catch(() => {});
-        await paymentService
-          .cancelActivePaymentsForBooking(expiredBooking, null, 'job:expire-booking-holds')
-          .catch((error) => logger.warn(`Unable to cancel active payments for expired booking: ${error.message}`));
-        await auditBooking(expiredBooking, 'booking.expired', null, 'job:expire-booking-holds');
-        await notificationService
-          .enqueueBookingNotification(expiredBooking._id, 'booking.cancelled', { holdExpired: true })
-          .catch((error) => logger.warn(`Unable to enqueue hold-expiry notification: ${error.message}`));
-      }),
-    Promise.resolve()
-  );
+        await releaseCapacity(claimed, session);
+        return claimed;
+      });
+    } catch (error) {
+      logger.warn(`Unable to expire booking ${candidate._id}: ${error.message}`);
+      continue;
+    }
+    if (!expiredBooking) continue;
+
+    cancelled += 1;
+    await depositScheduleService
+      .cancelForBooking({ bookingId: expiredBooking._id, requestId: 'job:expire-booking-holds' })
+      .catch(() => {});
+    await promoCodeService.releasePromoForBooking(expiredBooking).catch(() => {});
+    await paymentService
+      .cancelActivePaymentsForBooking(expiredBooking, null, 'job:expire-booking-holds')
+      .catch((error) => logger.warn(`Unable to cancel active payments for expired booking: ${error.message}`));
+    await auditBooking(expiredBooking, 'booking.expired', null, 'job:expire-booking-holds');
+    await notificationService
+      .enqueueBookingNotification(expiredBooking._id, 'booking.cancelled', { holdExpired: true })
+      .catch((error) => logger.warn(`Unable to enqueue hold-expiry notification: ${error.message}`));
+  }
   return cancelled;
+};
+
+const checkCapacityInvariants = async () => {
+  const [departures, reservations] = await Promise.all([
+    TourDeparture.find().select('tour date capacity remaining').lean(),
+    Booking.aggregate([
+      { $match: { status: { $in: CAPACITY_HOLDING_STATUSES } } },
+      {
+        $group: {
+          _id: {
+            tour: '$tour',
+            date: { $dateToString: { format: '%Y-%m-%d', date: '$departureDate' } },
+          },
+          reserved: { $sum: '$partySize' },
+        },
+      },
+    ]),
+  ]);
+  const reservedByDeparture = new Map(reservations.map((entry) => [`${entry._id.tour}:${entry._id.date}`, entry.reserved]));
+  const discrepancies = departures
+    .map((departure) => {
+      const reserved = reservedByDeparture.get(`${departure.tour}:${dateKey(departure.date)}`) || 0;
+      return {
+        departureId: departure._id,
+        tour: departure.tour,
+        date: departure.date,
+        capacity: departure.capacity,
+        remaining: departure.remaining,
+        reserved,
+        expectedRemaining: departure.capacity - reserved,
+      };
+    })
+    .filter((entry) => entry.remaining !== entry.expectedRemaining || entry.expectedRemaining < 0);
+
+  return {
+    ok: discrepancies.length === 0,
+    departuresChecked: departures.length,
+    discrepancies,
+  };
 };
 
 const getAvailability = async (tourId, date) => {
@@ -472,4 +651,5 @@ module.exports = {
   markNoShow,
   expireHolds,
   getAvailability,
+  checkCapacityInvariants,
 };
