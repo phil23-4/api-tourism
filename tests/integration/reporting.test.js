@@ -136,6 +136,7 @@ describe('Ledger movement reporting', () => {
         payoutsMinor: 3000,
         adjustmentsInMinor: 500,
         adjustmentsOutMinor: 100,
+        providerFeesMinor: 0,
         netOperatingCashMinor: 9400,
       },
       promotions: { discountMinor: 1200, count: 1 },

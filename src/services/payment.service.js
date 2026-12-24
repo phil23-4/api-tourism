@@ -6,13 +6,14 @@ const logger = require('../config/logger');
 const ApiError = require('../utils/ApiError');
 const { withTransaction } = require('../utils/transaction');
 const { isAmbiguousProviderError } = require('../utils/providerOutcome');
-const { Booking, DepositSchedule, Payment, Refund, User } = require('../models');
+const { Booking, DepositSchedule, Payment, Payout, Refund, User } = require('../models');
 const softDeleteService = require('./softDelete.service');
 const ledgerService = require('./ledger.service');
 const notificationService = require('./notification.service');
 const promoCodeService = require('./promoCode.service');
 const depositScheduleService = require('./depositSchedule.service');
 const invoiceService = require('./invoice.service');
+const financialIntegrityService = require('./financialIntegrity.service');
 const providers = require('./payments');
 
 const HOLD_MS = config.payments.holdMinutes * 60 * 1000;
@@ -1514,7 +1515,17 @@ const reconcilePayments = async () => {
   const limit = config.payments.reconcileBatchSize;
   const cutoff = new Date(Date.now() - staleMinutes * 60 * 1000);
   const lookbackStart = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-  const stats = { payments: 0, refunds: 0, repaired: 0, errors: 0 };
+  const stats = {
+    payments: 0,
+    refunds: 0,
+    repaired: 0,
+    errors: 0,
+    checked: 0,
+    succeeded: 0,
+    failed: 0,
+    stale: 0,
+    providerFees: null,
+  };
 
   const stalePayments = await Payment.find({
     createdAt: { $lte: cutoff },
@@ -1535,11 +1546,21 @@ const reconcilePayments = async () => {
   }).limit(limit);
 
   for (const payment of stalePayments) {
+    stats.checked += 1;
     try {
       await syncPaymentBySystem(payment, null, 'job:reconcile-payments');
       stats.payments += 1;
+      stats.succeeded += 1;
+      const refreshed = await Payment.findById(payment._id).select('status').lean();
+      if (
+        refreshed &&
+        (!refreshed.status || ACTIVE_STATUSES.includes(refreshed.status) || refreshed.status === 'requires_reconciliation')
+      ) {
+        stats.stale += 1;
+      }
     } catch (error) {
       stats.errors += 1;
+      stats.failed += 1;
       logger.warn(`Payment reconciliation failed for ${payment.reference}: ${error.message}`);
     }
   }
@@ -1554,6 +1575,7 @@ const reconcilePayments = async () => {
   }).limit(limit);
 
   for (const refund of reconcileRefunds) {
+    stats.checked += 1;
     try {
       const provider = providers.getProvider('stripe');
       let result;
@@ -1568,10 +1590,13 @@ const reconcilePayments = async () => {
           amountMinor: refund.amountMinor,
         });
       } else {
+        stats.stale += 1;
         continue;
       }
-      await finalizeProviderRefundResult(refund, result, null, 'job:reconcile-payments');
-      if (['succeeded', 'failed'].includes(result.status)) stats.refunds += 1;
+      const finalized = await finalizeProviderRefundResult(refund, result, null, 'job:reconcile-payments');
+      stats.succeeded += 1;
+      if (['succeeded', 'failed'].includes(finalized && finalized.status)) stats.refunds += 1;
+      if (finalized && ['pending', 'requires_reconciliation'].includes(finalized.status)) stats.stale += 1;
     } catch (error) {
       if (isAmbiguousProviderError(error)) {
         await markRefundRequiresReconciliation(
@@ -1582,28 +1607,94 @@ const reconcilePayments = async () => {
         ).catch(() => {});
       }
       stats.errors += 1;
+      stats.failed += 1;
       logger.warn(`Refund reconciliation failed for ${refund.reference}: ${error.message}`);
     }
   }
 
-  // Repair succeeded payments whose booking/ledger side effects may have been
-  // interrupted by a crash. Ledger writes are deduplicated and the booking
-  // update is idempotent.
-  const recentSucceeded = await Payment.find({
-    status: 'succeeded',
-    refundedAmountMinor: 0,
-    paidAt: { $gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
-  }).limit(limit);
-
-  for (const payment of recentSucceeded) {
+  // Repair by the missing/mismatched ledger key rather than by a recent-status
+  // time window. applySucceededSideEffects is idempotent; older succeeded
+  // payments with a missing `charge:<id>` entry are found as well.
+  const chargeIssues = await financialIntegrityService.findPaymentChargeLedgerIssues({ limit });
+  for (const issue of chargeIssues.issues) {
+    stats.checked += 1;
     try {
-      await applySucceededSideEffects(payment, null, 'job:reconcile-payments');
+      if (issue.reason !== 'missing_ledger_entry') {
+        stats.failed += 1;
+        stats.stale += 1;
+        stats.errors += 1;
+        logger.warn(`Payment charge ledger mismatch for payment ${issue.resourceId}: ${issue.reason}`);
+        continue;
+      }
+      const payment = await Payment.findById(issue.resourceId);
+      if (!payment) throw new ApiError(httpStatus.NOT_FOUND, 'Payment not found', true, '', 'PAYMENT_NOT_FOUND');
+      if (payment.status === 'succeeded' && !payment.refundedAmountMinor) {
+        await applySucceededSideEffects(payment, null, 'job:reconcile-payments');
+      } else {
+        await ledgerService.recordCharge(payment, null);
+      }
       stats.repaired += 1;
+      stats.succeeded += 1;
     } catch (error) {
+      stats.failed += 1;
       stats.errors += 1;
-      logger.warn(`Payment side-effect repair failed for ${payment.reference}: ${error.message}`);
+      logger.warn(`Payment charge ledger repair failed for payment ${issue.resourceId}: ${error.message}`);
     }
   }
+
+  const refundIssues = await financialIntegrityService.findRefundLedgerIssues({ limit });
+  for (const issue of refundIssues.issues) {
+    stats.checked += 1;
+    try {
+      if (issue.reason !== 'missing_ledger_entry') {
+        stats.failed += 1;
+        stats.stale += 1;
+        stats.errors += 1;
+        logger.warn(`Refund ledger mismatch for refund ${issue.resourceId}: ${issue.reason}`);
+        continue;
+      }
+      const refund = await Refund.findById(issue.resourceId);
+      if (!refund) throw new ApiError(httpStatus.NOT_FOUND, 'Refund not found', true, '', 'REFUND_NOT_FOUND');
+      await ledgerService.recordRefund(refund, null);
+      stats.repaired += 1;
+      stats.succeeded += 1;
+    } catch (error) {
+      stats.failed += 1;
+      stats.errors += 1;
+      logger.warn(`Refund ledger repair failed for refund ${issue.resourceId}: ${error.message}`);
+    }
+  }
+
+  const payoutIssues = await financialIntegrityService.findPayoutLedgerIssues({ limit });
+  for (const issue of payoutIssues.issues) {
+    stats.checked += 1;
+    try {
+      if (issue.reason !== 'missing_ledger_entry') {
+        stats.failed += 1;
+        stats.stale += 1;
+        stats.errors += 1;
+        logger.warn(`Payout ledger mismatch for payout ${issue.resourceId}: ${issue.reason}`);
+        continue;
+      }
+      const payout = await Payout.findById(issue.resourceId);
+      if (!payout) throw new ApiError(httpStatus.NOT_FOUND, 'Payout not found', true, '', 'PAYOUT_NOT_FOUND');
+      await ledgerService.recordPayout(payout, null);
+      stats.repaired += 1;
+      stats.succeeded += 1;
+    } catch (error) {
+      stats.failed += 1;
+      stats.errors += 1;
+      logger.warn(`Payout ledger repair failed for payout ${issue.resourceId}: ${error.message}`);
+    }
+  }
+
+  const feeStats = await ledgerService.postProviderFees({ actor: null });
+  stats.providerFees = feeStats;
+  stats.checked += feeStats.checked;
+  stats.succeeded += Math.max(0, feeStats.checked - feeStats.failed);
+  stats.failed += feeStats.failed;
+  stats.errors += feeStats.errors;
+  stats.stale += feeStats.stale;
 
   return stats;
 };

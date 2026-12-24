@@ -14,6 +14,7 @@ const {
 const ApiError = require('../utils/ApiError');
 const { parseReconciliationCsv } = require('../utils/reconciliationCsv');
 const auditService = require('./audit.service');
+const ledgerService = require('./ledger.service');
 
 const PAYOUT_PROVIDER = { stripe: 'stripe_connect', paynow: 'paynow' };
 const SETTLED_PAYMENT = ['succeeded', 'partially_refunded', 'refunded'];
@@ -133,6 +134,7 @@ const importReport = async ({ payload, actor, requestId = null }) => {
     }
     throw error;
   }
+  await ledgerService.postProviderFees({ actor });
   await auditService.recordAuditSafe({
     action: 'reconciliation.imported',
     resourceType: 'settlement_report',

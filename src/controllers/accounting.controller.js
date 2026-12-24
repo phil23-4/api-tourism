@@ -1,7 +1,7 @@
 const httpStatus = require('http-status');
 const catchAsync = require('../utils/catchAsync');
 const ApiError = require('../utils/ApiError');
-const { exportService } = require('../services');
+const { exportService, financialIntegrityService } = require('../services');
 
 const assertAccountingKind = (kind) => {
   if (!String(kind || '').startsWith('accounting.')) {
@@ -71,4 +71,12 @@ const download = catchAsync(async (req, res, next) => {
   stream.pipe(res);
 });
 
-module.exports = { exporters, create, list, get, download };
+const integrity = catchAsync(async (req, res) => {
+  const report = await financialIntegrityService.runFinancialIntegrityReport({
+    currency: req.query.currency || null,
+    limit: req.query.limit,
+  });
+  res.status(httpStatus.OK).json({ status: 'success', report });
+});
+
+module.exports = { exporters, create, list, get, download, integrity };

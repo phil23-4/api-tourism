@@ -509,6 +509,28 @@ paths:
         '201':
           description: Credit note and updated invoice
 
+  /admin/accounting/integrity:
+    get:
+      summary: Run the read-only financial-integrity report
+      tags: [Finance]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: currency
+          schema:
+            type: string
+            enum: [USD, ZiG]
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: Financial integrity checks, issue counts, bounded issue samples, and payout availability breakdown
+
   /admin/accounting/exporters:
     get:
       summary: List accounting export kinds

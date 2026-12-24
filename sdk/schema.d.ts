@@ -113,7 +113,7 @@ export interface Payout {
 export interface LedgerEntry {
   id?: string;
   dedupeKey?: string;
-  type?: "charge" | "refund" | "payout" | "adjustment" | "promo_discount" | "gift_card_issue" | "gift_card_purchase" | "gift_card_reversal" | "gift_card_redeem" | "gift_card_refund" | "gift_card_void";
+  type?: "charge" | "refund" | "payout" | "adjustment" | "provider_fee" | "promo_discount" | "gift_card_issue" | "gift_card_purchase" | "gift_card_reversal" | "gift_card_redeem" | "gift_card_refund" | "gift_card_void";
   direction?: "in" | "out";
   account?: "platform_cash" | "operator_payable" | "customer_refund" | "operator_payout" | "gift_card_liability" | "promo_discount";
   amountMinor?: number;

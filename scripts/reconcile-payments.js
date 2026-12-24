@@ -5,7 +5,7 @@ const logger = require('../src/config/logger');
 const paymentService = require('../src/services/payment.service');
 const giftCardPurchaseService = require('../src/services/giftCardPurchase.service');
 const { withLock } = require('../src/utils/jobLock');
-const { recordJobSuccess, recordJobFailure } = require('../src/utils/jobHeartbeat');
+const { recordJobRun, recordJobFailure } = require('../src/utils/jobHeartbeat');
 
 const JOB_NAME = 'reconcile-payments';
 
@@ -17,9 +17,16 @@ const run = async () => {
   try {
     const outcome = await withLock(JOB_NAME, 15 * 60 * 1000, async () => {
       const giftCardOrders = await giftCardPurchaseService.reconcilePendingOrders();
-      const stats = { ...(await paymentService.reconcilePayments()), giftCardOrders };
-      await recordJobSuccess(JOB_NAME);
-      return stats;
+      const paymentStats = await paymentService.reconcilePayments();
+      const stats = { ...paymentStats, giftCardOrders };
+      const counts = {
+        checked: (paymentStats.checked || 0) + (giftCardOrders.checked || 0),
+        succeeded: (paymentStats.succeeded || 0) + (giftCardOrders.succeeded || 0),
+        failed: (paymentStats.failed || 0) + (giftCardOrders.failed || 0),
+        stale: (paymentStats.stale || 0) + (giftCardOrders.stale || 0),
+      };
+      await recordJobRun(JOB_NAME, { ...counts, summary: stats });
+      return { ...stats, itemCounts: counts };
     });
 
     if (!outcome.acquired) {
@@ -27,6 +34,9 @@ const run = async () => {
       return;
     }
     console.log(`Payment reconciliation complete: ${JSON.stringify(outcome.result)}`);
+    if (outcome.result.itemCounts && outcome.result.itemCounts.failed > 0) {
+      process.exitCode = 1;
+    }
   } catch (error) {
     await recordJobFailure(JOB_NAME, error).catch(() => {});
     throw error;

@@ -15,6 +15,7 @@ without the bearer token. Health and readiness stay unauthenticated at
 | Purge freshness | `purge-deleted` succeeds every 25 hours | Daily cron with one-hour slack |
 | Reconcile freshness | `reconcile-soft-deletes` succeeds every 75 minutes | 15-minute cadence with slack |
 | Payment reconcile freshness | `reconcile-payments` succeeds every 45 minutes | 5–15-minute cadence with slack |
+| Financial integrity freshness | `financial:integrity` succeeds every 14 hours | 6-hour cadence with slack |
 
 ## Metrics
 

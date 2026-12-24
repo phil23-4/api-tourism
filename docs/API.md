@@ -1419,18 +1419,18 @@ Admin (`managePayments`). Immutable ledger of charges (`in`), refunds and payout
 (`out`), and adjustments, newest first. Filters: `type`, `currency`, `direction`,
 `from`, `to`, `page`, `limit`. Returns `{ status, ledger: { results, page, …,
 totals } }` where `totals` has `chargesMinor`, `refundsMinor`, `payoutsMinor`,
-adjustment totals, and `netMinor` per currency. Ledger rows keep `createdAt` so
+`adjustmentsInMinor`, `adjustmentsOutMinor`, `providerFeesMinor`, and `netMinor`
+per currency. Ledger rows keep `createdAt` so
 operators can reconcile against provider settlement reports.
 
 The ledger also records `promo_discount`, `gift_card_issue`, `gift_card_purchase`,
-`gift_card_redeem`, `gift_card_refund`, and `gift_card_void` entries with the
-`promo_discount` and `gift_card_liability` accounts. `gift_card_purchase` is
-cash received for a public order and is kept separate from operating cash; the
-legacy `netMinor` summary uses only `charge`, `refund`, `payout`, and
-`adjustment`, while payout availability additionally accounts for gift-card
-cash/liability, provider fees, pending refunds, and open disputes. The additive
-`ledger.summary` report shows all categories
-separately.
+`gift_card_redeem`, `gift_card_refund`, `gift_card_void`,
+`gift_card_reversal`, and `provider_fee` entries. `gift_card_purchase` is cash
+received for a public order and is kept separate from operating cash; the
+`netMinor` summary uses `charge`, `refund`, `payout`, `adjustment`, and
+`provider_fee`, while payout availability additionally accounts for gift-card
+cash/liability, unposted fees, pending refunds, and open disputes. The additive
+`ledger.summary` report shows all categories separately.
 
 ## Refund endpoints
 
@@ -1473,14 +1473,15 @@ status `credited`, not `paid`.
 
 ## Payout endpoints
 
-Payouts pay guides/operators from the platform ledger. The available balance per
-currency is charges plus adjustments minus refunds and paid payouts, plus
-gift-card purchase cash minus outstanding active gift-card balances, minus
-imported provider fees, pending refunds, and not-yet-withdrawn dispute holds,
-with pending/processing payouts reserved. `stripe_connect` transfers execute
-through Stripe Connect; `manual` and `paynow` payouts stay pending until an
-operator settles them. Payout funds are reserved atomically in the creation
-transaction and re-checked before settlement.
+Payouts pay guides/operators from the platform ledger. Ledger cash is charges
+plus adjustments minus refunds, paid payouts, adjustments out, and posted
+provider fees. Payout availability adds gift-card purchase cash, subtracts cash
+reversals and outstanding active gift-card balances, then subtracts unposted
+provider fees, pending refunds, not-yet-withdrawn dispute holds, and
+pending/processing payouts. `stripe_connect` transfers execute through Stripe
+Connect; `manual` and `paynow` payouts stay pending until an operator settles
+them. Payout funds are reserved atomically in the creation transaction and
+re-checked before settlement.
 Open Stripe payment disputes hold the booking's `disputeHoldMinor`, block payouts
 for that booking, and post dispute debit/reinstatement adjustments. Partial
 transfer reversals set `status: "partially_reversed"` and
@@ -2143,7 +2144,10 @@ Status values are:
 
 `stale` and `never_run` jobs remain read-only here; the endpoint does not release
 locks or trigger work. Lock records with an expired `expiresAt` are reported as
-inactive until MongoDB's TTL monitor removes them.
+inactive until MongoDB's TTL monitor removes them. Financial jobs also expose
+`lastRunAt`, `lastRunStatus`, `itemsChecked`, `itemsSucceeded`, `itemsFailed`,
+`staleWorkCount`, and `lastRunSummary`; any failed item makes the run `failed`
+and leaves the job degraded rather than updating `lastSuccessAt`.
 
 ## Financial workflow endpoints
 
@@ -2271,9 +2275,10 @@ decrement the balance or write ledger rows twice.
 | GET | `/v1/admin/gift-card-orders/exceptions` | `giftcards.manage` | List open/resolved shortfalls; filter by `status` and `order` |
 | POST | `/v1/admin/gift-card-orders/exceptions/:exceptionId/resolve` | `giftcards.manage` | Record a resolution and audit the finance follow-up |
 
-Won chargeback restorations are not automated. Finance should handle a
-restored/reversed dispute with a manual adjustment and resolution record so the
-original reversal remains auditable.
+Dispute adjustments are automated: `charge.dispute.funds_withdrawn` debits the
+ledger and a won/closed dispute (or funds reinstated event) credits it back,
+idempotently by provider dispute id. Shortfall exceptions remain owner-visible
+for manual finance follow-up.
 
 ### Settlement reconciliation
 
@@ -2292,11 +2297,14 @@ original reversal remains auditable.
 
 Reports contain `payment`, `refund`, and `payout` rows with provider transaction
 id, amount, currency, settled/pending/reversed/failed status, and occurrence
-time. Import is idempotent by provider/period/checksum. A run reports
-`missing_local_record`, `amount_mismatch`, `currency_mismatch`,
-`status_mismatch`, `missing_ledger_entry`, and (optionally)
+time. Import is idempotent by provider/period/checksum and posts positive
+`feeMinor` rows to the ledger as `provider_fee` entries, deduplicated by provider
+transaction. A run reports `missing_local_record`, `amount_mismatch`,
+`currency_mismatch`, `status_mismatch`, `missing_ledger_entry`, and (optionally)
 `unreported_local_record` exceptions. Totals and difference are grouped by
-currency.
+currency. The scheduled payment reconciliation also scans missing/mismatched
+ledger keys for succeeded payments of any age, succeeded refunds, and paid
+payouts, and repairs missing delivery notifications and gift-card ledger keys.
 
 ### CSV reconciliation import
 
@@ -2354,9 +2362,18 @@ the key with different bytes returns `409 IDEMPOTENCY_KEY_REUSED`.
 | POST | `/v1/admin/invoices/:invoiceId/void` | `invoices.manage` | Void an invoice with no payments or credits |
 | POST | `/v1/admin/invoices/:invoiceId/credit-notes` | `invoices.manage` | Issue a credit note up to the uncredited invoice total |
 | GET | `/v1/admin/accounting/exporters` | `accounting.read` | List `accounting.*` export kinds |
+| GET | `/v1/admin/accounting/integrity` | `accounting.read` | Read-only financial-integrity report (optional `currency`, `limit`) |
 | GET/POST | `/v1/admin/accounting/exports` | `accounting.read` / `accounting.export` | List/queue accounting exports |
 | GET | `/v1/admin/accounting/exports/:exportId` | `accounting.read` | Inspect an accounting export job |
 | GET | `/v1/admin/accounting/exports/:exportId/download` | `accounting.export` | Download the generated file |
+
+`GET /v1/admin/accounting/integrity` returns a read-only report of payment
+received/refunded totals, booking paid/due/gift-card credit, gift-card balances
+and transactions, invoice totals and credit notes, ledger dedupe keys, and payout
+availability. `report.ok` is false when any check has issues and each check
+lists bounded issue samples with expected/actual values. Run the same report
+from the CLI with `yarn check:financial-integrity` (`--json` available); a
+nonzero exit means issues were found.
 
 Accounting exporters are `accounting.ledger`, `accounting.invoices`, and
 `accounting.credit-notes`, available as CSV or JSONL through the existing export
@@ -2367,10 +2384,11 @@ reduces the invoice's net paid amount, so a fully refunded invoice reports
 `credited` rather than `paid`. Voiding is permitted only before payments or credits.
 
 The `promo_discount`, `gift_card_issue`, `gift_card_purchase`,
-`gift_card_redeem`, `gift_card_refund`, `gift_card_void`, and
-`gift_card_reversal` ledger types are available to accounting exports. The legacy
-revenue analytics endpoint is unchanged; `ledger.summary` reports these
-movements separately without adding them to net operating cash.
+`gift_card_redeem`, `gift_card_refund`, `gift_card_void`,
+`gift_card_reversal`, and `provider_fee` ledger types are available to accounting
+exports. Provider settlement fees are posted once per provider transaction by
+the reconciliation job; the legacy revenue analytics endpoint is unchanged.
+`ledger.summary` reports these movements separately from operating cash.
 
 ### Traveller invoices and share links
 
@@ -2561,9 +2579,10 @@ currency and by period, with `points` (only periods with activity) and
 `totals` (zero when no movements match). Each bucket has three separate groups:
 
 - `cash`: `chargesMinor`, `refundsMinor`, `payoutsMinor`,
-  `adjustmentsInMinor`, `adjustmentsOutMinor`, and
+  `adjustmentsInMinor`, `adjustmentsOutMinor`, `providerFeesMinor`, and
   `netOperatingCashMinor = charges + adjustments in - refunds - payouts -
-  adjustments out`. This preserves the legacy operating-cash definition.
+  adjustments out - provider fees`. Provider fees are posted as `provider_fee`
+  ledger entries once per provider transaction.
 - `promotions`: `discountMinor` and `count` for `promo_discount` ledger
   entries. This is a non-cash contra-revenue memo and is not subtracted from
   `netOperatingCashMinor`.
