@@ -139,6 +139,7 @@ Runtime behavior:
 | `JWT_REFRESH_EXPIRATION_DAYS` | No | `30` | Refresh-token lifetime |
 | `JWT_RESET_PASSWORD_EXPIRATION_MINUTES` | No | `10` | Reset-password token lifetime |
 | `JWT_VERIFY_EMAIL_EXPIRATION_MINUTES` | No | `10` | Email-verification token lifetime |
+| `JWT_REFRESH_ROTATION_GRACE_SECONDS` | No | `10` | Bounded window for a simultaneous refresh loser to be distinguished from token reuse (0–300 seconds) |
 
 The same reset-password expiration is used for account-restore tokens. Tokens are
 `HS256`; changing `JWT_SECRET` invalidates every issued token. In production the

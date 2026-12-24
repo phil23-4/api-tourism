@@ -354,6 +354,8 @@ set in the environment.
    legacy schema. It
    refuses to proceed when duplicate user/target reviews exist, drops obsolete
    indexes, repairs partial tour locations, and builds the current indexes.
+   This also creates the AUTH-2 `tokens.rotatedTokens.tokenHash` history index;
+   the additive `rotatedTokens` default needs no data backfill.
    Startup also awaits `model.init()`, but the migration is required to drop
    legacy indexes.
    Then run `NODE_ENV=production yarn migrate:refunds` if the database contains

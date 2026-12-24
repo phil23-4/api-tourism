@@ -1,9 +1,9 @@
 # Production Readiness Remediation Plan
 
-Status: **Phase 0 (`BASE-1`), `FIN-1` through `FIN-5`, and `AUTH-1` implemented
-on 2026-12-24; FIN-5 staging/synthetic validation and cross-domain transaction
-coverage noted under FIN-1 remain pending; later work packages not started;
-overall launch verdict remains no-go.**
+Status: **Phase 0 (`BASE-1`), `FIN-1` through `FIN-5`, `AUTH-1`, and `AUTH-2`
+implemented on 2026-12-24; FIN-5 staging/synthetic validation and cross-domain
+transaction coverage noted under FIN-1 remain pending; later work packages not
+started; overall launch verdict remains no-go.**
 
 Baseline: `4413da4` (merged into `origin/master` by PR #51), assessed
 2026-12-24. See [PRODUCTION_READINESS.md](./PRODUCTION_READINESS.md) for the
@@ -309,19 +309,22 @@ assignment; these tests fail on the baseline.
 
 ### AUTH-2 — Atomic session rotation and revocation
 
+Status: **Implemented** — see
+[AUTH_2_IMPLEMENTATION.md](./AUTH_2_IMPLEMENTATION.md).
+
 Current failure: refresh validates the token and then upserts the session by ID;
 a refresh can recreate a concurrently revoked session. Concurrent refreshes can
 also revoke every session through reuse detection.
 
-- [ ] Create a session row only at login/MFA completion. Rotation must claim the
+- [x] Create a session row only at login/MFA completion. Rotation must claim the
       existing row atomically using the presented token plus user/type/expiry
       predicates and must never upsert.
-- [ ] Issue tokens only when the atomic claim wins. Add a per-family token
+- [x] Issue tokens only when the atomic claim wins. Add a per-family token
       history or bounded grace rule so a legitimate simultaneous refresh is
       distinguishable from reuse of a revoked token.
-- [ ] Keep access tokens tied to the session row, so revocation invalidates
+- [x] Keep access tokens tied to the session row, so revocation invalidates
       them immediately.
-- [ ] Add tests for refresh versus logout/session delete, refresh versus admin
+- [x] Add tests for refresh versus logout/session delete, refresh versus admin
       revoke, two concurrent refreshes, and a genuinely reused old token.
 
 **Exit:** a revoked session cannot be recreated; at most one concurrent refresh
@@ -681,3 +684,16 @@ rights resolver. `user.role_changed` audit events record effective before/after
 snapshots including both catalogues. The built-in `admin` role is now the full
 superset of both catalogues so it remains able to manage every role under the
 subset rule.
+
+### 2026-12-24 — AUTH-2 atomic session rotation and revocation
+
+Detailed implementation notes and verification results are in
+[AUTH_2_IMPLEMENTATION.md](./AUTH_2_IMPLEMENTATION.md).
+
+Refresh now atomically claims the existing session row using the presented
+token plus user/type/expiry/blacklist predicates and never upserts. Sessions are
+created only at login/MFA completion. A bounded hashed rotation history plus
+`JWT_REFRESH_ROTATION_GRACE_SECONDS` separates simultaneous-refresh losers from
+post-grace reuse; reuse revokes only the affected session family. Added races
+against logout and admin revocation, concurrent refresh, reuse, and access-token
+session-linkage coverage.

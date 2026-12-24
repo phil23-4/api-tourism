@@ -101,17 +101,13 @@ const isTokenPasswordCurrent = (token, user) => {
   return payload.pwdAt === currentPasswordChangedAt;
 };
 
-/**
- * Generate auth tokens
- * @param {User} user
- * @param {Object} [context] - Session context (sessionId, userAgent, ipAddress)
- * @returns {Promise<Object>}
- */
-const generateAuthTokens = async (user, context = {}) => {
-  const sessionPolicy = await securityPolicyService.getSessionPolicy();
+const ROTATION_HISTORY_LIMIT = 10;
+
+const hashToken = (token) => crypto.createHash('sha256').update(token).digest('hex');
+
+const buildAuthTokens = (user, sessionId, sessionPolicy) => {
   const accessTokenExpires = moment().add(sessionPolicy.accessTokenMinutes, 'minutes');
   const refreshTokenExpires = moment().add(sessionPolicy.refreshTokenDays, 'days');
-  const sessionId = context.sessionId || new mongoose.Types.ObjectId();
   const sid = sessionId.toString();
   const accessToken = generateToken(user.id, accessTokenExpires, tokenTypes.ACCESS, undefined, user.passwordChangedAt, {
     sid,
@@ -119,55 +115,177 @@ const generateAuthTokens = async (user, context = {}) => {
   const refreshToken = generateToken(user.id, refreshTokenExpires, tokenTypes.REFRESH, undefined, user.passwordChangedAt, {
     sid,
   });
-
-  // Refresh rotation reuses the same session document so the session list and
-  // access-token linkage stay stable across token refreshes.
-  await Token.findOneAndUpdate(
-    { _id: sessionId },
-    {
-      $set: {
-        token: refreshToken,
-        user: user.id,
-        expires: refreshTokenExpires.toDate(),
-        type: tokenTypes.REFRESH,
-        blacklisted: false,
-        userAgent: context.userAgent || null,
-        ipAddress: context.ipAddress || null,
-        lastUsedAt: new Date(),
-      },
+  return {
+    tokens: {
+      access: { token: accessToken, expires: accessTokenExpires.toDate() },
+      refresh: { token: refreshToken, expires: refreshTokenExpires.toDate() },
     },
-    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
-  );
+    refreshExpires: refreshTokenExpires,
+  };
+};
 
-  if (sessionPolicy.maxActiveSessions > 0) {
-    const activeSessions = await Token.find({
+const enforceMaxActiveSessions = async (userId, sessionId, sessionPolicy) => {
+  if (sessionPolicy.maxActiveSessions <= 0) return;
+  const activeSessions = await Token.find({
+    user: userId,
+    type: tokenTypes.REFRESH,
+    expires: { $gt: new Date() },
+  })
+    .sort({ lastUsedAt: -1, createdAt: -1 })
+    .select('_id')
+    .lean();
+  const keepOthers = Math.max(0, sessionPolicy.maxActiveSessions - 1);
+  const stale = activeSessions
+    .filter((active) => String(active._id) !== String(sessionId))
+    .slice(keepOthers)
+    .map((active) => active._id);
+  if (stale.length) {
+    await Token.deleteMany({ _id: { $in: stale }, user: userId, type: tokenTypes.REFRESH });
+  }
+};
+
+/**
+ * Create a new refresh-token session and its access token. This is the login /
+ * MFA-completion path: only here is a session row created.
+ * @param {User} user
+ * @param {Object} [context] - Session context (userAgent, ipAddress)
+ * @returns {Promise<Object>}
+ */
+const generateAuthTokens = async (user, context = {}) => {
+  const sessionPolicy = await securityPolicyService.getSessionPolicy();
+  const sessionId = new mongoose.Types.ObjectId();
+  const { tokens, refreshExpires } = buildAuthTokens(user, sessionId, sessionPolicy);
+  await Token.create({
+    _id: sessionId,
+    token: tokens.refresh.token,
+    user: user.id,
+    expires: refreshExpires.toDate(),
+    type: tokenTypes.REFRESH,
+    blacklisted: false,
+    userAgent: context.userAgent || null,
+    ipAddress: context.ipAddress || null,
+    lastUsedAt: new Date(),
+  });
+  await enforceMaxActiveSessions(user.id, sessionId, sessionPolicy);
+  return tokens;
+};
+
+/**
+ * Verify a refresh JWT without treating a missing row as invalid yet. The
+ * caller uses the signed payload to tell a revoked/reused family apart from a
+ * session row that was concurrently deleted.
+ * @param {string} refreshToken
+ * @returns {Object}
+ */
+const verifyRefreshToken = (refreshToken) => {
+  const payload = jwt.verify(refreshToken, config.jwt.secret, getVerifyOptions());
+  if (payload.type !== tokenTypes.REFRESH || !payload.sub) throw new Error('Invalid refresh token');
+  return payload;
+};
+
+const tokensMatch = (storedToken, presentedToken) => {
+  if (typeof storedToken !== 'string' || typeof presentedToken !== 'string') return false;
+  const stored = Buffer.from(storedToken);
+  const presented = Buffer.from(presentedToken);
+  return stored.length === presented.length && crypto.timingSafeEqual(stored, presented);
+};
+
+/**
+ * Find the live session for a verified refresh JWT without putting the
+ * request-supplied token into a database filter. App tokens have a verified
+ * `sid`; legacy tokens without one fall back to checking the user's active
+ * sessions in application code.
+ * @param {{sub: string, sid?: string}} payload
+ * @param {string} refreshToken
+ * @returns {Promise<Token|null>}
+ */
+const findRefreshSession = async (payload, refreshToken) => {
+  const filter = {
+    user: payload.sub,
+    type: tokenTypes.REFRESH,
+    blacklisted: false,
+    expires: { $gt: new Date() },
+  };
+  if (payload.sid) {
+    const session = await Token.findOne({ ...filter, _id: payload.sid });
+    return session && tokensMatch(session.token, refreshToken) ? session : null;
+  }
+  const sessions = await Token.find(filter).sort({ lastUsedAt: -1, createdAt: -1 }).limit(100);
+  return sessions.find((session) => tokensMatch(session.token, refreshToken)) || null;
+};
+
+/**
+ * Atomically claim an existing session row by replacing its current refresh
+ * token. The filter carries the presented token plus user/type/expiry
+ * predicates and the update never upserts, so a revoked or deleted session
+ * cannot be recreated by a racing refresh.
+ * @param {User} user
+ * @param {Token} session - server-loaded session snapshot
+ * @param {Object} [context]
+ * @returns {Promise<Object|null>} null when the atomic claim lost
+ */
+const rotateAuthTokens = async (user, session, context = {}) => {
+  const sessionPolicy = await securityPolicyService.getSessionPolicy();
+  const now = new Date();
+  const currentToken = session.token;
+  const { tokens, refreshExpires } = buildAuthTokens(user, session._id, sessionPolicy);
+  const claimed = await Token.findOneAndUpdate(
+    {
+      _id: session._id,
+      token: currentToken,
       user: user.id,
       type: tokenTypes.REFRESH,
-      expires: { $gt: new Date() },
-    })
-      .sort({ lastUsedAt: -1, createdAt: -1 })
-      .select('_id')
-      .lean();
-    const keepOthers = Math.max(0, sessionPolicy.maxActiveSessions - 1);
-    const stale = activeSessions
-      .filter((active) => String(active._id) !== sid)
-      .slice(keepOthers)
-      .map((active) => active._id);
-    if (stale.length) {
-      await Token.deleteMany({ _id: { $in: stale }, user: user.id, type: tokenTypes.REFRESH });
-    }
-  }
+      blacklisted: false,
+      expires: { $gt: now },
+    },
+    {
+      $set: {
+        token: tokens.refresh.token,
+        expires: refreshExpires.toDate(),
+        userAgent: context.userAgent || null,
+        ipAddress: context.ipAddress || null,
+        lastUsedAt: now,
+      },
+      $push: {
+        rotatedTokens: {
+          $each: [{ tokenHash: hashToken(currentToken), rotatedAt: now }],
+          $slice: -ROTATION_HISTORY_LIMIT,
+        },
+      },
+    },
+    { returnDocument: 'after' }
+  );
+  if (!claimed) return null;
+  await enforceMaxActiveSessions(user.id, session._id, sessionPolicy);
+  return tokens;
+};
 
-  return {
-    access: {
-      token: accessToken,
-      expires: accessTokenExpires.toDate(),
-    },
-    refresh: {
-      token: refreshToken,
-      expires: refreshTokenExpires.toDate(),
-    },
-  };
+/**
+ * Find a session whose bounded rotation history contains the presented token.
+ * @param {string} refreshToken
+ * @param {{sub: string}} payload
+ * @returns {Promise<{sessionId: ObjectId, rotatedAt: Date}|null>}
+ */
+const findRotatedRefreshSession = async (refreshToken, payload) => {
+  const tokenHash = hashToken(refreshToken);
+  const session = await Token.findOne({
+    user: payload.sub,
+    type: tokenTypes.REFRESH,
+    'rotatedTokens.tokenHash': tokenHash,
+  })
+    .select('_id rotatedTokens')
+    .lean();
+  if (!session) return null;
+  const rotation = (session.rotatedTokens || []).find((entry) => entry.tokenHash === tokenHash);
+  if (!rotation) return null;
+  return { sessionId: session._id, rotatedAt: rotation.rotatedAt };
+};
+
+const isWithinRefreshRotationGrace = (rotatedAt, now = new Date()) => {
+  if (!rotatedAt) return false;
+  const graceMs = Number(config.jwt.refreshRotationGraceSeconds) * 1000;
+  const ageMs = now.getTime() - new Date(rotatedAt).getTime();
+  return ageMs >= 0 && ageMs <= graceMs;
 };
 
 /**
@@ -236,7 +354,12 @@ module.exports = {
   saveToken,
   verifyToken,
   isTokenPasswordCurrent,
+  verifyRefreshToken,
+  findRefreshSession,
   generateAuthTokens,
+  rotateAuthTokens,
+  findRotatedRefreshSession,
+  isWithinRefreshRotationGrace,
   generateResetPasswordToken,
   generateAccountRestoreToken,
   verifyAccountRestoreToken,

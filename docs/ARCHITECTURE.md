@@ -186,7 +186,7 @@ erDiagram
 | --- | --- | --- |
 | `users` | Accounts and roles | `username` unique, `email` unique/indexed, `password` hashed (bcrypt, cost 8), `role` (`user`/`guide`/`leadGuide`/`admin`), `profile` ref, `isEmailVerified`, `active` (private), soft-delete fields |
 | `profiles` | Personal/contact data | `user` unique ref, `personal_info`, `contact_details`, `emergency_contacts`, `photo`, `profile_status` (private), soft-delete fields |
-| `tokens` | Refresh sessions plus reset/verify/restore tokens | `token` indexed, `type`, `expires` with TTL index, `blacklisted`, session `userAgent`/`ipAddress`/`lastUsedAt` (the token `_id` is the `sid` claim on access and refresh JWTs) |
+| `tokens` | Refresh sessions plus reset/verify/restore tokens | `token` indexed, `type`, `expires` with TTL index, `blacklisted`, session `userAgent`/`ipAddress`/`lastUsedAt`, and bounded `rotatedTokens` token-hash/rotation-time history indexed by hash (the token `_id` is the `sid` claim on access and refresh JWTs) |
 | `destinations` | Top-level places | `name` unique, `slug` indexed, `location` 2dsphere, `cover`, `keywords`, soft-delete fields |
 | `attractions` | Places within destinations | `attractionName` unique, `slug` indexed, `location` 2dsphere, `highlightSpots`, images, `destination` ref |
 | `tours` | Guided experiences | `name` unique, `slug`, `price` + `ratingsAverage` compound index, `location` 2dsphere, `locations`, `guides` refs, `attraction` ref, `secretTour` (private/select false) |
@@ -248,7 +248,15 @@ Model conventions:
   never exceeds the actor's effective rights. The built-in `admin` role is the
   union of both catalogues.
 - **Token storage** is required for refresh tokens so that logout and password
-  changes can revoke sessions. Access tokens are stateless.
+  changes can revoke sessions. Access tokens carry `sid` and are checked against
+  the live session row on every request, so they are not stateless.
+- **Refresh rotation** creates a session row only at login/MFA completion.
+  Refresh atomically claims the existing row by its current token plus
+  user/type/expiry/blacklist predicates and never upserts, so logout or an admin
+  revoke cannot be undone by a racing refresh. A bounded `rotatedTokens` hash
+  history plus `JWT_REFRESH_ROTATION_GRACE_SECONDS` separates a simultaneous
+  refresh loser (401, no revocation) from actual replay after the grace window
+  (revokes only that session family).
 
 ## Soft delete and restore
 
