@@ -140,8 +140,10 @@ yarn install
 cp .env.example .env
 #    set MONGODB_URL, MONGODB_TEST_URL, JWT_SECRET (yarn dev sets NODE_ENV)
 
-# 3. Start MongoDB (skip if using Atlas)
-docker run --rm -p 27017:27017 --name zim-mongo mongo:7
+# 3. Start a single-node MongoDB 7 replica set (skip if using Atlas)
+docker run --rm -d -p 27017:27017 --name zim-mongo mongo:7 --replSet rs0 --bind_ip_all
+docker exec zim-mongo mongosh --quiet \
+  --eval 'rs.initiate({_id: "rs0", members: [{_id: 0, host: "127.0.0.1:27017"}]})'
 
 # 4. Optional: load the Zimbabwe demo dataset
 NODE_ENV=development yarn seed:zimbabwe
@@ -217,8 +219,8 @@ at startup. Only a few variables are required:
 ```bash
 # NODE_ENV is supplied by the run command (yarn dev, yarn test, PM2)
 PORT=3000
-MONGODB_URL=mongodb://127.0.0.1:27017/zim_tourism
-MONGODB_TEST_URL=mongodb://127.0.0.1:27017/zim_tourism_test
+MONGODB_URL=mongodb://127.0.0.1:27017/zim_tourism?replicaSet=rs0
+MONGODB_TEST_URL=mongodb://127.0.0.1:27017/zim_tourism_test?replicaSet=rs0
 JWT_SECRET=change-me-to-a-long-random-string
 ```
 
@@ -324,17 +326,24 @@ have reviews (their reviews are retained). Every action is recorded in
 ## Testing
 
 ```bash
-MONGODB_TEST_URL=mongodb://127.0.0.1:27017/zim_tourism_test yarn test
+MONGODB_TEST_URL='mongodb://127.0.0.1:27017/zim_tourism_test?replicaSet=rs0' \
+  JWT_SECRET=test-secret yarn test
 ```
 
 - Tests run serially with open-handle detection and wipe the test database between
   cases.
+- Jest ignores the repository-root `.env` and points `DOTENV_CONFIG_PATH` at an
+  empty fixture, so test settings come from explicit environment variables and
+  cannot accidentally use local production configuration.
+- Tests require a MongoDB replica set; the transaction harness commits and
+  rolls back a multi-document transaction before the integration suite runs.
 - The suite refuses to run unless `NODE_ENV=test` and the database name ends with
   `_test` (it falls back to `MONGODB_URL` only when that name is also a test
   database); it can never delete development or production data.
 - Integration tests use Supertest against the exported Express app; unit tests
   cover plugins, middlewares, and services.
-- CI runs the same command on Node 26 with a MongoDB 7 service.
+- CI runs the same command on Node 26 with an initialised MongoDB 7 replica-set
+  service.
 
 See [CONTRIBUTING.md#testing](CONTRIBUTING.md#testing) for conventions.
 

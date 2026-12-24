@@ -45,8 +45,10 @@ yarn install
 cp .env.example .env
 # edit .env: MONGODB_URL, MONGODB_TEST_URL, JWT_SECRET, SMTP, Cloudinary
 
-# 3. Start MongoDB (or point MONGODB_URL at Atlas)
-docker run --rm -p 27017:27017 --name zim-mongo mongo:7
+# 3. Start a single-node MongoDB 7 replica set (or point MONGODB_URL at Atlas)
+docker run --rm -d -p 27017:27017 --name zim-mongo mongo:7 --replSet rs0 --bind_ip_all
+docker exec zim-mongo mongosh --quiet \
+  --eval 'rs.initiate({_id: "rs0", members: [{_id: 0, host: "127.0.0.1:27017"}]})'
 
 # 4. Optional: load demo content
 NODE_ENV=development yarn seed:zimbabwe
@@ -67,8 +69,11 @@ TOKEN=$(curl -s -X POST http://localhost:3000/v1/auth/login \
 curl -s "http://localhost:3000/v1/tours?limit=2" -H "Authorization: Bearer $TOKEN"
 ```
 
-For tests, create a separate database whose name ends in `_test` and set
-`MONGODB_TEST_URL`; the harness refuses any other database.
+For tests, use a separate replica set and a database whose name ends in `_test`,
+then set `MONGODB_TEST_URL` with `?replicaSet=rs0`; the harness refuses any other
+database and verifies transaction support. Jest ignores the repository-root
+`.env`, so pass the test URL and `JWT_SECRET` in the process environment (or use
+`yarn docker:test`).
 
 ## Running the service
 
