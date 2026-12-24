@@ -4,7 +4,7 @@ const app = require('../../src/app');
 const setupTestDB = require('../utils/setupTestDB');
 const { AuditEvent, Role } = require('../../src/models');
 const roleService = require('../../src/services/role.service');
-const { PERMISSIONS } = require('../../src/config/permissions');
+const { PERMISSIONS, legacyRights } = require('../../src/config/permissions');
 const { insertUsers, userOne, admin } = require('../fixtures/user.fixture');
 const { userOneAccessToken, adminAccessToken } = require('../fixtures/token.fixture');
 
@@ -19,7 +19,9 @@ describe('Roles and permission enforcement', () => {
     expect(roles.map((role) => role.key)).toEqual(['admin', 'guide', 'leadGuide', 'user']);
     expect(roles.every((role) => role.isSystem)).toBe(true);
     const adminRole = roles.find((role) => role.key === 'admin');
-    expect(adminRole.permissions).toEqual(expect.arrayContaining(['approvals.decide', 'exports.create', ...PERMISSIONS]));
+    expect(adminRole.permissions).toEqual(
+      expect.arrayContaining(['approvals.decide', 'exports.create', ...PERMISSIONS, ...legacyRights])
+    );
     expect(adminRole.permissions).toEqual(expect.arrayContaining(['manageUsers', 'managePayments']));
   });
 

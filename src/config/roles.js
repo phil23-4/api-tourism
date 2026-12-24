@@ -1,11 +1,14 @@
 const { PERMISSIONS } = require('./permissions');
 
 // These are the rights the existing routes check. They are retained while
-// those routes migrate to the granular permission catalogue. `admin` also
-// receives every granular permission by default.
+// those routes migrate to the granular permission catalogue. `admin` is the
+// full effective-rights superset (every legacy right and every granular
+// permission) so role grant/manage subset checks remain closed.
 const legacyRoleRights = {
   user: ['viewAttractions', 'createReview', 'manageReviews', 'deleteReview', 'manageUser'],
   admin: [
+    'viewAttractions',
+    'createReview',
     'getUsers',
     'manageUser',
     'manageUsers',
@@ -16,6 +19,7 @@ const legacyRoleRights = {
     'manageTours',
     'manageBookings',
     'managePayments',
+    'manageGuides',
   ],
   guide: ['viewAttractions', 'createReview', 'manageUser', 'manageTours'],
   leadGuide: ['viewAttractions', 'createReview', 'manageUser', 'manageTours', 'manageGuides'],

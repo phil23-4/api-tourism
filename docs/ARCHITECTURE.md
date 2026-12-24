@@ -239,9 +239,14 @@ Model conventions:
   access tokens without a denylist.
 - **Deactivated or deleted users** fail authentication because the user lookup is
   scoped to active, non-deleted records.
-- **Authorization** is a rights check in `middlewares/auth.js` against
-  `config/roles.js`. Routes with a `:userId` parameter additionally let a caller
-  through for their own ID; ownership is then enforced by controllers/services.
+- **Authorization** is an effective-rights check in `middlewares/auth.js`
+  against the union of built-in role defaults, stored granular permissions, and
+  legacy rights resolved by `role.service.js`. Routes with a `:userId` parameter
+  additionally let a caller through for their own ID; ownership is then enforced
+  by controllers/services. The same union is used by `authorize()`, role grant
+  and manage comparisons, and `GET /v1/users/me/permissions`; role assignment
+  never exceeds the actor's effective rights. The built-in `admin` role is the
+  union of both catalogues.
 - **Token storage** is required for refresh tokens so that logout and password
   changes can revoke sessions. Access tokens are stateless.
 

@@ -5,6 +5,7 @@ const setupTestDB = require('../utils/setupTestDB');
 const { AuditEvent, Profile, RestoreRequest, Review, ReviewReport, Token, Tour, User } = require('../../src/models');
 const { tokenTypes } = require('../../src/config/tokens');
 const { emailService } = require('../../src/services');
+const roleService = require('../../src/services/role.service');
 const { userOne, userTwo, admin, adminTwo, insertUsers } = require('../fixtures/user.fixture');
 const {
   userOneAccessToken,
@@ -115,7 +116,15 @@ describe('Admin routes', () => {
         .expect(httpStatus.UNAUTHORIZED);
       expect(await Token.countDocuments({ user: userOne._id, type: tokenTypes.REFRESH })).toBe(0);
       const event = await AuditEvent.findOne({ action: 'user.role_changed', resourceId: userOne._id });
-      expect(event.metadata).toMatchObject({ fromRole: 'user', toRole: 'guide', sessionsRevoked: 1 });
+      const effectiveBefore = await roleService.getEffectivePermissions({ _id: userOne._id, role: 'user' });
+      const effectiveAfter = await roleService.getEffectivePermissions({ _id: userOne._id, role: 'guide' });
+      expect(event.metadata).toMatchObject({
+        fromRole: 'user',
+        toRole: 'guide',
+        sessionsRevoked: 1,
+        effectiveBefore,
+        effectiveAfter,
+      });
     });
 
     test('prevents a user from promoting themselves', async () => {

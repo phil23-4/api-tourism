@@ -1,7 +1,7 @@
 const httpStatus = require('http-status');
 const { Role, User } = require('../models');
 const { roleRights, builtInRoleDefinitions } = require('../config/roles');
-const { permissions, permissionGroups, PERMISSION_SET, legacyRights } = require('../config/permissions');
+const { permissions, permissionGroups, PERMISSION_SET, legacyRights, isKnownPermission } = require('../config/permissions');
 const ApiError = require('../utils/ApiError');
 
 const builtInRoles = new Map(builtInRoleDefinitions.map((definition) => [definition.key, definition]));
@@ -73,16 +73,20 @@ const actorPermissions = async (actor) => {
   return getUserPermissions(actor);
 };
 
+const missingEffectiveRights = async (actor, targetPermissions) => {
+  const granted = await actorPermissions(actor);
+  return [...new Set(targetPermissions)]
+    .filter((permission) => isKnownPermission(permission))
+    .filter((permission) => !granted.has(permission));
+};
+
 const assertActorCanGrant = async (actor, targetPermissions) => {
   if (!actor) return;
-  const granted = await actorPermissions(actor);
-  const missing = targetPermissions
-    .filter((permission) => PERMISSION_SET.has(permission))
-    .filter((permission) => !granted.has(permission));
+  const missing = await missingEffectiveRights(actor, targetPermissions);
   if (missing.length) {
     throw new ApiError(
       httpStatus.FORBIDDEN,
-      'You cannot grant permissions you do not hold',
+      'You cannot grant rights you do not hold',
       true,
       '',
       'ROLE_PERMISSION_ESCALATION'
@@ -92,14 +96,11 @@ const assertActorCanGrant = async (actor, targetPermissions) => {
 
 const assertActorCanManage = async (actor, targetPermissions) => {
   if (!actor) return;
-  const granted = await actorPermissions(actor);
-  const missing = targetPermissions
-    .filter((permission) => PERMISSION_SET.has(permission))
-    .filter((permission) => !granted.has(permission));
+  const missing = await missingEffectiveRights(actor, targetPermissions);
   if (missing.length) {
     throw new ApiError(
       httpStatus.FORBIDDEN,
-      'You cannot manage a role with permissions you do not hold',
+      'You cannot manage a role with rights you do not hold',
       true,
       '',
       'ROLE_PERMISSION_ESCALATION'
@@ -243,14 +244,14 @@ const updateRole = async (key, updates = {}, actor = null) => {
   if (role.isSystem) {
     throw new ApiError(httpStatus.CONFLICT, 'Built-in roles are immutable', true, '', 'SYSTEM_ROLE_IMMUTABLE');
   }
-  await assertActorCanManage(actor, role.permissions || []);
-  const nextPermissions =
-    updates.permissions === undefined ? role.permissions || [] : normalizePermissions(updates.permissions);
+  const currentPermissions = [...(await getGrantedPermissions(key))];
+  await assertActorCanManage(actor, currentPermissions);
+  const nextPermissions = updates.permissions === undefined ? currentPermissions : normalizePermissions(updates.permissions);
   await assertActorCanGrant(actor, nextPermissions);
   await assertLastRoleManagerRemains({
     editingKey: key,
     nextPermissions,
-    hadManagerAccess: roleCanManageRoles(role.permissions || []),
+    hadManagerAccess: roleCanManageRoles(currentPermissions),
   });
   if (updates.name !== undefined) role.name = updates.name;
   if (updates.description !== undefined) role.description = updates.description;
@@ -270,7 +271,7 @@ const deleteRole = async (key, actor = null) => {
   if (role.isSystem) {
     throw new ApiError(httpStatus.CONFLICT, 'Built-in roles cannot be deleted', true, '', 'SYSTEM_ROLE_IMMUTABLE');
   }
-  await assertActorCanManage(actor, role.permissions || []);
+  await assertActorCanManage(actor, [...(await getGrantedPermissions(key))]);
   const assigned = await User.exists({ role: key });
   if (assigned) {
     throw new ApiError(httpStatus.CONFLICT, 'Role is assigned to users', true, '', 'ROLE_IN_USE');

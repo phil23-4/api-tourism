@@ -125,8 +125,8 @@ listed rights; the role/right mapping lives in `src/config/roles.js`.
 
 | Right | `user` | `guide` | `leadGuide` | `admin` | Used by |
 | --- | :---: | :---: | :---: | :---: | --- |
-| `viewAttractions` | ✓ | ✓ | ✓ | — | No route currently requires it |
-| `createReview` | ✓ | ✓ | ✓ | — | Creating reviews |
+| `viewAttractions` | ✓ | ✓ | ✓ | ✓ | No route currently requires it |
+| `createReview` | ✓ | ✓ | ✓ | ✓ | Creating reviews |
 | `manageReviews` | ✓ | — | — | ✓ | Reading/updating reviews, `GET /users/me/reviews` |
 | `deleteReview` | ✓ | — | — | ✓ | Deleting reviews |
 | `manageUser` | ✓ | ✓ | ✓ | ✓ | Own profile, `/users/me`, deactivation |
@@ -137,14 +137,16 @@ listed rights; the role/right mapping lives in `src/config/roles.js`.
 | `manageTours` | — | ✓ | ✓ | ✓ | Tour writes |
 | `manageBookings` | — | — | — | ✓ | Booking confirm/complete/no-show and admin booking access |
 | `managePayments` | — | — | — | ✓ | Payment capture/refund, ledger, and payout administration |
-| `manageGuides` | — | — | ✓ | — | Reserved; no routes yet |
+| `manageGuides` | — | — | ✓ | ✓ | Reserved; no routes yet |
 
 Notes:
 
 - `auth()` with no arguments means "any authenticated user" and is not
   role-restricted.
-- Admins **cannot** create reviews (they lack `createReview`) and cannot edit
-  another user's review (the service requires the original author).
+- Admins hold every granular permission and every legacy right. They can create
+  reviews under the same completed-booking eligibility rules as other authors,
+  but cannot edit another user's review (the service requires the original
+  author).
 - Guides and lead guides cannot read, update, or delete reviews (they lack
   `manageReviews` and `deleteReview`); they can only create them. Users can read
   all reviews and update/delete their own.
@@ -169,6 +171,14 @@ the granular permission catalogue; legacy rights remain on the built-in roles
 while older routes migrate. Unlike `auth()`, `authorize()` never grants access
 because the caller's id matches a `:userId` parameter; ownership stays an
 explicit service-layer check.
+
+Effective access is the union of granular permissions and legacy rights from the
+same role resolver used by route authorization. Role assignment/removal and
+custom-role create/update compare that entire union: the actor must hold every
+right the target role has (or had, for removal), including legacy route rights.
+A manager cannot obtain a right through role assignment that they do not already
+hold. The built-in `admin` role is the full superset of both catalogues so it can
+still manage every built-in and custom role.
 
 The `operational-data` group includes `bookings.read`, `payments.read`,
 `payouts.read`, `people.read`, and `reviews.read`. These are domain read grants
@@ -1691,13 +1701,14 @@ Rules:
 - Deleting a tour or attraction cascades to its reviews. Reviews whose **author**
   is deleted remain readable; the author falls back to
   `authorSnapshot.username`, then `"Deleted user"`.
-- Admins cannot create reviews and cannot edit other users' reviews.
+- Admins can create reviews under the same booking eligibility rules, but
+  cannot edit other users' reviews; they can delete or moderate any review.
 - Reporting is available to any authenticated non-author. Moderating (hiding or
   restoring) a review is admin-only.
 
 ### `POST /v1/tours/:tourId/reviews`, `POST /v1/attractions/:attractionId/reviews`, or `POST /v1/reviews`
 
-`createReview` (user, guide, leadGuide). The target can come from the URL or from
+`createReview` (user, guide, leadGuide, admin). The target can come from the URL or from
 `tour`/`attraction` in the body when using the flat route.
 
 | Body field | Type | Rules |
@@ -1902,7 +1913,10 @@ Audit actions include `content.deleted`, `content.restored`, `content.purged`,
 `refund.*`, `payout.*`, and `payout_account.*`.
 Records expire via a TTL index using the policy's `audit.retentionDays`
 (default `AUDIT_RETENTION_DAYS`, 365). Changing the policy recalculates
-`expireAt` for existing events relative to their `createdAt`.
+`expireAt` for existing events relative to their `createdAt`. A
+`user.role_changed` event records `effectiveBefore` and `effectiveAfter`
+snapshots (including both `permissions` and legacy `rights`) alongside
+`fromRole`, `toRole`, and `sessionsRevoked`.
 
 ## Admin endpoints
 
@@ -2680,9 +2694,12 @@ exports worker completes. Creating the export is itself audited.
 | PATCH | `/v1/admin/roles/:roleKey` | `roles.manage` | Rename or change permissions of a custom role |
 | DELETE | `/v1/admin/roles/:roleKey` | `roles.manage` | Delete an unassigned custom role |
 
-Built-in roles are immutable. A manager cannot grant or manage permissions they
-do not hold, and cannot remove the last role manager. Assign roles with
-`PATCH /v1/users/:userId/role`, which also revokes the target's sessions.
+Built-in roles are immutable. A manager cannot grant or manage any granular or
+legacy right they do not hold, including removing a role with broader effective
+rights, and cannot remove the last role manager. Assign roles with
+`PATCH /v1/users/:userId/role`, which records effective before/after access and
+revokes the target's sessions. Creating a user with a role uses the same grant
+check.
 
 ## Route mounting and aliases
 
@@ -2728,8 +2745,9 @@ These are current behaviors worth knowing before integrating:
 2. **Profile routes resolve the caller.** `GET`/`PATCH`/`DELETE` on
    `/v1/profiles` and `/v1/profiles/me` operate on the authenticated user's
    profile; `/:profileId` is owner-checked with an admin override.
-3. **Admins cannot create reviews or edit others' reviews.** Only the author can
-   update a review; admins can delete or moderate (hide/restore) any review.
+3. **Admins can create reviews only under the same booking eligibility rules,
+   and cannot edit others' reviews.** Only the author can update a review;
+   admins can delete or moderate (hide/restore) any review.
 4. **Self-service user routes.** For routes with a `:userId` parameter, the auth
    middleware allows the caller's own ID through even without the admin right.
    Admin-only per-user actions (role changes, password resets, session
