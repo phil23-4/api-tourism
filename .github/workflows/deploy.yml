@@ -1,0 +1,170 @@
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Published immutable release version to deploy or roll back to (for example v1.4.0)'
+        required: true
+        type: string
+      reason:
+        description: 'Deployment reason/ticket (rollback uses the same immutable version input)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  packages: read
+  actions: read
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy published release
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+    steps:
+      - name: Download published release evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::version must be a published semver-like release tag such as v1.4.0"
+            exit 1
+          fi
+          mkdir -p deployment-artifacts
+          gh release download "$VERSION" --pattern release-manifest.json --pattern sbom.cdx.json --dir deployment-artifacts
+          test -s deployment-artifacts/release-manifest.json
+          test -s deployment-artifacts/sbom.cdx.json
+
+      - name: Validate that the release digest/tag is the built artifact
+        id: evidence
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          MANIFEST=deployment-artifacts/release-manifest.json
+          MANIFEST_VERSION=$(jq -r '.version' "$MANIFEST")
+          if [ "$MANIFEST_VERSION" != "$VERSION" ]; then
+            echo "::error::Release manifest version does not match $VERSION"
+            exit 1
+          fi
+          DIGEST=$(jq -r '.imageDigest' "$MANIFEST")
+          IMAGE=$(jq -r '.imageReference' "$MANIFEST")
+          COMMIT_SHA=$(jq -r '.commitSha' "$MANIFEST")
+          REPO="ghcr.io/$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+          echo "$DIGEST" | grep -Eq '^sha256:[0-9a-f]{64}$'
+          if [ "$IMAGE" != "${REPO}@${DIGEST}" ]; then
+            echo "::error::Release manifest imageReference is inconsistent"
+            exit 1
+          fi
+          echo "$COMMIT_SHA" | grep -Eq '^[0-9a-f]{40}$'
+          echo "image_reference=$IMAGE" >> "$GITHUB_OUTPUT"
+          echo "image_digest=$DIGEST" >> "$GITHUB_OUTPUT"
+          echo "commit_sha=$COMMIT_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GHCR and verify release tag -> digest
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ inputs.version }}
+          IMAGE: ${{ steps.evidence.outputs.image_reference }}
+          DIGEST: ${{ steps.evidence.outputs.image_digest }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          REPO="ghcr.io/$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+          TAG_DIGEST="$(docker buildx imagetools inspect "${REPO}:${VERSION}" --format '{{json .Manifest.Digest}}' | tr -d '"')"
+          if [ "$TAG_DIGEST" != "$DIGEST" ]; then
+            RAW="$(docker buildx imagetools inspect --raw "${REPO}:${VERSION}")"
+            if ! jq -e --arg digest "$DIGEST" '(.manifests // []) | map(.digest) | index($digest) != null' <<<"$RAW" >/dev/null; then
+              echo "::error::Release tag ${VERSION} does not reference the manifest digest ${DIGEST}"
+              exit 1
+            fi
+          fi
+          if [ "$(docker buildx imagetools inspect "$IMAGE" --format '{{json .Manifest.Digest}}' | tr -d '"')" != "$DIGEST" ]; then
+            echo "::error::Immutable manifest image digest is not present in GHCR"
+            exit 1
+          fi
+
+      - name: Trigger platform deployment for the immutable digest
+        id: deploy
+        env:
+          VERSION: ${{ inputs.version }}
+          REASON: ${{ inputs.reason }}
+          IMAGE: ${{ steps.evidence.outputs.image_reference }}
+          DIGEST: ${{ steps.evidence.outputs.image_digest }}
+          COMMIT_SHA: ${{ steps.evidence.outputs.commit_sha }}
+          DEPLOY_WEBHOOK_URL: ${{ secrets.PRODUCTION_DEPLOY_WEBHOOK_URL }}
+          DEPLOY_WEBHOOK_TOKEN: ${{ secrets.PRODUCTION_DEPLOY_WEBHOOK_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$DEPLOY_WEBHOOK_URL" ] || [ -z "$DEPLOY_WEBHOOK_TOKEN" ]; then
+            echo "::error::PRODUCTION_DEPLOY_WEBHOOK_URL and PRODUCTION_DEPLOY_WEBHOOK_TOKEN must be configured"
+            exit 1
+          fi
+          if [ -z "$REASON" ]; then
+            REASON="deploy-${VERSION}"
+          fi
+          jq -n \
+            --arg service "zim-tourism-api" \
+            --arg version "$VERSION" \
+            --arg image "$IMAGE" \
+            --arg digest "$DIGEST" \
+            --arg commit "$COMMIT_SHA" \
+            --arg reason "$REASON" \
+            --arg actor "${GITHUB_ACTOR}" \
+            '{service: $service, version: $version, imageReference: $image, imageDigest: $digest, commitSha: $commit, reason: $reason, requestedBy: $actor}' \
+            > deployment-request.json
+          curl --fail-with-body --silent --show-error --retry 2 \
+            --connect-timeout 10 --max-time 120 \
+            -X POST "$DEPLOY_WEBHOOK_URL" \
+            -H 'Content-Type: application/json' \
+            -H "Authorization: Bearer ${DEPLOY_WEBHOOK_TOKEN}" \
+            --data @deployment-request.json \
+            | tee deployment-response.json
+          echo "deployed_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for the deployed revision to become ready
+        env:
+          PRODUCTION_BASE_URL: ${{ secrets.PRODUCTION_BASE_URL }}
+          VERSION: ${{ inputs.version }}
+          DIGEST: ${{ steps.evidence.outputs.image_digest }}
+        run: |
+          set -euo pipefail
+          if [ -z "$PRODUCTION_BASE_URL" ]; then
+            echo "::error::PRODUCTION_BASE_URL must be configured for post-deploy verification"
+            exit 1
+          fi
+          BASE="${PRODUCTION_BASE_URL%/}"
+          for attempt in $(seq 1 60); do
+            HEALTH_STATUS=$(curl --silent --output /tmp/health.json --write-out '%{http_code}' "$BASE/health" || true)
+            READY_STATUS=$(curl --silent --output /tmp/ready.json --write-out '%{http_code}' "$BASE/ready" || true)
+            if [ "$HEALTH_STATUS" = "200" ] && [ "$READY_STATUS" = "200" ] && jq -e '.status == "ok"' /tmp/ready.json >/dev/null 2>&1; then
+              echo "Deployment $VERSION ($DIGEST) is healthy and ready at $BASE"
+              exit 0
+            fi
+            echo "Attempt $attempt: /health=$HEALTH_STATUS /ready=$READY_STATUS; waiting..."
+            sleep 5
+          done
+          echo "::error::Deployment did not reach /health and /ready 200 within 5 minutes"
+          exit 1
+
+      - name: Record deployment command and rollback pointer
+        env:
+          VERSION: ${{ inputs.version }}
+          SHA: ${{ steps.evidence.outputs.commit_sha }}
+          DIGEST: ${{ steps.evidence.outputs.image_digest }}
+        run: |
+          {
+            echo "## Deployment $VERSION"
+            echo "- Commit: $SHA"
+            echo "- Image digest: $DIGEST"
+            echo "- Rollback: \`gh workflow run deploy.yml -f version=<previous-published-version> -f reason=rollback-from-${VERSION}\`"
+            echo "- Deploy command: \`gh workflow run deploy.yml -f version=${VERSION} -f reason=deploy-${VERSION}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,12 +1,11 @@
 # Production Readiness Remediation Plan
 
 Status: **Phase 0 (`BASE-1`), `FIN-1` through `FIN-5`, `AUTH-1` through
-`AUTH-4`, `DATA-1`, `DATA-2`, `OPS-1`, `OPS-2`, and `OPS-3` implemented on
-2026-12-25, and OPS-4 backup/restore automation plus a local restore rehearsal
-implemented; FIN-5 staging/synthetic validation and cross-domain transaction
+`AUTH-4`, `DATA-1`, `DATA-2`, and `OPS-1` through `OPS-5` implemented on
+2026-12-25. FIN-5 staging/synthetic validation and cross-domain transaction
 coverage noted under FIN-1, OPS-4 production PITR enablement and real-backup
-staging rehearsal, and later work packages remain pending; overall launch
-verdict remains no-go.**
+staging rehearsal, OPS-5 first live platform deploy/rollback execution, and
+later work packages remain pending; overall launch verdict remains no-go.**
 
 Baseline: `4413da4` (merged into `origin/master` by PR #51), assessed
 2026-12-24. See [PRODUCTION_READINESS.md](./PRODUCTION_READINESS.md) for the
@@ -519,12 +518,14 @@ Status: **Automation and local synthetic rehearsal implemented; production PITR 
 
 ### OPS-5 — Supply-chain and deployment automation
 
-- [ ] Pin GitHub Actions to reviewed immutable revisions where practical,
+Status: **Implemented (repository automation and live branch ruleset); the first real platform deployment/rollback remains an operator gate** — see [OPS_5_IMPLEMENTATION.md](./OPS_5_IMPLEMENTATION.md).
+
+- [x] Pin GitHub Actions to reviewed immutable revisions where practical,
       enable branch protection, and require the lint/test/audit/image/security
       checks for production promotion.
-- [ ] Add Docker ecosystem updates to Dependabot and a scheduled image/trivy
+- [x] Add Docker ecosystem updates to Dependabot and a scheduled image/trivy
       scan so new base-image CVEs reopen the gate.
-- [ ] Make deployment and rollback repeatable: deploy a previously built image
+- [x] Make deployment and rollback repeatable: deploy a previously built image
       digest, publish an immutable version/release tag, and record the rollback
       command in the runbook.
 
@@ -816,3 +817,17 @@ verification, and a successful local synthetic encrypted-backup rehearsal
 (11,710 ms restore, 20 s archive-age/data-loss window, 341 indexes rebuilt).
 Production managed continuous backup/PITR enablement and the real-backup
 staging rehearsal remain operator gates.
+
+### 2026-12-25 — OPS-5 supply-chain and deployment automation
+
+The repository's `Protect main` ruleset is active with required `test`,
+`build-scan`, and both CodeQL language-analysis checks (and no bypass actors);
+workflow Actions are pinned to reviewed full commit SHAs; Dependabot covers
+Docker base images; Container Security runs daily and the Release workflow
+re-scans the candidate digest for newly disclosed critical CVEs before
+promotion. A manual Deploy workflow verifies a published immutable release,
+invokes the platform deploy hook, checks `/health` and `/ready`, and records
+the previous-release rollback command in the release manifest/notes. Details
+are in [OPS_5_IMPLEMENTATION.md](./OPS_5_IMPLEMENTATION.md). The first real
+platform deploy/rollback remains an operator gate because deploy webhook/URL
+secrets are not available here.

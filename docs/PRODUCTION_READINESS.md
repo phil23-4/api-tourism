@@ -10,12 +10,21 @@ production-readiness review into small, reviewable work items.
   and link the PR in the same change that completes it.
 - Keep PRs focused: one P0 theme per PR where possible.
 
-Last reviewed: 2026-12-25 (OPS-1 through OPS-4 updates). The remaining checklist is due for a
+Last reviewed: 2026-12-25 (OPS-1 through OPS-5 updates). The remaining checklist is due for a
 full reconciliation in `VAL-3`; work-package implementation evidence is tracked
 in [PRODUCTION_READINESS_REMEDIATION_PLAN.md](./PRODUCTION_READINESS_REMEDIATION_PLAN.md).
 
 ## Progress log
 
+- **2026-12-25 — OPS-5:** GitHub Actions pinned to reviewed full commit SHAs;
+  live `Protect main` ruleset now requires `test`, `build-scan`, and both CodeQL
+  language checks with no bypass actors; Dependabot covers Docker base images;
+  Container Security runs daily and the Release workflow re-scans the candidate
+  digest for newly disclosed critical CVEs before promotion; manual Deploy
+  workflow validates a published immutable release, invokes the platform deploy
+  hook, waits for `/health` and `/ready`, and records the previous-release
+  rollback command. See [OPS_5_IMPLEMENTATION.md](./OPS_5_IMPLEMENTATION.md).
+  The first real platform deploy/rollback remains an operator gate.
 - **2026-12-25 — OPS-4:** backup policy with 5-minute RPO, 60-minute RTO,
   35-day retention, 7-day PITR window, and database/platform on-call owner;
   separate encrypted AES-256-GCM offsite archive runner with checksums,

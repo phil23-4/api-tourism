@@ -24,8 +24,11 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       commit_sha: ${{ steps.evidence.outputs.commit_sha }}
+      image_reference: ${{ steps.evidence.outputs.image_reference }}
+      image_digest: ${{ steps.evidence.outputs.image_digest }}
+      previous_version: ${{ steps.evidence.outputs.previous_version }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
@@ -54,12 +57,20 @@ jobs:
           echo "commit_sha=$SHA" >> "$GITHUB_OUTPUT"
 
           CHECKS=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${SHA}/check-runs?per_page=100")
-          for name in "test" "build-scan" "CodeQL" "Analyze (actions)" "Analyze (javascript-typescript)"; do
+          for name in "test" "build-scan" "Analyze (actions)" "Analyze (javascript-typescript)"; do
             if ! jq -e --arg name "$name" '[.check_runs[] | select(.name == $name and .status == "completed" and .conclusion == "success")] | length > 0' <<<"$CHECKS" >/dev/null; then
               echo "::error::Required check '$name' has not succeeded for commit $SHA"
               exit 1
             fi
           done
+
+          # The aggregate CodeQL status is a code-scanning analysis, not a
+          # check-run. Require both language analyses for this exact commit.
+          CODEQL=$(gh api "repos/${GITHUB_REPOSITORY}/code-scanning/analyses?ref=refs/heads/master&per_page=100")
+          if ! jq -e --arg sha "$SHA" '[.[] | select(.commit_sha == $sha and .tool.name == "CodeQL" and (.category == "/language:actions" or .category == "/language:javascript-typescript"))] | map(.category) | unique | length >= 2' <<<"$CODEQL" >/dev/null; then
+            echo "::error::CodeQL analyses for actions and javascript-typescript are required for commit $SHA"
+            exit 1
+          fi
 
           CI_RUNS=$(gh run list --workflow CI --commit "$SHA" --event push --limit 20 --json databaseId,conclusion,headSha,event)
           CI_RUN_ID=$(jq -r --arg sha "$SHA" '[.[] | select(.headSha == $sha and .event == "push" and .conclusion == "success")] | sort_by(.databaseId) | last | .databaseId // empty' <<<"$CI_RUNS")
@@ -90,6 +101,17 @@ jobs:
             echo "::error::Image reference/digest artifact is inconsistent"
             exit 1
           fi
+          echo "image_reference=$REFERENCE" >> "$GITHUB_OUTPUT"
+          echo "image_digest=$DIGEST" >> "$GITHUB_OUTPUT"
+
+          PREVIOUS_RELEASES=$(gh release list --exclude-drafts --exclude-pre-releases --limit 50 --json tagName,publishedAt)
+          PREVIOUS_VERSION=$(jq -r --arg version "$VERSION" 'map(select(.tagName != $version)) | sort_by(.publishedAt) | last | .tagName // empty' <<<"$PREVIOUS_RELEASES")
+          echo "previous_version=$PREVIOUS_VERSION" >> "$GITHUB_OUTPUT"
+          DEPLOY_COMMAND="gh workflow run deploy.yml -f version=${VERSION} -f reason=deploy-${VERSION}"
+          ROLLBACK_COMMAND=""
+          if [ -n "$PREVIOUS_VERSION" ]; then
+            ROLLBACK_COMMAND="gh workflow run deploy.yml -f version=${PREVIOUS_VERSION} -f reason=rollback-from-${VERSION}"
+          fi
 
           SBOM_SHA="$(sha256sum release-artifacts/sbom.cdx.json | awk '{print $1}')"
           jq -n \
@@ -100,11 +122,29 @@ jobs:
             --arg sbomSha "$SBOM_SHA" \
             --arg ciRunUrl "https://github.com/${GITHUB_REPOSITORY}/actions/runs/${CI_RUN_ID}" \
             --arg securityRunUrl "https://github.com/${GITHUB_REPOSITORY}/actions/runs/${SECURITY_RUN_ID}" \
-            '{schemaVersion: 1, version: $version, commitSha: $commit, imageReference: $image, imageDigest: $digest, sbomSha256: $sbomSha, checks: {ciRunUrl: $ciRunUrl, containerSecurityRunUrl: $securityRunUrl}}' \
+            --arg previousVersion "$PREVIOUS_VERSION" \
+            --arg deployCommand "$DEPLOY_COMMAND" \
+            --arg rollbackCommand "$ROLLBACK_COMMAND" \
+            '{schemaVersion: 1, version: $version, commitSha: $commit, imageReference: $image, imageDigest: $digest, sbomSha256: $sbomSha, checks: {ciRunUrl: $ciRunUrl, containerSecurityRunUrl: $securityRunUrl}, deployment: {workflow: "deploy.yml", command: $deployCommand}, rollback: (if $previousVersion == "" then null else {previousVersion: $previousVersion, command: $rollbackCommand} end)}' \
             > release-artifacts/release-manifest.json
 
+      - name: Log in to GHCR for release-time rescan
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Re-scan the candidate digest for newly disclosed critical CVEs
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        with:
+          image-ref: ${{ steps.evidence.outputs.image_reference }}
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL
+
       - name: Upload release evidence
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-evidence
           path: release-artifacts
@@ -121,7 +161,7 @@ jobs:
       packages: write
       actions: read
     steps:
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: release-evidence
           path: release-artifacts
@@ -191,6 +231,11 @@ jobs:
           DIGEST: ${{ steps.evidence.outputs.image_digest }}
         run: |
           set -euo pipefail
+          PREVIOUS_VERSION="$(jq -r '.rollback.previousVersion // empty' release-artifacts/release-manifest.json)"
+          ROLLBACK_NOTE="No previous published release was found; record the rollback digest before rollout."
+          if [ -n "$PREVIOUS_VERSION" ]; then
+            ROLLBACK_NOTE="Rollback: gh workflow run deploy.yml -f version=${PREVIOUS_VERSION} -f reason=rollback-from-${VERSION}"
+          fi
           gh release create "$VERSION" \
             release-artifacts/sbom.cdx.json \
             release-artifacts/release-manifest.json \
@@ -202,4 +247,7 @@ jobs:
           Image: $IMAGE
           Digest: $DIGEST
 
-          The image was built and scanned by the Container Security workflow from this commit; the CycloneDX SBOM and release manifest are attached."
+          Deploy: gh workflow run deploy.yml -f version=${VERSION} -f reason=deploy-${VERSION}
+          ${ROLLBACK_NOTE}
+
+          The image was built and scanned by the Container Security workflow from this commit and re-scanned for newly disclosed critical CVEs before promotion; the CycloneDX SBOM, release manifest, deploy command, and previous release rollback command are recorded with this release."
