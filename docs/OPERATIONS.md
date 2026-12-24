@@ -80,11 +80,13 @@ database and verifies transaction support. Jest ignores the repository-root
 | Mode | Command | Behavior |
 | --- | --- | --- |
 | Development | `yarn dev` | Nodemon, `NODE_ENV=development`, docs enabled, no rate limits |
-| Production (PM2) | `yarn start` | `pm2 start ecosystem.config.json --no-daemon`; waits for readiness, 15 s kill timeout, 512 MB restart |
-| Docker (dev) | `yarn docker:dev` | Compose v2 app + MongoDB 7 replica set; mounts source and exposes MongoDB for local tools |
-| Docker (prod) | `yarn docker:prod` | Runs the immutable image with `node src/index.js`; no source mount, no MongoDB host port |
-| Docker (test) | `yarn docker:test` | Runs `yarn test` against `zim_tourism_test` in the replica set and exits with Jest's status |
-| Plain Node | `NODE_ENV=production node src/index.js` | No process manager |
+| Local Docker (dev) | `yarn docker:dev` | Compose v2 app + local-only MongoDB 7 replica set; mounts source and exposes MongoDB for local tools |
+| Local Docker (test) | `yarn docker:test` | Runs `yarn test` against `zim_tourism_test` in the local replica set and exits with Jest's status |
+| Production | Release workflow (see [ADR 0001](./adr/0001-production-topology.md)) | Digest-pinned image on the managed container platform, managed MongoDB, runtime secret-store injection |
+| Local production-mode smoke | `yarn docker:smoke` | CI-style smoke with an explicit external `MONGODB_URL` and an ephemeral test DB; not a deployment path |
+
+`yarn start` (PM2) and plain `node src/index.js` remain legacy local diagnostics,
+not supported production deployment paths.
 
 Startup only begins listening after MongoDB connects and all model indexes are
 initialized. A failure at any step exits non-zero. Shutdown handling: `SIGTERM`/
@@ -374,38 +376,37 @@ set in the environment.
 
 ## Deployment checklist
 
-1. **Back up MongoDB** (`mongodump`) before deploying schema/index changes.
-2. **Set production env**: `NODE_ENV=production`, `JWT_SECRET` (≥ 32 random
-   characters), Mongo URI, `CLIENT_URL`, `CORS_ORIGINS` (if more than one
-   browser origin), `TRUST_PROXY` (when behind a proxy), SMTP, Cloudinary, and
-   the Stripe/Paynow credentials and public webhook URLs. Set `METRICS_*`,
-   `OTEL_*`, and `SENTRY_DSN` if the observability stack is enabled. Never reuse
-   `.env.example` secrets or `PAYMENTS_MOCK=true`.
-3. **Install**: `yarn install --frozen-lockfile` (Docker does this with
-   `HUSKY=0` outside a git checkout).
-4. **Audit**: run `yarn audit:prod`; any unallowlisted critical/high advisory
-   fails the deploy. The allowlist lives in `scripts/audit-allowlist.json` and
-   entries must have an owner, reason, and expiry.
-5. **Run `NODE_ENV=production yarn migrate:indexes` once** if upgrading from the
-   legacy schema. It
-   refuses to proceed when duplicate user/target reviews exist, drops obsolete
-   indexes, repairs partial tour locations, and builds the current indexes.
-   This also creates the AUTH-2 `tokens.rotatedTokens.tokenHash` history index,
-   the AUTH-4 shared rate-limit/auth-throttle collections and indexes; the
-   additive fields need no data backfill.
-   Startup also awaits `model.init()`, but the migration is required to drop
-   legacy indexes.
-   Then run `NODE_ENV=production yarn migrate:refunds` if the database contains
-   refunds created before FIN-2 so payment reservations and booking allocations
-   match the existing `refunds` collection.
-   Before enabling FIN-4 on an existing database, back up MongoDB and run
-   `NODE_ENV=production yarn migrate:fin4` after a `--dry-run`. It defaults
-   missing gift-card versions and booking gift-card refund fields, and creates
-   the per-currency payout-availability lock documents.
-6. **Deploy** with PM2 or Docker. Confirm the process reaches "Database indexes
-   ready" and "Listening on port". The `Container Security` workflow builds and
-   scans the image and publishes a CycloneDX SBOM; review scan findings before
-   promoting the image.
+Production follows the single topology in
+[ADR 0001](./adr/0001-production-topology.md). There is no host, PM2, or
+production-Compose deployment path.
+
+1. **Merge and wait for the gates.** `CI`, CodeQL, and `Container Security` must
+   succeed for the exact `master` commit. `Container Security` builds the image,
+   generates the CycloneDX SBOM, scans it, and publishes the commit's candidate
+   digest (`image-digest` artifact). A failed critical scan never publishes.
+2. **Configure the GitHub gate once.** Create the GitHub `production`
+   environment with at least one required reviewer, and require the CI/CodeQL/
+   Container Security checks on `master`. Repository settings are not code.
+3. **Provision the topology.** Use a managed MongoDB replica set with
+   authentication, TLS, high availability (at least three voting members), and
+   continuous backup/PITR. Use a dedicated least-privilege database user.
+   Configure `CLIENT_URL`, `CORS_ORIGINS`, and `TRUST_PROXY` for the platform.
+4. **Dispatch the Release workflow from `master`** with a semver version such as
+   `v1.4.0`. Its prepare job verifies the successful checks for the commit and
+   downloads the scanned digest plus SBOM. The `promote` job pauses for the
+   `production` environment reviewer, then tags the same digest and creates the
+   GitHub release with the SBOM and manifest. Never deploy a branch rebuild or
+   `latest`.
+5. **Back up**, then run migrations as a **one-off platform task using the
+   released image digest**, with the same runtime secrets: `yarn
+   migrate:indexes` (it drops obsolete indexes and builds current ones; it
+   refuses duplicate active reviews), `yarn migrate:refunds` when required, and
+   `yarn migrate:fin4` after a `--dry-run` when crossing FIN-4. Startup also
+   awaits `model.init()`.
+6. **Roll out the released tag/digest** to at least two stateless replicas on
+   the managed platform. The platform injects secrets from its secret store (or
+   mounts `SECRETS_DIR`); there is no repository `.env` in production. Confirm
+   "Database indexes ready" and "Listening on port".
 7. **Verify**:
    ```bash
    curl -fsS https://api.example.com/health
@@ -414,11 +415,12 @@ set in the environment.
    Then exercise login, one read endpoint, and one protected write with a
    throwaway account.
 8. **Schedule jobs** (purge, reconcile soft deletes, expire booking holds, and
-   reconcile payments).
+   reconcile payments) as separate tasks from the same release digest.
 9. **Smoke-test docs** only in development; `/v1/docs` is deliberately absent in
    production.
-10. **Rollback**: redeploy the previous image and restore the database backup if a
-    migration must be undone. Index migrations are not automatically reversed.
+10. **Rollback**: redeploy the previous released digest and restore from the
+    managed backup/PITR if a migration must be undone. Index migrations are not
+    automatically reversed.
 
 ### Proxy and CORS checks
 
@@ -445,7 +447,7 @@ set in the environment.
 | Response latency | Prometheus histogram / access logs | Watch list endpoints and `$geoNear` queries |
 | Error rate | Prometheus 5xx ratio, Winston logs | `500` indicates a bug; `503` readiness points at Mongo |
 | `429` rate | Access logs | Production limiters: auth is per IP, uploads are per account, and both return the standard JSON error envelope |
-| PM2 restarts | `pm2 status`, `pm2 logs` | Investigate memory limits or repeated crashes |
+| Container task restarts | Platform task/revision events | Investigate memory limits, readiness failures, or repeated crashes |
 | Stale batches | `deletion_batches` with `status != completed` | Reconcile job should clear; alert if persistent |
 | Audit growth | `audit_events` count | TTL handles retention; verify index exists |
 
@@ -472,16 +474,15 @@ is manual and uses `LOAD_TEST_BASE_URL`, `LOAD_TEST_EMAIL`, and
 
 ## Logging
 
-- Application logs go to stdout/stderr via Winston and are captured by PM2 or the
-  container runtime. PM2 defaults to `~/.pm2/logs/`; the config merges instance
-  logs.
+- Application logs go to stdout/stderr via Winston and are captured by the
+  managed container platform.
 - HTTP access logs use Morgan with sensitive query parameters redacted. Every log
   line includes the request ID, which is also returned in `X-Request-Id`.
 - Request bodies, passwords, tokens, and reset links are never logged by the app.
 - In production only `info`, `warn`, and `error` are emitted; development emits
   all levels.
-- Ship stdout to your log platform; the app does not rotate its own files (PM2's
-  `pm2-logrotate` module or the container runtime should handle rotation).
+- Ship stdout to your log platform; the app does not rotate its own files (the
+  container platform handles log rotation).
 
 ## Backups and disaster recovery
 
@@ -519,10 +520,35 @@ against production directly.
 
 ## Security operations
 
-- **Rotate `JWT_SECRET`** by deploying a new secret. This invalidates every access
-  and refresh token; clients must log in again. Schedule rotations accordingly.
-- **Rotate Cloudinary and SMTP credentials** in the environment secret store, not
-  in `.env` committed to git. `.env` is git-ignored.
+### Credential rotation runbook
+
+Production credentials live in the platform's managed secret store only. Do not
+edit a host `.env`. For every rotation: create a new secret version, roll a new
+task revision on the **same released image digest** (config is read at startup),
+verify the listed check, then disable the previous version. Keep the previous
+task revision ready for rollback; keep the previous database user until the new
+one is verified.
+
+| Credential | Secret store keys | Procedure and verification |
+| --- | --- | --- |
+| JWT signing | `JWT_SECRET` | Generate a new ≥32-character random value and roll it. Existing access and refresh tokens become invalid, so schedule a low-traffic window and tell clients to sign in again. Verify a fresh login and one protected request, then confirm an old token is rejected. |
+| MFA encryption | `MFA_ENCRYPTION_KEY`, `MFA_ENCRYPTION_KEY_ID`, `MFA_ENCRYPTION_PREVIOUS_KEYS` | Add the new key under the next ID and put the old key in the previous-keys JSON. Roll, verify an existing user's MFA challenge still decrypts, then enroll and verify a new MFA secret. Remove the old key only after all MFA records are re-encrypted by the rotation process. |
+| Payments | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `PAYNOW_INTEGRATION_ID`, `PAYNOW_INTEGRATION_KEY` | Create the replacement key/webhook secret with the provider (restricted key where supported), store it, and roll. Send a signed test webhook, run `yarn payments:reconcile`/sync, and check a refund or payout lookup. Revoke the old provider secret after the new revision is healthy. |
+| SMTP | `SMTP_USERNAME`, `SMTP_PASSWORD` | Create a provider credential/password, update the secret store, roll, and send a test reset email (check delivery and link host). Redirect credentials with the provider, then revoke the old password. |
+| Cloudinary | `CLOUD_API_KEY`, `CLOUD_API_SECRET` | Create a replacement key pair in Cloudinary, store both values, roll, upload and delete a test image, then disable the old key. |
+| MongoDB | `MONGODB_URL` | Create a new least-privilege database user with access only to this database. Set the new URI in the secret store, roll, verify `/ready` and a representative read/write, then delete the old user. Do not use cluster-admin credentials and keep TLS enabled. |
+
+**Rehearsal.** Before launch, rehearse each row in staging using staging-only
+credentials (never rotate shared production secrets for a drill). Record the
+date, operator, old/new task revision, previous release digest, check result,
+and rollback. The local configuration-level rehearsal is
+`tests/unit/config/rotationRehearsal.test.js`: it replaces secret-store files for
+all six credential classes and confirms a fresh production process loads every
+new value (including `MFA_ENCRYPTION_PREVIOUS_KEYS`). Provider delivery and live
+staging rotation still require the checklist above.
+
+- **Ban demo data**: production seeding requires `--allow-production` and should
+  be skipped entirely; if used, rotate all demo passwords immediately.
 - **Ban demo data**: production seeding requires `--allow-production` and should
   be skipped entirely; if used, rotate all demo passwords immediately.
 - **Audit access**: `/v1/audit-events` and restore endpoints require the admin
@@ -543,7 +569,7 @@ against production directly.
 
 | Symptom | Likely cause | Action |
 | --- | --- | --- |
-| Process exits with `Config validation error: "X" is required` | Missing/invalid env | Fix `.env` or the deployment env; see [CONFIGURATION.md](./CONFIGURATION.md) |
+| Process exits with `Config validation error: "X" is required` | Missing/invalid env | Fix the managed secret-store value or deployment env; see [CONFIGURATION.md](./CONFIGURATION.md) |
 | `Failed to start application` after retries | Mongo URI, network, Atlas IP allowlist, auth | Check `MONGODB_URL`, DNS, firewall, and Atlas access list |
 | `/health` 200 but `/ready` 503 | Mongo disconnected or ping failing | Check Mongo health/failover; readiness recovers automatically |
 | All protected routes return 401 after a deploy | Rotated `JWT_SECRET` or issuer/audience changed | Expected; clients must re-authenticate |
@@ -573,7 +599,7 @@ against production directly.
 | Reset/verification email link points at the wrong host | `CLIENT_URL` is not the deployed frontend | Set `CLIENT_URL` and redeploy |
 | Browser requests fail with CORS 403 | Origin is not in `CORS_ORIGINS` (or `CLIENT_URL`) | Add the origin and redeploy |
 | Rate limits hit every user at once | `TRUST_PROXY=0` behind a proxy | Set `TRUST_PROXY` to the real proxy count |
-| PM2 restarts repeatedly | Memory limit (512 MB) or crash loop | Inspect `pm2 logs`; look for unhandled errors/slow queries |
+| Container task restarts repeatedly | Memory limit or crash loop | Inspect platform task logs; look for unhandled errors/slow queries |
 | Slow list endpoints | Missing/unused indexes, large counts, deep pages | Add indexes for filters; cap `limit`; prefer keyset-friendly access patterns |
 | Mongo storage growing unexpectedly | Deleted records awaiting purge, audit events, logs | Verify purge/reconcile jobs run; TTL indexes exist |
 | Compose MongoDB fails after the MongoDB 7 upgrade | The old `dbdata` volume was created by `mongo:4.2` and is not a supported in-place upgrade path | Dump the old database with the old image, remove the volume, start the new replica set, and restore the dump |
@@ -581,9 +607,6 @@ against production directly.
 Useful commands:
 
 ```bash
-pm2 status
-pm2 logs zim-tourism-app --lines 200
-pm2 restart zim-tourism-app
 docker compose logs -f node-app
 curl -s http://localhost:3000/ready | jq
 mongosh "$MONGODB_URL" --eval 'db.deletionbatches.find({status:{$ne:"completed"}}).limit(5)'
@@ -592,9 +615,8 @@ mongosh "$MONGODB_URL" --eval 'db.joblocks.find().sort({expiresAt:1}).limit(5)'
 
 ## Scaling notes
 
-- The HTTP layer is stateless; scale horizontally behind a load balancer. PM2 runs
-  one instance by default — increase `instances` deliberately and size memory
-  accordingly.
+- The HTTP layer is stateless; run at least two replicas on the managed
+  container platform behind a load balancer, and size each task deliberately.
 - Each instance has its own in-memory rate-limit counters. With multiple instances,
   effective limits multiply; enforce global limits at the edge if they matter.
 - Refresh tokens and job locks live in MongoDB, so any instance can handle any

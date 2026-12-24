@@ -1,10 +1,10 @@
 # Production Readiness Remediation Plan
 
 Status: **Phase 0 (`BASE-1`), `FIN-1` through `FIN-5`, `AUTH-1` through
-`AUTH-4`, `DATA-1`, and `DATA-2` implemented on 2026-12-24; FIN-5 staging/
-synthetic validation and cross-domain transaction coverage noted under FIN-1
-remain pending; later work packages not started; overall launch verdict remains
-no-go.**
+`AUTH-4`, `DATA-1`, `DATA-2`, and `OPS-1` implemented on 2026-12-25; FIN-5
+staging/synthetic validation and cross-domain transaction coverage noted under
+FIN-1 remain pending; later work packages not started; overall launch verdict
+remains no-go.**
 
 Baseline: `4413da4` (merged into `origin/master` by PR #51), assessed
 2026-12-24. See [PRODUCTION_READINESS.md](./PRODUCTION_READINESS.md) for the
@@ -438,22 +438,24 @@ across API, jobs, and reports.
 
 ### OPS-1 — Production topology, secrets, and release artifacts
 
-- [ ] Record one supported production topology in an ADR: a managed MongoDB
+Status: **Implemented** — see [OPS_1_IMPLEMENTATION.md](./OPS_1_IMPLEMENTATION.md).
+
+- [x] Record one supported production topology in an ADR: a managed MongoDB
       replica set with authentication, TLS, high availability, and
       point-in-time recovery. Treat the bundled Compose MongoDB as
       local/test-only.
-- [ ] Remove the production Compose database override, or add a separate
+- [x] Remove the production Compose database override, or add a separate
       production profile that requires an explicitly supplied `MONGODB_URL` and
       fails if it is absent. Do not silently route production to the bundled,
       unauthenticated single node.
-- [ ] Remove `container_name` where it prevents scaling, pin runtime/base images
+- [x] Remove `container_name` where it prevents scaling, pin runtime/base images
       by digest, and keep only one documented deployment path.
-- [ ] Source credentials from a managed secret store at runtime. Document and
+- [x] Source credentials from a managed secret store at runtime. Document and
       rehearse rotation for JWT, MFA, payments, SMTP, Cloudinary, and database
       credentials. Do not depend on `.env` files for production. Commit a
       reviewed production environment template only after it matches config
       validation.
-- [ ] Add a release workflow that promotes the scanned image digest and records
+- [x] Add a release workflow that promotes the scanned image digest and records
       its SBOM; require CI/security checks and review before deployment.
 
 ### OPS-2 — Scheduled workers, leases, and job accounting
@@ -757,3 +759,16 @@ and completion persistence with actor-scoped domain keys for core create/resend
 operations, short-lived single-use unsubscribe confirmation tokens, half-open
 ledger export ranges with `from < to` validation, and `_id` tie-breakers for all
 offset-paginated sorts plus index and boundary tests.
+
+### 2026-12-25 — OPS-1 production topology, secrets, and release artifacts
+
+Detailed implementation notes and verification results are in
+[OPS_1_IMPLEMENTATION.md](./OPS_1_IMPLEMENTATION.md).
+
+Recorded the single managed-MongoDB/container topology in ADR 0001; removed the
+bundled database from production Compose and made an explicit managed
+`MONGODB_URL` mandatory; removed `container_name`; pinned Node and MongoDB images
+by digest; added production-only secret-store file loading, a validated reviewed
+production environment template, a six-class credential rotation runbook and
+config rehearsal; and added a gated release workflow that promotes the scanned
+image digest with its SBOM and manifest.

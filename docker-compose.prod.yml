@@ -1,6 +1,16 @@
 services:
   node-app:
-    container_name: zim-tourism-app-prod
     command: node src/index.js
     environment:
       NODE_ENV: production
+      # Production must point at a managed, authenticated, TLS-enabled MongoDB
+      # replica set with PITR. The bundled local Mongo is never part of this
+      # composition; Compose fails if the URL is not supplied explicitly.
+      MONGODB_URL: ${MONGODB_URL:?MONGODB_URL must be supplied for the managed MongoDB replica set}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be supplied at runtime from the secret store}
+      MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:?MFA_ENCRYPTION_KEY must be supplied at runtime from the secret store}
+    env_file:
+      # Container platforms inject secrets directly; this optional path exists
+      # for a secret-manager-mounted runtime file outside the repository.
+      - path: ${PRODUCTION_RUNTIME_ENV_FILE:-/run/secrets/api-tourism.env}
+        required: false

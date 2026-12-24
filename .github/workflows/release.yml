@@ -1,0 +1,205 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Immutable release version, for example v1.4.0'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+  checks: read
+  packages: write
+
+concurrency:
+  group: release-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Verify release evidence
+    runs-on: ubuntu-latest
+    outputs:
+      commit_sha: ${{ steps.evidence.outputs.commit_sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Validate branch and release version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF}" != "refs/heads/master" ]; then
+            echo "::error::Releases must be dispatched from master"
+            exit 1
+          fi
+          if [[ ! "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::version must be a semver-like tag such as v1.4.0"
+            exit 1
+          fi
+
+      - name: Verify CI, CodeQL, and container-security checks
+        id: evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          SHA="$(git rev-parse HEAD)"
+          echo "commit_sha=$SHA" >> "$GITHUB_OUTPUT"
+
+          CHECKS=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${SHA}/check-runs?per_page=100")
+          for name in "test" "build-scan" "CodeQL" "Analyze (actions)" "Analyze (javascript-typescript)"; do
+            if ! jq -e --arg name "$name" '[.check_runs[] | select(.name == $name and .status == "completed" and .conclusion == "success")] | length > 0' <<<"$CHECKS" >/dev/null; then
+              echo "::error::Required check '$name' has not succeeded for commit $SHA"
+              exit 1
+            fi
+          done
+
+          CI_RUNS=$(gh run list --workflow CI --commit "$SHA" --event push --limit 20 --json databaseId,conclusion,headSha,event)
+          CI_RUN_ID=$(jq -r --arg sha "$SHA" '[.[] | select(.headSha == $sha and .event == "push" and .conclusion == "success")] | sort_by(.databaseId) | last | .databaseId // empty' <<<"$CI_RUNS")
+          if [ -z "$CI_RUN_ID" ]; then
+            echo "::error::No successful CI push run found for commit $SHA"
+            exit 1
+          fi
+
+          SECURITY_RUNS=$(gh run list --workflow "Container Security" --commit "$SHA" --event push --limit 20 --json databaseId,conclusion,headSha,event)
+          SECURITY_RUN_ID=$(jq -r --arg sha "$SHA" '[.[] | select(.headSha == $sha and .event == "push" and .conclusion == "success")] | sort_by(.databaseId) | last | .databaseId // empty' <<<"$SECURITY_RUNS")
+          if [ -z "$SECURITY_RUN_ID" ]; then
+            echo "::error::No successful Container Security push run found for commit $SHA"
+            exit 1
+          fi
+
+          mkdir -p release-artifacts
+          gh run download "$SECURITY_RUN_ID" --name sbom --dir release-artifacts
+          gh run download "$SECURITY_RUN_ID" --name image-digest --dir release-artifacts
+          test -s release-artifacts/sbom.cdx.json
+          test -s release-artifacts/image-digest.txt
+          test -s release-artifacts/image-reference.txt
+
+          DIGEST="$(cat release-artifacts/image-digest.txt)"
+          REFERENCE="$(cat release-artifacts/image-reference.txt)"
+          REPO="ghcr.io/$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+          echo "$DIGEST" | grep -Eq '^sha256:[0-9a-f]{64}$'
+          if [ "$REFERENCE" != "${REPO}@${DIGEST}" ]; then
+            echo "::error::Image reference/digest artifact is inconsistent"
+            exit 1
+          fi
+
+          SBOM_SHA="$(sha256sum release-artifacts/sbom.cdx.json | awk '{print $1}')"
+          jq -n \
+            --arg version "$VERSION" \
+            --arg commit "$SHA" \
+            --arg image "$REFERENCE" \
+            --arg digest "$DIGEST" \
+            --arg sbomSha "$SBOM_SHA" \
+            --arg ciRunUrl "https://github.com/${GITHUB_REPOSITORY}/actions/runs/${CI_RUN_ID}" \
+            --arg securityRunUrl "https://github.com/${GITHUB_REPOSITORY}/actions/runs/${SECURITY_RUN_ID}" \
+            '{schemaVersion: 1, version: $version, commitSha: $commit, imageReference: $image, imageDigest: $digest, sbomSha256: $sbomSha, checks: {ciRunUrl: $ciRunUrl, containerSecurityRunUrl: $securityRunUrl}}' \
+            > release-artifacts/release-manifest.json
+
+      - name: Upload release evidence
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-evidence
+          path: release-artifacts
+          retention-days: 90
+
+  promote:
+    name: Promote production release
+    needs: prepare
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+    permissions:
+      contents: write
+      packages: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-evidence
+          path: release-artifacts
+
+      - name: Validate evidence and immutable digest
+        id: evidence
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          test -s release-artifacts/sbom.cdx.json
+          test -s release-artifacts/release-manifest.json
+          MANIFEST_VERSION=$(jq -r '.version' release-artifacts/release-manifest.json)
+          if [ "$MANIFEST_VERSION" != "$VERSION" ]; then
+            echo "::error::Release manifest version does not match the requested version"
+            exit 1
+          fi
+          DIGEST=$(jq -r '.imageDigest' release-artifacts/release-manifest.json)
+          IMAGE=$(jq -r '.imageReference' release-artifacts/release-manifest.json)
+          REPO="ghcr.io/$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+          if [ "$IMAGE" != "${REPO}@${DIGEST}" ]; then
+            echo "::error::Release manifest image reference is inconsistent"
+            exit 1
+          fi
+          echo "image_reference=$IMAGE" >> "$GITHUB_OUTPUT"
+          echo "image_digest=$DIGEST" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Promote scanned digest to the immutable release tag
+        env:
+          VERSION: ${{ inputs.version }}
+          IMAGE: ${{ steps.evidence.outputs.image_reference }}
+          DIGEST: ${{ steps.evidence.outputs.image_digest }}
+        run: |
+          set -euo pipefail
+          REPO="ghcr.io/$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+          REMOTE_DIGEST="$(docker buildx imagetools inspect "$IMAGE" --format '{{json .Manifest.Digest}}' | tr -d '"')"
+          if [ "$REMOTE_DIGEST" != "$DIGEST" ]; then
+            echo "::error::Scanned image digest is not present in GHCR"
+            exit 1
+          fi
+          if docker buildx imagetools inspect "${REPO}:${VERSION}" >/dev/null 2>&1; then
+            echo "::error::Release tag ${VERSION} already exists; refusing to overwrite"
+            exit 1
+          fi
+          docker buildx imagetools create --tag "${REPO}:${VERSION}" "$IMAGE"
+          PROMOTED_DIGEST="$(docker buildx imagetools inspect "${REPO}:${VERSION}" --format '{{json .Manifest.Digest}}' | tr -d '"')"
+          if [ "$PROMOTED_DIGEST" != "$DIGEST" ]; then
+            # buildx may wrap a single-platform manifest in an OCI index; the
+            # scanned digest must still be an unchanged child of that index.
+            RAW="$(docker buildx imagetools inspect --raw "${REPO}:${VERSION}")"
+            if ! jq -e --arg digest "$DIGEST" '(.manifests // []) | map(.digest) | index($digest) != null' <<<"$RAW" >/dev/null; then
+              echo "::error::Promoted tag does not reference the scanned digest"
+              exit 1
+            fi
+          fi
+
+      - name: Record GitHub release with SBOM
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          COMMIT_SHA: ${{ needs.prepare.outputs.commit_sha }}
+          IMAGE: ${{ steps.evidence.outputs.image_reference }}
+          DIGEST: ${{ steps.evidence.outputs.image_digest }}
+        run: |
+          set -euo pipefail
+          gh release create "$VERSION" \
+            release-artifacts/sbom.cdx.json \
+            release-artifacts/release-manifest.json \
+            --target "$COMMIT_SHA" \
+            --title "API $VERSION" \
+            --notes "Production release $VERSION
+
+          Commit: $COMMIT_SHA
+          Image: $IMAGE
+          Digest: $DIGEST
+
+          The image was built and scanned by the Container Security workflow from this commit; the CycloneDX SBOM and release manifest are attached."

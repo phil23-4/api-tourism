@@ -1,0 +1,30 @@
+# CI-only production-mode smoke helper. Production does not use this bundled DB;
+# it must point MONGODB_URL at a managed authenticated replica set with PITR.
+services:
+  node-app:
+    depends_on:
+      mongodb:
+        condition: service_healthy
+  mongodb:
+    image: mongo:7@sha256:2e7d41a1f44c2298ee549ab9be485f1e09fc80864b39d55b2a738d7bd8651208
+    command: ['--replSet', 'rs0', '--bind_ip_all']
+    volumes:
+      - dbdata:/data/db
+    networks:
+      - node-network
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          mongosh --quiet --eval "
+          try { rs.status().ok } catch (e) {
+          rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongodb:27017' }] });
+          }
+          db.hello().isWritablePrimary
+          " | grep -q true
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+    stop_grace_period: 10s

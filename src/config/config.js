@@ -2,11 +2,21 @@
 const dotenv = require('dotenv');
 const path = require('path');
 const Joi = require('joi');
+const { loadRuntimeSecrets } = require('./runtimeSecrets');
 
 // Tests point DOTENV_CONFIG_PATH at an empty fixture so a developer's local
 // .env (which may contain production settings) cannot change test behavior.
-const envFile = process.env.DOTENV_CONFIG_PATH || path.join(__dirname, '../../.env');
-dotenv.config({ path: envFile, quiet: true });
+// Production never reads repository .env files: the platform injects runtime
+// secrets, or SECRETS_DIR / NAME_FILE points at secret-store-mounted files.
+const isProductionEnv = process.env.NODE_ENV === 'production';
+loadRuntimeSecrets({
+  env: process.env,
+  directory: process.env.SECRETS_DIR || (isProductionEnv ? '/run/secrets' : undefined),
+});
+if (!isProductionEnv) {
+  const envFile = process.env.DOTENV_CONFIG_PATH || path.join(__dirname, '../../.env');
+  dotenv.config({ path: envFile, quiet: true });
+}
 
 const parseMfaPreviousKeys = (value, helpers) => {
   if (!value) return undefined;
@@ -37,6 +47,7 @@ const envVarsSchema = Joi.object()
       .empty('')
       .optional()
       .description('Dedicated test database url; database name must end with _test'),
+    SECRETS_DIR: Joi.string().optional().description('Managed secret-store mount containing credential files'),
     MONGODB_CONNECT_RETRIES: Joi.number().integer().min(1).default(5),
     MONGODB_CONNECT_RETRY_DELAY_MS: Joi.number().integer().min(0).default(5000),
     MONGODB_SERVER_SELECTION_TIMEOUT_MS: Joi.number().integer().min(1).default(5000),

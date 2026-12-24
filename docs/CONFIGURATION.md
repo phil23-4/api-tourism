@@ -23,12 +23,18 @@ process exit immediately with `Config validation error: …`.
 
 ## How configuration loads
 
-1. `dotenv.config()` loads `.env` from the repository root (not `.env.local`,
-   `.env.development`, or the current working directory). The test harness sets
-   `DOTENV_CONFIG_PATH` to `tests/fixtures/empty.env`, so Jest does not load the
-   developer's `.env`; test settings must come from the process environment.
-2. Existing process environment variables win; `dotenv` does not override them.
-   This is how Docker Compose, PM2, CI, and test runners inject config.
+1. In development/test, `dotenv.config()` loads `.env` from the repository root
+   (not `.env.local`, `.env.development`, or the current working directory).
+   The test harness sets `DOTENV_CONFIG_PATH` to `tests/fixtures/empty.env`, so
+   Jest does not load the developer's `.env`; test settings must come from the
+   process environment. **Production skips dotenv entirely** and never reads a
+   repository `.env` file.
+2. In production, credentials come from the platform's managed secret store as
+   runtime environment variables, or from secret-store-mounted files via
+   `SECRETS_DIR` (default `/run/secrets`) or an explicit `<NAME>_FILE` path.
+   Existing process environment values win over files. Only names on the
+   credential allowlist are read from files; the allowlist covers MongoDB,
+   JWT/MFA, payments, SMTP, Cloudinary, Twilio/WhatsApp, metrics, and Sentry.
 3. The whole environment is validated with Joi. Unknown variables are allowed
    (`.unknown()`), so unrelated platform variables are safe.
 4. The resulting values are exported from `config.js` under typed namespaces
@@ -37,10 +43,10 @@ process exit immediately with `Config validation error: …`.
    `process.env` directly in application code.
 
 `NODE_ENV` must be exactly `production`, `development`, or `test`. `yarn dev`
-sets `development`, Jest sets `test`, and PM2 sets `production` (the Docker image
-also defaults to production). Standalone scripts (`seed-zimbabwe`,
-`purge-deleted`, `reconcile-soft-deletes`, backfills) load `config.js` directly, so
-they need `NODE_ENV` passed in the command:
+sets `development`, Jest sets `test`, and the production platform/release image
+sets `production`. The production image also defaults to production. Standalone
+scripts (`seed-zimbabwe`, `purge-deleted`, `reconcile-soft-deletes`, backfills)
+load `config.js` directly, so they need `NODE_ENV` passed in the command:
 
 ```bash
 NODE_ENV=development yarn seed:zimbabwe
@@ -48,10 +54,10 @@ NODE_ENV=production node scripts/purge-deleted.js
 ```
 
 Leave `NODE_ENV` unset in `.env` for normal local use; `yarn dev` and Jest set it.
-Docker Compose injects `.env` into the container and overrides the image's
-production default, so for `yarn docker:test` set `NODE_ENV=test` and point
-`MONGODB_TEST_URL` at the Compose MongoDB service (for example
-`mongodb://mongodb:27017/zim_tourism_test`).
+The local dev/test Compose overlays inject `.env` and set `NODE_ENV` explicitly,
+so for `yarn docker:test` point `MONGODB_TEST_URL` at the Compose MongoDB
+service (for example `mongodb://mongodb:27017/zim_tourism_test`). The production
+Compose file does not read `.env` and has no bundled database.
 
 ## Environments
 
@@ -59,12 +65,31 @@ production default, so for `yarn docker:test` set `NODE_ENV=test` and point
 | --- | --- | --- |
 | `development` | `yarn dev` | Swagger UI at `/v1/docs`; no rate limiting; verbose logs; stack traces in errors |
 | `test` | `yarn test` | Requires `MONGODB_TEST_URL` ending in `_test`; database is wiped between tests; logging and rate limits disabled |
-| `production` | `yarn start` (PM2) or Docker | Rate limiting enabled; docs disabled; generic `500` messages; `info`+ logs |
+| `production` | Released container digest on managed platform | Rate limiting enabled; docs disabled; generic `500` messages; `info`+ logs; no repository `.env` |
 
 The API needs **one** MongoDB URL. `MONGODB_URL` takes precedence over
 `MONGODB_ATLAS_URL`; in `test` mode, `MONGODB_TEST_URL` is used by the test
 harness (`MONGODB_URL` is only a fallback if it also ends with `_test`) and may be
 omitted.
+
+## Runtime secrets in production
+
+Production does not read `.env`. The managed container platform injects
+credentials from its secret store as environment variables at task start, or
+mounts them as files under `SECRETS_DIR` (default `/run/secrets`). File names are
+the lower-cased variable names, for example `/run/secrets/jwt_secret` or
+`/run/secrets/mongodb_url`; an explicit `<NAME>_FILE` path overrides the
+directory. Existing environment values take precedence, and an explicitly
+configured `NAME_FILE` that is missing or empty fails startup.
+
+Credentials covered by file loading: `MONGODB_URL`, `MONGODB_ATLAS_URL`,
+`JWT_SECRET`, `MFA_ENCRYPTION_KEY`, `MFA_ENCRYPTION_PREVIOUS_KEYS`,
+`SMTP_PASSWORD`, `CLOUD_API_KEY`, `CLOUD_API_SECRET`, `STRIPE_SECRET_KEY`,
+`STRIPE_WEBHOOK_SECRET`, `PAYNOW_INTEGRATION_ID`, `PAYNOW_INTEGRATION_KEY`,
+`TWILIO_AUTH_TOKEN`, `WHATSAPP_ACCESS_TOKEN`, `METRICS_TOKEN`, and `SENTRY_DSN`.
+Do not put production credentials in a committed `.env`; the reviewed template is
+[`deploy/production.env.example`](../deploy/production.env.example). The rotation
+runbook is in [OPERATIONS.md](./OPERATIONS.md#credential-rotation-runbook).
 
 ## Core variables
 
@@ -300,7 +325,10 @@ See [OPERATIONS.md](./OPERATIONS.md#seed-data) for usage.
 
 ## Example files
 
-`.env.example` is the canonical template. Minimum local setup:
+`.env.example` is the canonical local development/test template. Use
+[`deploy/production.env.example`](../deploy/production.env.example) as the
+reviewed production template; copy its values into the secret store, never into
+a committed file. Minimum local setup:
 
 ```bash
 # NODE_ENV is optional here: `yarn dev` sets development automatically.
@@ -321,8 +349,8 @@ Production notes:
 
 - Use a strong `JWT_SECRET` (≥ 32 random characters), real
   Mongo/SMTP/Cloudinary credentials, and (optionally)
-  `JWT_ISSUER`/`JWT_AUDIENCE`. PM2 sets `NODE_ENV=production`; set it explicitly
-  if you run `node src/index.js` directly.
+  `JWT_ISSUER`/`JWT_AUDIENCE`. The managed platform/release image sets
+  `NODE_ENV=production`.
 - Set `CLIENT_URL` to the deployed frontend; reset, verification, and restore
   emails depend on it.
 - Set `CORS_ORIGINS` if more than one browser origin calls the API. Without it,
@@ -339,10 +367,11 @@ Production notes:
   when Prometheus is configured to scrape `/metrics`.
 - Set `OTEL_ENABLED=true` and `OTEL_EXPORTER_OTLP_ENDPOINT` when an OTLP collector
   is available. Set `SENTRY_DSN` to enable error tracking.
-- Do not commit `.env`; it is git-ignored.
-- Docker Compose reads `.env`, overrides `MONGODB_URL` to the bundled MongoDB 7
-  replica set, and the dev/prod/test overlays set `NODE_ENV`. It also passes other
-  `.env` values into the container.
+- Do not commit `.env` or a filled production template; both are git-ignored.
+- Production never reads `.env`: use the managed secret store, or mount files and
+  set `SECRETS_DIR`/`NAME_FILE` (see above). The local dev/test Compose overlays
+  still read `.env` and point `MONGODB_URL` at the bundled local replica set; the
+  production Compose file has no bundled database.
 
 ## Validation rules
 

@@ -7,23 +7,41 @@ on:
 
 permissions:
   contents: read
+  packages: write
 
 jobs:
   build-scan:
     runs-on: ubuntu-latest
+    env:
+      MONGODB_URL: mongodb://mongodb:27017/zim_tourism?replicaSet=rs0
+      JWT_SECRET: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      MFA_ENCRYPTION_KEY: fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210
+      PRODUCTION_RUNTIME_ENV_FILE: ${{ runner.temp }}/production-runtime.env
 
     steps:
       - uses: actions/checkout@v7
 
       - name: Validate Compose configuration
         run: |
+          set -euo pipefail
           cp .env.example .env
-          docker compose -f docker-compose.yml -f docker-compose.prod.yml config -q
           docker compose -f docker-compose.yml -f docker-compose.dev.yml config -q
           docker compose -f docker-compose.yml -f docker-compose.test.yml config -q
+          # Production composition must fail closed when MONGODB_URL is absent.
+          if MONGODB_URL='' docker compose --env-file /dev/null -f docker-compose.yml -f docker-compose.prod.yml config -q >/tmp/production-missing.log 2>&1; then
+            echo 'Production Compose accepted a missing MONGODB_URL'
+            exit 1
+          fi
+          grep -q MONGODB_URL /tmp/production-missing.log
+          : > "$PRODUCTION_RUNTIME_ENV_FILE"
+          docker compose --env-file /dev/null -f docker-compose.yml -f docker-compose.prod.yml config -q
+          if docker compose --env-file /dev/null -f docker-compose.yml -f docker-compose.prod.yml config --services | grep -qx mongodb; then
+            echo 'Production Compose must not include bundled MongoDB'
+            exit 1
+          fi
 
       - name: Build image
-        run: docker build -t zim-tourism-app:${{ github.sha }} -t zim-tourism-app:latest .
+        run: docker build -t zim-tourism-app:${{ github.sha }} .
 
       - name: Generate SBOM
         uses: aquasecurity/trivy-action@v0.36.0
@@ -41,22 +59,26 @@ jobs:
 
       - name: Smoke-test the production Compose stack
         run: |
-          cp .env.example .env
-          sed -i "s/^JWT_SECRET=.*/JWT_SECRET=$(openssl rand -hex 32)/" .env
-          echo "MFA_ENCRYPTION_KEY=$(openssl rand -hex 32)" >> .env
-          docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --no-build
+          set -euo pipefail
+          cp .env.example "$PRODUCTION_RUNTIME_ENV_FILE"
+          sed -i "s/^JWT_SECRET=.*/JWT_SECRET=${JWT_SECRET}/" "$PRODUCTION_RUNTIME_ENV_FILE"
+          echo "MFA_ENCRYPTION_KEY=${MFA_ENCRYPTION_KEY}" >> "$PRODUCTION_RUNTIME_ENV_FILE"
+          # The smoke overlay supplies a disposable external-style MongoDB. The
+          # production overlay itself never contains the bundled database.
+          rm -f .env
+          docker compose --env-file /dev/null -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.smoke.yml up -d --no-build
           for attempt in $(seq 1 60); do
             if curl -fsS http://127.0.0.1:3000/ready; then
               exit 0
             fi
             sleep 2
           done
-          docker compose -f docker-compose.yml -f docker-compose.prod.yml logs
+          docker compose --env-file /dev/null -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.smoke.yml logs
           exit 1
 
       - name: Stop Compose stack
         if: always()
-        run: docker compose -f docker-compose.yml -f docker-compose.prod.yml down -v --remove-orphans
+        run: docker compose --env-file /dev/null -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.smoke.yml down -v --remove-orphans
 
       - name: Scan image for critical vulnerabilities
         uses: aquasecurity/trivy-action@v0.36.0
@@ -77,3 +99,30 @@ jobs:
           ignore-unfixed: true
           vuln-type: os,library
           severity: HIGH
+
+      - name: Publish scanned candidate image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          IMAGE="ghcr.io/$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+          TAG="sha-${GITHUB_SHA}"
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker tag "zim-tourism-app:${GITHUB_SHA}" "${IMAGE}:${TAG}"
+          docker push "${IMAGE}:${TAG}"
+          DIGEST="$(docker inspect --format='{{range .RepoDigests}}{{println .}}{{end}}' "${IMAGE}:${TAG}" | awk -F@ '/@sha256:/{print $2; exit}')"
+          echo "$DIGEST" | grep -Eq '^sha256:[0-9a-f]{64}$'
+          printf '%s\n' "$DIGEST" > image-digest.txt
+          printf '%s\n' "${IMAGE}@${DIGEST}" > image-reference.txt
+          cat image-digest.txt image-reference.txt
+
+      - name: Upload release image evidence
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        uses: actions/upload-artifact@v7
+        with:
+          name: image-digest
+          path: |
+            image-digest.txt
+            image-reference.txt
+          retention-days: 90
