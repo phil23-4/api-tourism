@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const httpStatus = require('http-status');
+const config = require('../config/config');
 const {
   Attraction,
   DeletionBatch,
@@ -17,6 +18,7 @@ const {
 const ApiError = require('../utils/ApiError');
 const uploadService = require('./upload.service');
 const auditService = require('./audit.service');
+const roleManagerGuard = require('./roleManagerGuard.service');
 
 const MODELS = {
   user: User,
@@ -171,7 +173,7 @@ const findDeleted = async (type, id) => {
   return model.findOne({ _id: id, deletedAt: { $ne: null } }).setOptions({ includeDeleted: true });
 };
 
-const deleteResource = async ({ type, id, actor, reason, requestId, batchId: requestedBatchId }) => {
+const deleteResourceInternal = async ({ type, id, actor, reason, requestId, batchId: requestedBatchId }) => {
   const model = getModel(type);
   const existingBatch = requestedBatchId ? await DeletionBatch.findOne({ batchId: requestedBatchId }) : null;
   if (existingBatch && existingBatch.status === 'completed') {
@@ -270,6 +272,14 @@ const deleteResource = async ({ type, id, actor, reason, requestId, batchId: req
     ).catch(() => {});
     throw error;
   }
+};
+
+const deleteResource = async (options) => {
+  if (options.type !== 'user') return deleteResourceInternal(options);
+  return roleManagerGuard.withGuard(async () => {
+    await roleManagerGuard.assertCanRemoveRoleManager(options.id);
+    return deleteResourceInternal(options);
+  });
 };
 
 const retryDeletionBatch = async (batch) => {
@@ -561,7 +571,7 @@ const purgeResource = async ({ type, id, actor, requestId, retentionDays }) => {
       await Token.deleteMany({ user: doc._id });
       await MfaCredential.deleteMany({ user: doc._id });
       await MfaChallenge.deleteMany({ user: doc._id });
-      const randomPassword = await bcrypt.hash(crypto.randomUUID(), 10);
+      const randomPassword = await bcrypt.hash(crypto.randomUUID(), config.auth.passwordHashCost);
       await User.updateOne(
         { _id: doc._id },
         {

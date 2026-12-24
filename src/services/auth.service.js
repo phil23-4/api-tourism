@@ -1,24 +1,38 @@
 const httpStatus = require('http-status');
+const bcrypt = require('bcryptjs');
+const config = require('../config/config');
 const tokenService = require('./token.service');
 const userService = require('./user.service');
 const auditService = require('./audit.service');
 const securityPolicyService = require('./securityPolicy.service');
+const authAbuseService = require('./authAbuse.service');
 const sessionService = require('./session.service');
 const { MfaChallenge, Token, User } = require('../models/index');
 const ApiError = require('../utils/ApiError');
 const { tokenTypes } = require('../config/tokens');
 
+const DUMMY_PASSWORD_HASH = bcrypt.hashSync('dummy-password-for-unknown-account', config.auth.passwordHashCost);
+
 /**
- * Login with username and password
+ * Login with username and password. Unknown accounts still perform a bcrypt
+ * comparison against a dummy hash so response timing does not disclose whether
+ * the address exists.
  * @param {string} email
  * @param {string} password
+ * @param {{ipAddress?: string}} [context]
  * @returns {Promise<User>}
  */
-const loginUserWithEmailAndPassword = async (email, password) => {
+const loginUserWithEmailAndPassword = async (email, password, context = {}) => {
+  const rateContext = { account: email, ipAddress: context.ipAddress };
+  await authAbuseService.assertNotBlocked('login', rateContext);
   const user = await userService.getUserByEmail(email);
-  if (!user || !(await user.isPasswordMatch(password))) {
+  const candidate = Buffer.byteLength(String(password || ''), 'utf8') > 72 ? '' : String(password || '');
+  const passwordMatches = await bcrypt.compare(candidate, user ? user.password : DUMMY_PASSWORD_HASH);
+  if (!user || !passwordMatches) {
+    await authAbuseService.recordAttempt('login', rateContext);
     throw new ApiError(httpStatus.UNAUTHORIZED, 'Incorrect email or password');
   }
+  await authAbuseService.clear('login', rateContext);
   return user;
 };
 

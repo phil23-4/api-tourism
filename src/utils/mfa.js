@@ -1,6 +1,7 @@
 /* eslint-disable no-bitwise, no-restricted-syntax, no-continue */
 const crypto = require('crypto');
 const config = require('../config/config');
+const { getMfaKeyRing, getCurrentMfaKey, getLegacyMfaSecrets } = require('./mfaKeys');
 
 const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
@@ -99,11 +100,44 @@ const normalizeRecoveryCode = (code) =>
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, '');
 
-const hashRecoveryCode = (code) =>
-  crypto
-    .createHmac('sha256', `admin-recovery:${config.mfa.encryptionKey}`)
-    .update(normalizeRecoveryCode(code))
-    .digest('hex');
+const recoveryDigest = (secret, code) =>
+  crypto.createHmac('sha256', `admin-recovery:${secret}`).update(normalizeRecoveryCode(code)).digest('hex');
+
+const hashRecoveryCode = (code) => {
+  const current = getCurrentMfaKey();
+  return `${current.id}:${recoveryDigest(current.secret, code)}`;
+};
+
+/**
+ * Compare a submitted recovery code against versioned (current/previous key
+ * ids) or legacy unversioned hashes. Returns the matching stored hash so the
+ * caller can atomically consume it.
+ * @param {string} code
+ * @param {string[]} hashes
+ * @returns {string|null}
+ */
+const matchRecoveryCode = (code, hashes = []) => {
+  const candidates = [];
+  for (const entry of getMfaKeyRing()) candidates.push({ id: entry.id, secret: entry.secret });
+  for (const secret of getLegacyMfaSecrets()) candidates.push({ id: null, secret });
+
+  for (const stored of hashes) {
+    const separator = String(stored || '').indexOf(':');
+    const hasId = separator > 0;
+    const id = hasId ? stored.slice(0, separator) : null;
+    const digest = hasId ? stored.slice(separator + 1) : stored;
+    for (const candidate of candidates) {
+      if (hasId && candidate.id !== id) continue;
+      const expected = recoveryDigest(candidate.secret, code);
+      const expectedBuffer = Buffer.from(expected);
+      const actualBuffer = Buffer.from(digest);
+      if (expectedBuffer.length === actualBuffer.length && crypto.timingSafeEqual(expectedBuffer, actualBuffer)) {
+        return stored;
+      }
+    }
+  }
+  return null;
+};
 
 const generateRecoveryCodes = (count = 10) => {
   const codes = [];
@@ -128,5 +162,6 @@ module.exports = {
   totpUri,
   normalizeRecoveryCode,
   hashRecoveryCode,
+  matchRecoveryCode,
   generateRecoveryCodes,
 };

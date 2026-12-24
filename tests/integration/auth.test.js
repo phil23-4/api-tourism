@@ -7,7 +7,7 @@ const bcrypt = require('bcryptjs');
 const app = require('../../src/app');
 const config = require('../../src/config/config');
 const auth = require('../../src/middlewares/auth');
-const { tokenService, emailService, emailChangeService } = require('../../src/services');
+const { tokenService, emailService, authEmailService, emailChangeService } = require('../../src/services');
 const ApiError = require('../../src/utils/ApiError');
 const setupTestDB = require('../utils/setupTestDB');
 const { User, Token } = require('../../src/models');
@@ -36,7 +36,7 @@ describe('Auth routes', () => {
 
     test('should return 202, create the user, and email a verification link', async () => {
       jest.spyOn(emailService.transport, 'sendMail').mockResolvedValue();
-      const sendVerificationEmailSpy = jest.spyOn(emailService, 'sendVerificationEmail');
+      const sendVerificationEmailSpy = jest.spyOn(authEmailService, 'enqueueVerificationEmail');
 
       const res = await request(app).post('/v1/auth/register').send(newUser).expect(httpStatus.ACCEPTED);
 
@@ -53,7 +53,9 @@ describe('Auth routes', () => {
       });
       expect(await Token.countDocuments({ type: tokenTypes.REFRESH })).toBe(0);
 
-      expect(sendVerificationEmailSpy).toHaveBeenCalledWith(newUser.email, expect.any(String));
+      expect(sendVerificationEmailSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ email: newUser.email, token: expect.any(String) })
+      );
     });
 
     test('should return 400 error if email is invalid', async () => {
@@ -114,7 +116,7 @@ describe('Auth routes', () => {
 
     test('should answer a taken email with the same 202 and email the owner', async () => {
       jest.spyOn(emailService.transport, 'sendMail').mockResolvedValue();
-      const sendVerificationEmailSpy = jest.spyOn(emailService, 'sendVerificationEmail');
+      const sendVerificationEmailSpy = jest.spyOn(authEmailService, 'enqueueVerificationEmail');
       await insertUsers([userOne]);
       newUser.email = userOne.email;
 
@@ -123,24 +125,28 @@ describe('Auth routes', () => {
       expect(res.body).toEqual(GENERIC_REGISTER_BODY);
       expect(await User.countDocuments({ email: userOne.email })).toBe(1);
       expect(await Token.countDocuments({ type: tokenTypes.REFRESH })).toBe(0);
-      expect(sendVerificationEmailSpy).toHaveBeenCalledWith(userOne.email, expect.any(String));
+      expect(sendVerificationEmailSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ email: userOne.email, token: expect.any(String) })
+      );
     });
 
     test('should email a sign-in and reset link when the registered account is verified', async () => {
       jest.spyOn(emailService.transport, 'sendMail').mockResolvedValue();
-      const sendAccountExistsEmailSpy = jest.spyOn(emailService, 'sendAccountExistsEmail');
+      const sendAccountExistsEmailSpy = jest.spyOn(authEmailService, 'enqueueAccountExistsEmail');
       await insertUsers([{ ...userOne, isEmailVerified: true }]);
       newUser.email = userOne.email;
 
       const res = await request(app).post('/v1/auth/register').send(newUser).expect(httpStatus.ACCEPTED);
 
       expect(res.body).toEqual(GENERIC_REGISTER_BODY);
-      expect(sendAccountExistsEmailSpy).toHaveBeenCalledWith(userOne.email, expect.any(String));
+      expect(sendAccountExistsEmailSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ email: userOne.email, token: expect.any(String) })
+      );
     });
 
     test('should email a restore link for a soft-deleted account without recreating it', async () => {
       jest.spyOn(emailService.transport, 'sendMail').mockResolvedValue();
-      const sendAccountRestoreEmailSpy = jest.spyOn(emailService, 'sendAccountRestoreEmail');
+      const sendAccountRestoreEmailSpy = jest.spyOn(authEmailService, 'enqueueAccountRestoreEmail');
       await insertUsers([userOne]);
       await User.updateOne({ _id: userOne._id }, { $set: { deletedAt: new Date(), active: false } });
       newUser.email = userOne.email;
@@ -148,7 +154,9 @@ describe('Auth routes', () => {
       const res = await request(app).post('/v1/auth/register').send(newUser).expect(httpStatus.ACCEPTED);
 
       expect(res.body).toEqual(GENERIC_REGISTER_BODY);
-      expect(sendAccountRestoreEmailSpy).toHaveBeenCalledWith(userOne.email, expect.any(String));
+      expect(sendAccountRestoreEmailSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ email: userOne.email, token: expect.any(String) })
+      );
 
       const users = await User.find({ email: userOne.email }).setOptions({ includeDeleted: true });
       expect(users).toHaveLength(1);
@@ -157,7 +165,7 @@ describe('Auth routes', () => {
     });
 
     test('should return 409 USERNAME_TAKEN for a taken username before checking the email', async () => {
-      const sendVerificationEmailSpy = jest.spyOn(emailService, 'sendVerificationEmail');
+      const sendVerificationEmailSpy = jest.spyOn(authEmailService, 'enqueueVerificationEmail');
       await insertUsers([userOne]);
       newUser.username = userOne.username;
 
@@ -383,12 +391,14 @@ describe('Auth routes', () => {
 
     test('should return 204 and send reset password email to the user', async () => {
       await insertUsers([{ ...userOne, isEmailVerified: true }]);
-      const sendResetPasswordEmailSpy = jest.spyOn(emailService, 'sendResetPasswordEmail');
+      const sendResetPasswordEmailSpy = jest.spyOn(authEmailService, 'enqueuePasswordResetEmail');
 
       await request(app).post('/v1/auth/forgot-password').send({ email: userOne.email }).expect(httpStatus.NO_CONTENT);
 
-      expect(sendResetPasswordEmailSpy).toHaveBeenCalledWith(userOne.email, expect.any(String));
-      const resetPasswordToken = sendResetPasswordEmailSpy.mock.calls[0][1];
+      expect(sendResetPasswordEmailSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ email: userOne.email, token: expect.any(String) })
+      );
+      const resetPasswordToken = sendResetPasswordEmailSpy.mock.calls[0][0].token;
       const dbResetPasswordTokenDoc = await Token.findOne({ token: resetPasswordToken, user: userOne._id });
       expect(dbResetPasswordTokenDoc).toBeDefined();
     });
@@ -408,18 +418,20 @@ describe('Auth routes', () => {
 
     test('should trim and lowercase the email before looking it up', async () => {
       await insertUsers([{ ...userOne, isEmailVerified: true }]);
-      const sendResetPasswordEmailSpy = jest.spyOn(emailService, 'sendResetPasswordEmail');
+      const sendResetPasswordEmailSpy = jest.spyOn(authEmailService, 'enqueuePasswordResetEmail');
 
       await request(app)
         .post('/v1/auth/forgot-password')
         .send({ email: `  ${userOne.email.toUpperCase()}  ` })
         .expect(httpStatus.NO_CONTENT);
 
-      expect(sendResetPasswordEmailSpy).toHaveBeenCalledWith(userOne.email, expect.any(String));
+      expect(sendResetPasswordEmailSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ email: userOne.email, token: expect.any(String) })
+      );
     });
 
     test('should return 204 and send no email if the account does not exist', async () => {
-      const sendResetPasswordEmailSpy = jest.spyOn(emailService, 'sendResetPasswordEmail');
+      const sendResetPasswordEmailSpy = jest.spyOn(authEmailService, 'enqueuePasswordResetEmail');
 
       await request(app).post('/v1/auth/forgot-password').send({ email: userOne.email }).expect(httpStatus.NO_CONTENT);
 
@@ -428,13 +440,15 @@ describe('Auth routes', () => {
 
     test('should send verification instead of a reset link to an unverified address', async () => {
       await insertUsers([userOne]);
-      const sendResetPasswordEmailSpy = jest.spyOn(emailService, 'sendResetPasswordEmail').mockResolvedValue();
-      const sendVerificationEmailSpy = jest.spyOn(emailService, 'sendVerificationEmail').mockResolvedValue();
+      const sendResetPasswordEmailSpy = jest.spyOn(authEmailService, 'enqueuePasswordResetEmail').mockResolvedValue();
+      const sendVerificationEmailSpy = jest.spyOn(authEmailService, 'enqueueVerificationEmail').mockResolvedValue();
 
       await request(app).post('/v1/auth/forgot-password').send({ email: userOne.email }).expect(httpStatus.NO_CONTENT);
 
       expect(sendResetPasswordEmailSpy).not.toHaveBeenCalled();
-      expect(sendVerificationEmailSpy).toHaveBeenCalledWith(userOne.email, expect.any(String));
+      expect(sendVerificationEmailSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ email: userOne.email, token: expect.any(String) })
+      );
       expect(await Token.countDocuments({ user: userOne._id, type: tokenTypes.RESET_PASSWORD })).toBe(0);
       expect(await Token.countDocuments({ user: userOne._id, type: tokenTypes.VERIFY_EMAIL })).toBe(1);
     });
@@ -453,14 +467,16 @@ describe('Auth routes', () => {
     test('should trim and lowercase the email before looking up a deleted account', async () => {
       await insertUsers([userOne]);
       await User.updateOne({ _id: userOne._id }, { $set: { deletedAt: new Date(), active: false } });
-      const sendAccountRestoreEmailSpy = jest.spyOn(emailService, 'sendAccountRestoreEmail').mockResolvedValue();
+      const sendAccountRestoreEmailSpy = jest.spyOn(authEmailService, 'enqueueAccountRestoreEmail').mockResolvedValue();
 
       await request(app)
         .post('/v1/auth/restore-account')
         .send({ email: `  ${userOne.email.toUpperCase()}  ` })
         .expect(httpStatus.NO_CONTENT);
 
-      expect(sendAccountRestoreEmailSpy).toHaveBeenCalledWith(userOne.email, expect.any(String));
+      expect(sendAccountRestoreEmailSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ email: userOne.email, token: expect.any(String) })
+      );
     });
   });
 
@@ -470,8 +486,8 @@ describe('Auth routes', () => {
       const expires = moment().add(config.jwt.resetPasswordExpirationMinutes, 'minutes');
       const resetPasswordToken = tokenService.generateToken(userOne._id, expires, tokenTypes.RESET_PASSWORD);
       await tokenService.saveToken(resetPasswordToken, userOne._id, expires, tokenTypes.RESET_PASSWORD);
-      const sendChange = jest.spyOn(emailService, 'sendEmailChangeVerificationEmail').mockResolvedValue();
-      jest.spyOn(emailService, 'sendEmailChangeNoticeEmail').mockResolvedValue();
+      const sendChange = jest.spyOn(authEmailService, 'enqueueEmailChangeVerificationEmail').mockResolvedValue();
+      jest.spyOn(authEmailService, 'enqueueEmailChangeNoticeEmail').mockResolvedValue();
 
       const user = await User.findById(userOne._id);
       await emailChangeService.requestSelfServiceEmailChange({
@@ -479,7 +495,7 @@ describe('Auth routes', () => {
         newEmail: 'changed-reset@example.com',
         currentPassword: userOne.password,
       });
-      await emailChangeService.confirmEmailChange(sendChange.mock.calls[0][1]);
+      await emailChangeService.confirmEmailChange(sendChange.mock.calls[0][0].token);
 
       await request(app)
         .post('/v1/auth/reset-password')
@@ -616,15 +632,17 @@ describe('Auth routes', () => {
 
     test('should return 204 and send verification email to the user', async () => {
       await insertUsers([userOne]);
-      const sendVerificationEmailSpy = jest.spyOn(emailService, 'sendVerificationEmail');
+      const sendVerificationEmailSpy = jest.spyOn(authEmailService, 'enqueueVerificationEmail');
 
       await request(app)
         .post('/v1/auth/send-verification-email')
         .set('Authorization', `Bearer ${userOneAccessToken}`)
         .expect(httpStatus.NO_CONTENT);
 
-      expect(sendVerificationEmailSpy).toHaveBeenCalledWith(userOne.email, expect.any(String));
-      const verifyEmailToken = sendVerificationEmailSpy.mock.calls[0][1];
+      expect(sendVerificationEmailSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ email: userOne.email, token: expect.any(String) })
+      );
+      const verifyEmailToken = sendVerificationEmailSpy.mock.calls[0][0].token;
       const dbVerifyEmailToken = await Token.findOne({ token: verifyEmailToken, user: userOne._id });
 
       expect(dbVerifyEmailToken).toBeDefined();
@@ -632,7 +650,7 @@ describe('Auth routes', () => {
 
     test('should not send another verification email when the account is already verified', async () => {
       await insertUsers([{ ...userOne, isEmailVerified: true }]);
-      const sendVerificationEmailSpy = jest.spyOn(emailService, 'sendVerificationEmail');
+      const sendVerificationEmailSpy = jest.spyOn(authEmailService, 'enqueueVerificationEmail');
 
       await request(app)
         .post('/v1/auth/send-verification-email')
@@ -655,8 +673,8 @@ describe('Auth routes', () => {
       const expires = moment().add(config.jwt.verifyEmailExpirationMinutes, 'minutes');
       const verifyEmailToken = tokenService.generateToken(userOne._id, expires, tokenTypes.VERIFY_EMAIL);
       await tokenService.saveToken(verifyEmailToken, userOne._id, expires, tokenTypes.VERIFY_EMAIL);
-      const sendChange = jest.spyOn(emailService, 'sendEmailChangeVerificationEmail').mockResolvedValue();
-      jest.spyOn(emailService, 'sendEmailChangeNoticeEmail').mockResolvedValue();
+      const sendChange = jest.spyOn(authEmailService, 'enqueueEmailChangeVerificationEmail').mockResolvedValue();
+      jest.spyOn(authEmailService, 'enqueueEmailChangeNoticeEmail').mockResolvedValue();
 
       const user = await User.findById(userOne._id);
       await emailChangeService.requestSelfServiceEmailChange({
@@ -664,7 +682,7 @@ describe('Auth routes', () => {
         newEmail: 'changed-verify@example.com',
         currentPassword: userOne.password,
       });
-      await emailChangeService.confirmEmailChange(sendChange.mock.calls[0][1]);
+      await emailChangeService.confirmEmailChange(sendChange.mock.calls[0][0].token);
 
       await request(app)
         .post('/v1/auth/verify-email')

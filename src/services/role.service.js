@@ -3,6 +3,7 @@ const { Role, User } = require('../models');
 const { roleRights, builtInRoleDefinitions } = require('../config/roles');
 const { permissions, permissionGroups, PERMISSION_SET, legacyRights, isKnownPermission } = require('../config/permissions');
 const ApiError = require('../utils/ApiError');
+const roleManagerGuard = require('./roleManagerGuard.service');
 
 const builtInRoles = new Map(builtInRoleDefinitions.map((definition) => [definition.key, definition]));
 const legacyPermissionSet = new Set(legacyRights);
@@ -235,32 +236,34 @@ const assertLastRoleManagerRemains = async ({ editingKey, nextPermissions, hadMa
   }
 };
 
-const updateRole = async (key, updates = {}, actor = null) => {
-  if (builtInRoles.has(key)) {
-    throw new ApiError(httpStatus.CONFLICT, 'Built-in roles are immutable', true, '', 'SYSTEM_ROLE_IMMUTABLE');
-  }
-  const role = await Role.findOne({ key });
-  if (!role) throw new ApiError(httpStatus.NOT_FOUND, 'Role not found', true, '', 'ROLE_NOT_FOUND');
-  if (role.isSystem) {
-    throw new ApiError(httpStatus.CONFLICT, 'Built-in roles are immutable', true, '', 'SYSTEM_ROLE_IMMUTABLE');
-  }
-  const currentPermissions = [...(await getGrantedPermissions(key))];
-  await assertActorCanManage(actor, currentPermissions);
-  const nextPermissions = updates.permissions === undefined ? currentPermissions : normalizePermissions(updates.permissions);
-  await assertActorCanGrant(actor, nextPermissions);
-  await assertLastRoleManagerRemains({
-    editingKey: key,
-    nextPermissions,
-    hadManagerAccess: roleCanManageRoles(currentPermissions),
+const updateRole = async (key, updates = {}, actor = null) =>
+  roleManagerGuard.withGuard(async () => {
+    if (builtInRoles.has(key)) {
+      throw new ApiError(httpStatus.CONFLICT, 'Built-in roles are immutable', true, '', 'SYSTEM_ROLE_IMMUTABLE');
+    }
+    const role = await Role.findOne({ key });
+    if (!role) throw new ApiError(httpStatus.NOT_FOUND, 'Role not found', true, '', 'ROLE_NOT_FOUND');
+    if (role.isSystem) {
+      throw new ApiError(httpStatus.CONFLICT, 'Built-in roles are immutable', true, '', 'SYSTEM_ROLE_IMMUTABLE');
+    }
+    const currentPermissions = [...(await getGrantedPermissions(key))];
+    await assertActorCanManage(actor, currentPermissions);
+    const nextPermissions =
+      updates.permissions === undefined ? currentPermissions : normalizePermissions(updates.permissions);
+    await assertActorCanGrant(actor, nextPermissions);
+    await assertLastRoleManagerRemains({
+      editingKey: key,
+      nextPermissions,
+      hadManagerAccess: roleCanManageRoles(currentPermissions),
+    });
+    if (updates.name !== undefined) role.name = updates.name;
+    if (updates.description !== undefined) role.description = updates.description;
+    if (updates.permissions !== undefined) role.permissions = nextPermissions;
+    role.version = (role.version || 1) + 1;
+    role.updatedBy = actor ? actor._id || actor.id : null;
+    await role.save();
+    return role;
   });
-  if (updates.name !== undefined) role.name = updates.name;
-  if (updates.description !== undefined) role.description = updates.description;
-  if (updates.permissions !== undefined) role.permissions = nextPermissions;
-  role.version = (role.version || 1) + 1;
-  role.updatedBy = actor ? actor._id || actor.id : null;
-  await role.save();
-  return role;
-};
 
 const deleteRole = async (key, actor = null) => {
   if (builtInRoles.has(key)) {

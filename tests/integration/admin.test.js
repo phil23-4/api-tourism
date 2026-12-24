@@ -4,7 +4,7 @@ const app = require('../../src/app');
 const setupTestDB = require('../utils/setupTestDB');
 const { AuditEvent, Profile, RestoreRequest, Review, ReviewReport, Token, Tour, User } = require('../../src/models');
 const { tokenTypes } = require('../../src/config/tokens');
-const { emailService } = require('../../src/services');
+const { authEmailService } = require('../../src/services');
 const roleService = require('../../src/services/role.service');
 const { userOne, userTwo, admin, adminTwo, insertUsers } = require('../fixtures/user.fixture');
 const {
@@ -173,7 +173,7 @@ describe('Admin routes', () => {
   describe('POST /v1/users/:userId/reset-password', () => {
     test('emails a reset link, revokes sessions, and audits the request', async () => {
       await insertUsers([{ ...userOne, isEmailVerified: true }, admin]);
-      const sendReset = jest.spyOn(emailService, 'sendResetPasswordEmail').mockResolvedValue();
+      const sendReset = jest.spyOn(authEmailService, 'enqueuePasswordResetEmail').mockResolvedValue();
       await request(app)
         .post('/v1/auth/login')
         .send({ email: userOne.email, password: userOne.password })
@@ -184,7 +184,7 @@ describe('Admin routes', () => {
         .set('Authorization', `Bearer ${adminAccessToken}`)
         .expect(httpStatus.ACCEPTED);
       expect(res.body).toEqual({ status: 'success', message: 'Password reset email sent' });
-      expect(sendReset).toHaveBeenCalledWith(userOne.email, expect.any(String));
+      expect(sendReset).toHaveBeenCalledWith(expect.objectContaining({ email: userOne.email, token: expect.any(String) }));
       expect(await Token.countDocuments({ user: userOne._id, type: tokenTypes.REFRESH })).toBe(0);
 
       const resetToken = await Token.findOne({ user: userOne._id, type: tokenTypes.RESET_PASSWORD });
@@ -202,8 +202,8 @@ describe('Admin routes', () => {
 
     test('does not email a reset link to an unverified account and sends verification instead', async () => {
       await insertUsers([userOne, admin]);
-      const sendReset = jest.spyOn(emailService, 'sendResetPasswordEmail').mockResolvedValue();
-      const sendVerification = jest.spyOn(emailService, 'sendVerificationEmail').mockResolvedValue();
+      const sendReset = jest.spyOn(authEmailService, 'enqueuePasswordResetEmail').mockResolvedValue();
+      const sendVerification = jest.spyOn(authEmailService, 'enqueueVerificationEmail').mockResolvedValue();
 
       const res = await request(app)
         .post(`/v1/users/${userOne._id}/reset-password`)
@@ -212,7 +212,9 @@ describe('Admin routes', () => {
 
       expect(res.body).toEqual({ status: 'success', message: 'Verification email sent' });
       expect(sendReset).not.toHaveBeenCalled();
-      expect(sendVerification).toHaveBeenCalledWith(userOne.email, expect.any(String));
+      expect(sendVerification).toHaveBeenCalledWith(
+        expect.objectContaining({ email: userOne.email, token: expect.any(String) })
+      );
       expect(await Token.countDocuments({ user: userOne._id, type: tokenTypes.RESET_PASSWORD })).toBe(0);
       expect(await Token.countDocuments({ user: userOne._id, type: tokenTypes.VERIFY_EMAIL })).toBe(1);
       expect(await AuditEvent.countDocuments({ action: 'auth.verification_email_sent', resourceId: userOne._id })).toBe(1);
@@ -285,7 +287,7 @@ describe('Admin routes', () => {
   describe('Auth audit coverage', () => {
     test('audits login success and failure, password reset requests, and logout', async () => {
       await insertUsers([{ ...userOne, isEmailVerified: true }]);
-      jest.spyOn(emailService, 'sendResetPasswordEmail').mockResolvedValue();
+      jest.spyOn(authEmailService, 'enqueuePasswordResetEmail').mockResolvedValue();
       const login = await request(app)
         .post('/v1/auth/login')
         .send({ email: userOne.email, password: userOne.password })

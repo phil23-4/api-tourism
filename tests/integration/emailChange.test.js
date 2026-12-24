@@ -5,7 +5,7 @@ const app = require('../../src/app');
 const setupTestDB = require('../utils/setupTestDB');
 const { AuditEvent, Token, User } = require('../../src/models');
 const { tokenTypes } = require('../../src/config/tokens');
-const { emailService } = require('../../src/services');
+const { authEmailService } = require('../../src/services');
 const { hotp } = require('../../src/utils/mfa');
 const { userOne, userTwo, admin, insertUsers } = require('../fixtures/user.fixture');
 const { adminAccessToken } = require('../fixtures/token.fixture');
@@ -18,8 +18,8 @@ const requestChange = (accessToken, body) =>
   request(app).post('/v1/auth/email-change').set('Authorization', `Bearer ${accessToken}`).send(body);
 const confirmChange = (token) => request(app).post('/v1/auth/email-change/confirm').send({ token });
 const spyChangeEmails = () => ({
-  verification: jest.spyOn(emailService, 'sendEmailChangeVerificationEmail').mockResolvedValue(),
-  notice: jest.spyOn(emailService, 'sendEmailChangeNoticeEmail').mockResolvedValue(),
+  verification: jest.spyOn(authEmailService, 'enqueueEmailChangeVerificationEmail').mockResolvedValue(),
+  notice: jest.spyOn(authEmailService, 'enqueueEmailChangeNoticeEmail').mockResolvedValue(),
 });
 
 describe('Verified email-change flow', () => {
@@ -36,9 +36,15 @@ describe('Verified email-change flow', () => {
     }).expect(httpStatus.ACCEPTED);
 
     expect(res.body).toMatchObject({ status: 'success', pendingEmail: newEmail, expiresAt: expect.any(String) });
-    expect(emails.verification).toHaveBeenCalledWith(newEmail, expect.any(String));
-    expect(emails.notice).toHaveBeenCalledWith(userOne.email, newEmail);
-    const changeToken = emails.verification.mock.calls[0][1];
+    expect(emails.verification).toHaveBeenCalledWith({
+      email: newEmail,
+      token: expect.any(String),
+      userId: userOne._id,
+    });
+    expect(emails.notice).toHaveBeenCalledWith(
+      expect.objectContaining({ email: userOne.email, pendingEmail: newEmail, userId: userOne._id })
+    );
+    const changeToken = emails.verification.mock.calls[0][0].token;
     expect(jwt.decode(changeToken)).toMatchObject({
       type: tokenTypes.EMAIL_CHANGE,
       email: newEmail,
@@ -138,7 +144,7 @@ describe('Verified email-change flow', () => {
       newEmail,
       currentPassword: userOne.password,
     }).expect(httpStatus.ACCEPTED);
-    const token = emails.verification.mock.calls[0][1];
+    const [[{ token }]] = emails.verification.mock.calls;
     const expires = new Date(Date.now() + 60 * 60 * 1000);
     await Token.create([
       { token: 'pre-change-verify-token', user: userOne._id, type: tokenTypes.VERIFY_EMAIL, expires },
@@ -195,7 +201,7 @@ describe('Verified email-change flow', () => {
     await requestChange(token, { newEmail: 'cancelled@example.com', currentPassword: userOne.password }).expect(
       httpStatus.ACCEPTED
     );
-    const changeToken = emails.verification.mock.calls[0][1];
+    const changeToken = emails.verification.mock.calls[0][0].token;
 
     await request(app).delete('/v1/auth/email-change').set('Authorization', `Bearer ${token}`).expect(httpStatus.NO_CONTENT);
     expect((await User.findById(userOne._id)).pendingEmail).toBeNull();
@@ -213,7 +219,7 @@ describe('Verified email-change flow', () => {
     await requestChange(token, { newEmail: 'password-cleared@example.com', currentPassword: userOne.password }).expect(
       httpStatus.ACCEPTED
     );
-    const changeToken = emails.verification.mock.calls[0][1];
+    const changeToken = emails.verification.mock.calls[0][0].token;
 
     await request(app)
       .patch('/v1/auth/change-password')
@@ -237,14 +243,14 @@ describe('Verified email-change flow', () => {
       newEmail: 'first-pending@example.com',
       currentPassword: userOne.password,
     }).expect(httpStatus.ACCEPTED);
-    const firstToken = emails.verification.mock.calls[0][1];
+    const firstToken = emails.verification.mock.calls[0][0].token;
     expect(first.body.pendingEmail).toBe('first-pending@example.com');
 
     const second = await requestChange(token, {
       newEmail: 'second-pending@example.com',
       currentPassword: userOne.password,
     }).expect(httpStatus.ACCEPTED);
-    const secondToken = emails.verification.mock.calls[1][1];
+    const secondToken = emails.verification.mock.calls[1][0].token;
     expect(second.body.pendingEmail).toBe('second-pending@example.com');
 
     await confirmChange(firstToken).expect(httpStatus.UNAUTHORIZED);
@@ -261,7 +267,7 @@ describe('Verified email-change flow', () => {
       newEmail: 'expired-pending@example.com',
       currentPassword: userOne.password,
     }).expect(httpStatus.ACCEPTED);
-    const token = emails.verification.mock.calls[0][1];
+    const [[{ token }]] = emails.verification.mock.calls;
     await User.updateOne({ _id: userOne._id }, { $set: { pendingEmailExpiresAt: new Date(Date.now() - 1000) } });
 
     await confirmChange(token).expect(httpStatus.UNAUTHORIZED);
@@ -288,7 +294,7 @@ describe('Verified email-change flow', () => {
       .expect(httpStatus.ACCEPTED);
     expect((await User.findById(userOne._id)).email).toBe(userOne.email);
     expect((await User.findById(userOne._id)).pendingEmail).toBe(newEmail);
-    const token = emails.verification.mock.calls[0][1];
+    const [[{ token }]] = emails.verification.mock.calls;
     const audit = await AuditEvent.findOne({ action: 'auth.email_change_requested', resourceId: userOne._id });
     expect(audit.metadata).toMatchObject({ pendingEmail: newEmail, adminInitiated: true });
 

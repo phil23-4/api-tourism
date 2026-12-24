@@ -1,7 +1,7 @@
 # Production Readiness Remediation Plan
 
 Status: **Phase 0 (`BASE-1`), `FIN-1` through `FIN-5`, and `AUTH-1` through
-`AUTH-3` implemented on 2026-12-24; FIN-5 staging/synthetic validation and
+`AUTH-4` implemented on 2026-12-24; FIN-5 staging/synthetic validation and
 cross-domain transaction coverage noted under FIN-1 remain pending; later work
 packages not started; overall launch verdict remains no-go.**
 
@@ -358,27 +358,30 @@ the current credential and control of the new mailbox.
 
 ### AUTH-4 — Account-abuse controls, admin MFA, and credential hardening
 
-- [ ] Add a shared rate-limit store (Redis or equivalent) and key controlled
+Status: **Implemented** — see
+[AUTH_4_IMPLEMENTATION.md](./AUTH_4_IMPLEMENTATION.md).
+
+- [x] Add a shared rate-limit store (Redis or equivalent) and key controlled
       quotas by both account and IP. Apply per-account exponential backoff to
       password login, MFA challenge creation/verification, forgot-password, and
       verification resend. Do not reset MFA attempts when a new challenge is
       created.
-- [ ] Add dedicated success-counted limits for forgot-password and verification
+- [x] Add dedicated success-counted limits for forgot-password and verification
       resend, keyed by normalized email and IP; add an outbound-email worker so
       mailbox/ SMTP load is durable and observable.
-- [ ] Make admin MFA required by default in production (or by an explicit
+- [x] Make admin MFA required by default in production (or by an explicit
       production startup requirement), and require an independent
       `MFA_ENCRYPTION_KEY` with a documented versioned rotation path. Rotating
       `JWT_SECRET` must not destroy MFA credentials.
-- [ ] Move password hashing to a calibrated modern function (Argon2id if
+- [x] Move password hashing to a calibrated modern function (Argon2id if
       operationally practical; otherwise bcrypt cost at least 10 with a measured
       target). Enforce the 72-byte bcrypt limit (or pre-hash) and test the
       boundary.
-- [ ] Perform a dummy password hash for unknown users and equalize response
+- [x] Perform a dummy password hash for unknown users and equalize response
       timing.
-- [ ] Enforce the last-role-manager invariant in role change, deactivation, and
+- [x] Enforce the last-role-manager invariant in role change, deactivation, and
       soft deletion, using one atomic guard.
-- [ ] Add tests for concurrent last-admin removal, distributed throttling,
+- [x] Add tests for concurrent last-admin removal, distributed throttling,
       MFA reset/re-enrollment, and long passwords.
 
 **Exit:** no account can be brute-forced indefinitely, no admin credential can
@@ -712,3 +715,15 @@ that expires old tokens and revokes other sessions, cancellation/status
 endpoints, and an audited admin request path. Removed direct email writes from
 the legacy user PATCH and documented the ratified unverified-login rule while
 blocking password-reset delivery to unverified addresses.
+
+### 2026-12-24 — AUTH-4 account-abuse controls, admin MFA, and credential hardening
+
+Detailed implementation notes and verification results are in
+[AUTH_4_IMPLEMENTATION.md](./AUTH_4_IMPLEMENTATION.md).
+
+Added a shared MongoDB rate-limit store, persistent account+IP exponential
+backoff for login/MFA/forgot-password/verification resend, outbound auth email
+outbox processing through the notification worker, versioned MFA keyring and
+rotation script, production admin MFA default, bcrypt cost/72-byte boundary and
+dummy compare for unknown accounts, plus one lock-based last-role-manager guard
+across role changes, deactivation, soft deletion and custom-role updates.

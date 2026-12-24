@@ -109,6 +109,58 @@ const renderGiftCardPurchased = (notification) => {
   };
 };
 
+const renderAuthVerification = (notification) => {
+  const token = (notification.payload && notification.payload.token) || '';
+  const url = `${config.clientUrl}/verify-email?token=${encodeURIComponent(token)}`;
+  return {
+    subject: 'Email Verification',
+    text: `Dear user,\nTo verify your email, click on this link: ${url}\nIf you did not create an account, then ignore this email.`,
+  };
+};
+
+const renderAuthPasswordReset = (notification) => {
+  const token = (notification.payload && notification.payload.token) || '';
+  const url = `${config.clientUrl}/reset-password?token=${encodeURIComponent(token)}`;
+  return {
+    subject: 'Reset password',
+    text: `Dear user,\nTo reset your password, click on this link: ${url}\nIf you did not request any password resets, then ignore this email.`,
+  };
+};
+
+const renderAuthAccountExists = (notification) => {
+  const token = (notification.payload && notification.payload.token) || '';
+  const resetUrl = `${config.clientUrl}/reset-password?token=${encodeURIComponent(token)}`;
+  return {
+    subject: 'You already have an account',
+    text: `Dear user,\nAn account already exists for this email address.\nSign in: ${config.clientUrl}/login\nIf you forgot your password, reset it here: ${resetUrl}\nIf you did not try to create an account, you can ignore this email.`,
+  };
+};
+
+const renderAuthAccountRestore = (notification) => {
+  const token = (notification.payload && notification.payload.token) || '';
+  const url = `${config.clientUrl}/restore-account?token=${encodeURIComponent(token)}`;
+  return {
+    subject: 'Restore your account',
+    text: `Dear user,\nTo request restoration of your deleted account, click on this link: ${url}\nAn administrator must approve the restoration. If you did not request this, ignore this email.`,
+  };
+};
+
+const renderAuthEmailChangeVerification = (notification) => {
+  const token = (notification.payload && notification.payload.token) || '';
+  const url = `${config.clientUrl}/email-change/confirm?token=${encodeURIComponent(token)}`;
+  return {
+    subject: 'Confirm your new email address',
+    text: `Dear user,\nTo confirm this new email address for your account, click on this link: ${url}\nIf you did not request this change, ignore this email and your current login email will stay unchanged.`,
+  };
+};
+
+const renderAuthEmailChangeNotice = (notification) => ({
+  subject: 'Email change requested',
+  text: `Dear user,\nA request was made to change the email address on your account to ${
+    (notification.payload && notification.payload.pendingEmail) || ''
+  }.\nThe change will only take effect after the new address is verified. If you did not request this change, please reset your password and contact support.`,
+});
+
 const renderGeneric = (notification) => {
   const { payload = {}, channel } = notification;
   return {
@@ -129,4 +181,10 @@ module.exports = {
   'gift_card.purchased': renderGiftCardPurchased,
   announcement: renderAnnouncement,
   'system.generic': renderGeneric,
+  'auth.verify_email': renderAuthVerification,
+  'auth.password_reset': renderAuthPasswordReset,
+  'auth.account_exists': renderAuthAccountExists,
+  'auth.account_restore': renderAuthAccountRestore,
+  'auth.email_change_verification': renderAuthEmailChangeVerification,
+  'auth.email_change_notice': renderAuthEmailChangeNotice,
 };

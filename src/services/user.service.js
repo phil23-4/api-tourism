@@ -3,6 +3,7 @@ const { User, Token } = require('../models');
 const ApiError = require('../utils/ApiError');
 const { tokenTypes } = require('../config/tokens');
 const roleService = require('./role.service');
+const roleManagerGuard = require('./roleManagerGuard.service');
 
 /**
  * Create a user
@@ -79,6 +80,17 @@ const isUsernameTaken = async (username) => {
   return Boolean(await User.findOne({ username }).select('_id').setOptions({ includeDeleted: true }));
 };
 
+/** Deactivate an account under the same last-role-manager guard as role changes. */
+const deactivateUser = async (userId) =>
+  roleManagerGuard.withGuard(async () => {
+    await roleManagerGuard.assertCanRemoveRoleManager(userId);
+    const user = await User.findById(userId).select('+active');
+    if (!user) throw new ApiError(httpStatus.NOT_FOUND, 'User not found');
+    user.active = false;
+    await user.save();
+    return user;
+  });
+
 /**
  * Update user by id
  * @param {ObjectId} userId
@@ -86,6 +98,9 @@ const isUsernameTaken = async (username) => {
  * @returns {Promise<User>}
  */
 const updateUserById = async (userId, updateBody) => {
+  if (updateBody && updateBody.active === false) {
+    return deactivateUser(userId);
+  }
   const user = await getUserById(userId);
   if (!user) {
     throw new ApiError(httpStatus.NOT_FOUND, 'User not found');
@@ -126,48 +141,42 @@ const updateUserById = async (userId, updateBody) => {
  * @param {string} role
  * @returns {Promise<Object>}
  */
-const updateUserRole = async (userId, role, actor = null) => {
-  const user = await getUserById(userId);
-  const previousRole = user.role;
-  if (!(await roleService.roleExists(role))) {
-    throw new ApiError(httpStatus.BAD_REQUEST, 'Role not found', true, '', 'ROLE_NOT_FOUND');
-  }
-  if (previousRole === role) {
-    return { user, previousRole, changed: false, sessionsRevoked: 0 };
-  }
-  const targetPermissions = [...(await roleService.getGrantedPermissions(role))];
-  if (actor) {
-    await roleService.assertActorCanGrant(actor, targetPermissions);
-    const previousPermissions = await roleService.getGrantedPermissions(previousRole);
-    await roleService.assertActorCanManage(actor, [...previousPermissions]);
-  }
-  if (
-    roleService.roleCanManageRoles([...(await roleService.getGrantedPermissions(previousRole))]) &&
-    !roleService.roleCanManageRoles(targetPermissions)
-  ) {
-    const managerKeys = await roleService.getManagerRoleKeys();
-    const otherManagers = await User.countDocuments({
-      role: { $in: managerKeys },
-      _id: { $ne: user._id },
-    });
-    if (otherManagers === 0) {
-      throw new ApiError(httpStatus.CONFLICT, 'Cannot remove the last role manager account', true, '', 'LAST_ADMIN');
+const updateUserRole = async (userId, role, actor = null) =>
+  roleManagerGuard.withGuard(async () => {
+    const user = await getUserById(userId);
+    const previousRole = user.role;
+    if (!(await roleService.roleExists(role))) {
+      throw new ApiError(httpStatus.BAD_REQUEST, 'Role not found', true, '', 'ROLE_NOT_FOUND');
     }
-  }
-  const effectiveBefore = await roleService.getEffectivePermissions({ _id: user._id, role: previousRole });
-  user.role = role;
-  await user.save();
-  const effectiveAfter = await roleService.getEffectivePermissions(user);
-  const result = await Token.deleteMany({ user: user._id, type: tokenTypes.REFRESH });
-  return {
-    user,
-    previousRole,
-    changed: true,
-    sessionsRevoked: result.deletedCount || 0,
-    effectiveBefore,
-    effectiveAfter,
-  };
-};
+    if (previousRole === role) {
+      return { user, previousRole, changed: false, sessionsRevoked: 0 };
+    }
+    const targetPermissions = [...(await roleService.getGrantedPermissions(role))];
+    if (actor) {
+      await roleService.assertActorCanGrant(actor, targetPermissions);
+      const previousPermissions = await roleService.getGrantedPermissions(previousRole);
+      await roleService.assertActorCanManage(actor, [...previousPermissions]);
+    }
+    if (
+      roleService.roleCanManageRoles([...(await roleService.getGrantedPermissions(previousRole))]) &&
+      !roleService.roleCanManageRoles(targetPermissions)
+    ) {
+      await roleManagerGuard.assertCanRemoveRoleManager(user._id);
+    }
+    const effectiveBefore = await roleService.getEffectivePermissions({ _id: user._id, role: previousRole });
+    user.role = role;
+    await user.save();
+    const effectiveAfter = await roleService.getEffectivePermissions(user);
+    const result = await Token.deleteMany({ user: user._id, type: tokenTypes.REFRESH });
+    return {
+      user,
+      previousRole,
+      changed: true,
+      sessionsRevoked: result.deletedCount || 0,
+      effectiveBefore,
+      effectiveAfter,
+    };
+  });
 
 module.exports = {
   createUser,
@@ -178,4 +187,5 @@ module.exports = {
   isUsernameTaken,
   updateUserById,
   updateUserRole,
+  deactivateUser,
 };

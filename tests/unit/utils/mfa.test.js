@@ -7,7 +7,9 @@ const {
   totpUri,
   generateRecoveryCodes,
   hashRecoveryCode,
+  matchRecoveryCode,
 } = require('../../../src/utils/mfa');
+const config = require('../../../src/config/config');
 
 const RFC_SECRET = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
 
@@ -46,5 +48,30 @@ describe('MFA utilities', () => {
     expect(new Set(codes).size).toBe(10);
     expect(hashRecoveryCode(codes[0].toLowerCase())).toBe(hashRecoveryCode(codes[0]));
     expect(hashRecoveryCode(codes[0].replace(/-/g, ' '))).toBe(hashRecoveryCode(codes[0]));
+    expect(matchRecoveryCode(codes[0].replace(/-/g, ' '), [hashRecoveryCode(codes[0])])).toBe(hashRecoveryCode(codes[0]));
+  });
+
+  test('verifies recovery codes from previous key ids and unversioned legacy hashes after rotation', () => {
+    const original = {
+      id: config.mfa.encryptionKeyId,
+      key: config.mfa.encryptionKey,
+      previous: config.mfa.previousEncryptionKeys,
+    };
+    try {
+      const code = generateRecoveryCodes()[0];
+      const oldHash = hashRecoveryCode(code);
+      // Simulate a hash created before key ids existed by stripping the prefix.
+      const legacyHash = oldHash.split(':').slice(1).join(':');
+      config.mfa.encryptionKeyId = 'v2';
+      config.mfa.encryptionKey = 'another-independent-mfa-key-0123456789abcdef';
+      config.mfa.previousEncryptionKeys = { [original.id]: original.key };
+      expect(matchRecoveryCode(code, [oldHash])).toBe(oldHash);
+      expect(matchRecoveryCode(code, [legacyHash])).toBe(legacyHash);
+      expect(matchRecoveryCode('WRONG-CODE', [oldHash])).toBeNull();
+    } finally {
+      config.mfa.encryptionKeyId = original.id;
+      config.mfa.encryptionKey = original.key;
+      config.mfa.previousEncryptionKeys = original.previous;
+    }
   });
 });

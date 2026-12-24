@@ -107,7 +107,10 @@ than the real proxy chain, or clients can spoof `X-Forwarded-For`.
 | `DELETED_RETENTION_DAYS` | No | `90` | How long soft-deleted records remain restorable before purge |
 | `AUDIT_RETENTION_DAYS` | No | `365` | Audit-event lifetime (TTL index) |
 | `MFA_ISSUER` | No | `Zim Tourism` | Issuer label in generated TOTP `otpauth` URIs |
-| `MFA_ENCRYPTION_KEY` | No | JWT secret fallback | Key used to encrypt TOTP secrets and hash recovery codes; use a dedicated secret in production |
+| `MFA_ENCRYPTION_KEY` | Yes in production | JWT secret in dev/test | Independent key used to encrypt TOTP secrets and key recovery-code hashes; production requires at least 32 characters and rejects the JWT secret |
+| `MFA_ENCRYPTION_KEY_ID` | No | `v1` | Version id embedded in new MFA ciphertext and recovery-code hashes |
+| `MFA_ENCRYPTION_PREVIOUS_KEYS` | No | — | JSON object of `{ id: key }` previous MFA keys for rotation verification |
+| `BCRYPT_COST` | No | `10` | bcrypt cost factor (10–15); production minimum target 10 |
 | `ADMIN_IP_ALLOWLIST_STATIC_CIDRS` | No | — | Comma-separated CIDRs always allowed when the admin IP policy is enabled (break-glass path) |
 | `BULK_OPERATION_MAX_ITEMS` | No | `1000` | Maximum targets resolved for one bulk action |
 | `APPROVAL_DEFAULT_TTL_HOURS` | No | `24` | Default lifetime of a four-eyes approval request |

@@ -183,6 +183,8 @@ data anywhere real. See [docs/OPERATIONS.md#seed-data](docs/OPERATIONS.md#seed-d
 | `yarn coverage:coveralls` | Coverage upload to Coveralls |
 | `yarn audit:prod` | Audit production dependencies; fails on unallowlisted critical/high advisories |
 | `NODE_ENV=production yarn check:financial-integrity` | Run the read-only financial-integrity report (supports `--json`, `--currency`, `--limit`) |
+| `NODE_ENV=production yarn mfa:rotate-encryption` | Re-encrypt stored MFA secrets to the current versioned key and report recovery-code hashes on old keys |
+| `yarn password:benchmark` | Measure bcrypt hashing cost against the documented target |
 | `yarn lint` / `yarn lint:fix` | ESLint check / auto-fix |
 | `yarn prettier` / `yarn prettier:fix` | Prettier check / write |
 | `NODE_ENV=development yarn seed:zimbabwe` | Idempotent demo data seed |

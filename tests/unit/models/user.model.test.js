@@ -37,6 +37,20 @@ describe('User model', () => {
       await expect(new User(newUser).validate()).rejects.toThrow();
     });
 
+    test('accepts exactly 72 password bytes and rejects 73 bytes', async () => {
+      newUser.password = `A1${'x'.repeat(70)}`;
+      await expect(new User(newUser).validate()).resolves.toBeUndefined();
+      newUser.password = `${newUser.password}y`;
+      await expect(new User(newUser).validate()).rejects.toThrow(/72 bytes/);
+    });
+
+    test('enforces the password limit in UTF-8 bytes rather than characters', async () => {
+      newUser.password = `A1${'é'.repeat(36)}`;
+      expect(newUser.password.length).toBeLessThan(72);
+      expect(Buffer.byteLength(newUser.password, 'utf8')).toBeGreaterThan(72);
+      await expect(new User(newUser).validate()).rejects.toThrow(/72 bytes/);
+    });
+
     test('should accept custom role keys while rejecting malformed identifiers', async () => {
       newUser.role = 'supportAgent';
       await expect(new User(newUser).validate()).resolves.toBeUndefined();

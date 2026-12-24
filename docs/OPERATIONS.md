@@ -218,6 +218,14 @@ Behavior to expect:
   any failed item marks the run failed and leaves the job degraded. It is safe
   to run more often than the 15-minute staleness window; the lock prevents
   overlap.
+- **Notification / outbound email worker** (`scripts/send-notifications.js`)
+  claims the durable `Notification` outbox, retries with exponential backoff,
+  recovers stale locks, and now delivers auth verification, password-reset,
+  account-existence/restore, and email-change messages (types `auth.*`). It
+  records `itemsChecked`/`itemsSucceeded`/`itemsFailed`/`staleWorkCount` on the
+  `notifications:send` heartbeat and exits non-zero when any item failed.
+  Password-reset and verification sends are queued before the SMTP call, so a
+  mail-server outage does not lose the message.
 - **Financial integrity report** (`yarn check:financial-integrity`, also
   `GET /v1/admin/accounting/integrity`) is read-only. It verifies payment
   received/refunded totals, booking paid/due/gift-card credit, gift-card
@@ -249,14 +257,30 @@ Behavior to expect:
 - If a job is killed mid-run, its lock expires (15 minutes) and the next run
   proceeds.
 - Audit events expire automatically via TTL after `AUDIT_RETENTION_DAYS`.
+- **Auth abuse controls** (`RateLimitCounter`, `AuthThrottle`) are stored in
+  MongoDB and shared by every API process. Login/MFA failures and counted
+  forgot-password/verification-resend attempts apply exponential backoff keyed
+  by the normalized account and IP; a blocked request returns `429 RATE_LIMITED`
+  with `Retry-After`. Successful credential verification clears the relevant
+  failure state. Administrators must enroll MFA in production by default.
 
 ## Admin security operation notes
 
 - **MFA**: enroll through `POST /v1/auth/mfa/setup` and
   `POST /v1/auth/mfa/confirm`, storing the one-time recovery codes offline.
-  Changing `MFA_ENCRYPTION_KEY` (or the fallback `JWT_SECRET`) invalidates
-  existing TOTP secrets and recovery-code hashes, so plan a re-enrollment of
-  administrators when rotating it.
+  In production `MFA_ENCRYPTION_KEY` is required and must be independent of
+  `JWT_SECRET`; rotating JWT therefore does not invalidate MFA credentials.
+  TOTP secrets and recovery-code hashes carry a key version prefix. To rotate:
+  set `MFA_ENCRYPTION_KEY` to the new key, set `MFA_ENCRYPTION_KEY_ID` to a new
+  id, copy the old key into `MFA_ENCRYPTION_PREVIOUS_KEYS` as JSON
+  (`{"v1":"old-key..."}`), and deploy. Existing TOTP secrets and recovery codes
+  remain verifiable through the previous key id. Run
+  `NODE_ENV=production yarn mfa:rotate-encryption` to re-encrypt TOTP secrets
+  to the current key. Recovery-code hashes are one-way and remain verifiable
+  while their key id stays in the previous-key map; have those users regenerate
+  recovery codes before removing the old key. Never remove a previous key until
+  the rotation script reports no old recovery hashes and all pending credentials
+  have been rotated.
 - **Break-glass access**: if the admin IP allowlist is enabled and an
   administrator loses network access, add the trusted office/VPN CIDR to
   `ADMIN_IP_ALLOWLIST_STATIC_CIDRS` and restart the API. The static CIDRs are
@@ -354,8 +378,9 @@ set in the environment.
    legacy schema. It
    refuses to proceed when duplicate user/target reviews exist, drops obsolete
    indexes, repairs partial tour locations, and builds the current indexes.
-   This also creates the AUTH-2 `tokens.rotatedTokens.tokenHash` history index;
-   the additive `rotatedTokens` default needs no data backfill.
+   This also creates the AUTH-2 `tokens.rotatedTokens.tokenHash` history index,
+   the AUTH-4 shared rate-limit/auth-throttle collections and indexes; the
+   additive fields need no data backfill.
    Startup also awaits `model.init()`, but the migration is required to drop
    legacy indexes.
    Then run `NODE_ENV=production yarn migrate:refunds` if the database contains

@@ -14,7 +14,7 @@ const {
   User,
 } = require('../../src/models');
 const { admin, adminTwo, userOne, userTwo, insertUsers } = require('../fixtures/user.fixture');
-const emailService = require('../../src/services/email.service');
+const authEmailService = require('../../src/services/authEmail.service');
 const {
   adminAccessToken,
   adminTwoAccessToken,
@@ -272,7 +272,7 @@ describe('Soft delete and restore', () => {
 
   test('creates an owner restore request through a verified email token', async () => {
     await insertUsers([admin, userOne]);
-    const send = jest.spyOn(emailService, 'sendAccountRestoreEmail').mockResolvedValue();
+    const send = jest.spyOn(authEmailService, 'enqueueAccountRestoreEmail').mockResolvedValue();
 
     await request(app)
       .delete(`/v1/users/${userOne._id}`)
@@ -282,7 +282,7 @@ describe('Soft delete and restore', () => {
     await request(app).post('/v1/auth/restore-account').send({ email: userOne.email }).expect(httpStatus.NO_CONTENT);
 
     expect(send).toHaveBeenCalledTimes(1);
-    const token = send.mock.calls[0][1];
+    const [[{ token }]] = send.mock.calls;
 
     const confirmed = await request(app).post('/v1/auth/restore-account/confirm').send({ token }).expect(httpStatus.CREATED);
 

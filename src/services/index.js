@@ -47,3 +47,5 @@ module.exports.announcementInboxService = require('./announcementInbox.service')
 module.exports.giftCardPurchaseService = require('./giftCardPurchase.service');
 module.exports.financialIntegrityService = require('./financialIntegrity.service');
 module.exports.emailChangeService = require('./emailChange.service');
+module.exports.authAbuseService = require('./authAbuse.service');
+module.exports.authEmailService = require('./authEmail.service');
