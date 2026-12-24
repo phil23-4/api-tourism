@@ -49,6 +49,7 @@ const envVarsSchema = Joi.object()
     NOTIFICATION_BATCH_SIZE: Joi.number().integer().min(1).max(1000).default(100),
     NOTIFICATION_RETRY_BASE_SECONDS: Joi.number().integer().min(1).default(60),
     NOTIFICATION_LOCK_TIMEOUT_MINUTES: Joi.number().integer().min(1).default(10),
+    UNSUBSCRIBE_TOKEN_MINUTES: Joi.number().integer().min(1).max(1440).default(60),
     REMINDER_HOURS_BEFORE_DEPARTURE: Joi.number().integer().min(1).default(24),
     REVIEW_REQUEST_DELAY_HOURS: Joi.number().integer().min(0).default(24),
     NOTIFICATIONS_MOCK: Joi.boolean()
@@ -215,6 +216,7 @@ const envVarsSchema = Joi.object()
     APPROVAL_DEFAULT_TTL_HOURS: Joi.number().integer().min(1).max(720).default(24),
     EXPORT_RETENTION_DAYS: Joi.number().integer().min(1).max(365).default(7),
     EXPORT_MAX_ROWS: Joi.number().integer().min(1).max(10000000).default(100000),
+    EXPORT_LEASE_SECONDS: Joi.number().integer().min(1).max(3600).default(300),
     MEDIA_ORPHAN_GRACE_HOURS: Joi.number().integer().min(1).max(8760).default(24),
     DB_PASSWORD: Joi.string().description('Database password'),
     JWT_SECRET: Joi.string()
@@ -354,6 +356,7 @@ module.exports = {
     batchSize: envVars.NOTIFICATION_BATCH_SIZE,
     retryBaseSeconds: envVars.NOTIFICATION_RETRY_BASE_SECONDS,
     lockTimeoutMinutes: envVars.NOTIFICATION_LOCK_TIMEOUT_MINUTES,
+    unsubscribeTokenMinutes: envVars.UNSUBSCRIBE_TOKEN_MINUTES,
     reminderHoursBeforeDeparture: envVars.REMINDER_HOURS_BEFORE_DEPARTURE,
     reviewRequestDelayHours: envVars.REVIEW_REQUEST_DELAY_HOURS,
     mock: notificationsMock,
@@ -417,6 +420,7 @@ module.exports = {
   exports: {
     retentionDays: envVars.EXPORT_RETENTION_DAYS,
     maxRows: envVars.EXPORT_MAX_ROWS,
+    leaseSeconds: envVars.EXPORT_LEASE_SECONDS,
   },
   auth: {
     passwordHashCost: envVars.BCRYPT_COST,

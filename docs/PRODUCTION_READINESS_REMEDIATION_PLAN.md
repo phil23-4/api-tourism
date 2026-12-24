@@ -1,9 +1,9 @@
 # Production Readiness Remediation Plan
 
 Status: **Phase 0 (`BASE-1`), `FIN-1` through `FIN-5`, `AUTH-1` through
-`AUTH-4`, and `DATA-1` implemented on 2026-12-24; FIN-5 staging/synthetic
-validation and cross-domain transaction coverage noted under FIN-1 remain
-pending; later work packages not started; overall launch verdict remains
+`AUTH-4`, `DATA-1`, and `DATA-2` implemented on 2026-12-24; FIN-5 staging/
+synthetic validation and cross-domain transaction coverage noted under FIN-1
+remain pending; later work packages not started; overall launch verdict remains
 no-go.**
 
 Baseline: `4413da4` (merged into `origin/master` by PR #51), assessed
@@ -412,21 +412,23 @@ Status: **Implemented** — see [DATA_1_IMPLEMENTATION.md](./DATA_1_IMPLEMENTATI
 
 ### DATA-2 — Boundary checks, exports, idempotency, and pagination
 
-- [ ] Reject booking departure dates before today in the product's explicit
+Status: **Implemented** — see [DATA_2_IMPLEMENTATION.md](./DATA_2_IMPLEMENTATION.md).
+
+- [x] Reject booking departure dates before today in the product's explicit
       timezone; add boundary tests around midnight and DST.
-- [ ] Give export workers a per-job lease and stale-claim recovery; reclaim
+- [x] Give export workers a per-job lease and stale-claim recovery; reclaim
       `processing` jobs after a crash and avoid orphaned GridFS files. Do not
       hide file-deletion errors or clear the reference when deletion failed.
-- [ ] Tie the idempotency completion record to the domain transaction, or add a
+- [x] Tie the idempotency completion record to the domain transaction, or add a
       domain-level dedupe key for every retryable create/resend operation.
       Preserve enough state to distinguish an in-progress request from a safe
       retry; do not silently ignore completion-save failures.
-- [ ] Make changing subscription state a POST/confirmation flow with a
+- [x] Make changing subscription state a POST/confirmation flow with a
       short-lived, single-use token rather than a permanent-token GET.
-- [ ] Standardize the ledger export date interval to half-open `[from, to)`,
+- [x] Standardize the ledger export date interval to half-open `[from, to)`,
       add `from < to` validation, and add a deterministic `_id` tie-breaker to
       all offset-paginated sorts.
-- [ ] Add boundary tests for each item and a migration test for the new indexes.
+- [x] Add boundary tests for each item and a migration test for the new indexes.
 
 **Exit:** retention cannot delete a restored resource; cascade and uniqueness
 rules hold for soft-deleted data; date and export boundaries are consistent
@@ -743,3 +745,15 @@ review conflict fencing; active-only review uniqueness with a reviewed index
 migration; secret-tour coverage in the delete/reconcile cascade; and a locked
 hold-expiry job with transactional expiry/capacity release and item-failure
 heartbeat accounting.
+
+### 2026-12-24 — DATA-2 boundary checks, exports, idempotency, and pagination
+
+Detailed implementation notes and verification results are in
+[DATA_2_IMPLEMENTATION.md](./DATA_2_IMPLEMENTATION.md).
+
+Added product-timezone departure validation, lease-based export workers with
+stale-claim recovery and non-silent GridFS cleanup, hardened idempotency state
+and completion persistence with actor-scoped domain keys for core create/resend
+operations, short-lived single-use unsubscribe confirmation tokens, half-open
+ledger export ranges with `from < to` validation, and `_id` tie-breakers for all
+offset-paginated sorts plus index and boundary tests.

@@ -31,7 +31,7 @@ const toCountMap = (rows) => Object.fromEntries(rows.filter((row) => row._id).ma
 const groupCounts = (model, pipeline = []) =>
   model.aggregate([...pipeline, { $group: { _id: '$status', count: { $sum: 1 } } }]);
 
-const recentAuditEvents = (limit = 10) => AuditEvent.find().sort({ createdAt: -1 }).limit(limit);
+const recentAuditEvents = (limit = 10) => AuditEvent.find().sort({ createdAt: -1, _id: -1 }).limit(limit);
 
 /**
  * Aggregate the operational counters shown on the admin dashboard.
@@ -196,7 +196,7 @@ const getNotifications = async ({ page = 1, limit = 20 } = {}) => {
   const safeLimit = Math.min(100, Math.max(1, Number(limit) || 20));
   const [results, totalResults] = await Promise.all([
     AuditEvent.find()
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .skip((safePage - 1) * safeLimit)
       .limit(safeLimit),
     AuditEvent.countDocuments({}),

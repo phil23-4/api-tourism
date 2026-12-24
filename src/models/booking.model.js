@@ -61,6 +61,7 @@ const bookingSchema = new Schema(
     promoCode: { type: Schema.Types.ObjectId, ref: 'PromoCode', default: null },
     promoRedemption: { type: Schema.Types.ObjectId, ref: 'PromoRedemption', default: null },
     depositSchedule: { type: Schema.Types.ObjectId, ref: 'DepositSchedule', default: null },
+    idempotencyKey: { type: String, default: null, private: true },
   },
   { timestamps: true }
 );
@@ -73,6 +74,14 @@ bookingSchema.index({ tour: 1, departureDate: 1 });
 bookingSchema.index({ status: 1, holdExpiresAt: 1 });
 bookingSchema.index({ createdAt: 1, status: 1, currency: 1 });
 bookingSchema.index({ createdAt: 1, paymentStatus: 1 });
+bookingSchema.index(
+  { user: 1, idempotencyKey: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { idempotencyKey: { $type: 'string' } },
+    name: 'booking_user_idempotency_key_unique',
+  }
+);
 
 const Booking = mongoose.model('Booking', bookingSchema);
 module.exports = Booking;

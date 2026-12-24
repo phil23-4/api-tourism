@@ -71,7 +71,7 @@ const listPromoCodes = async ({ active, code, currency, page = 1, limit = 25 } =
   if (currency) filter.currency = currency;
   const [results, totalResults] = await Promise.all([
     PromoCode.find(filter)
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .skip((safePage - 1) * safeLimit)
       .limit(safeLimit),
     PromoCode.countDocuments(filter),

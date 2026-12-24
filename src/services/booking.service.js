@@ -3,6 +3,8 @@ const httpStatus = require('http-status');
 const config = require('../config/config');
 const logger = require('../config/logger');
 const ApiError = require('../utils/ApiError');
+const { PRODUCT_TIMEZONE, isDateKeyBeforeToday } = require('../utils/productTime');
+const { hashIdempotencyKey } = require('../utils/idempotencyKey');
 const { withTransaction } = require('../utils/transaction');
 const {
   BOOKING_TRANSITIONS,
@@ -150,12 +152,28 @@ const auditBooking = (booking, action, actor, requestId, metadata = {}) =>
     })
     .catch((error) => logger.warn(`Unable to write booking audit event: ${error.message}`));
 
-const createBooking = async (actor, payload, requestId) => {
+const createBooking = async (actor, payload, requestId, idempotencyKey = null) => {
+  const scopedIdempotencyKey = hashIdempotencyKey(idempotencyKey);
+  if (scopedIdempotencyKey) {
+    const existing = await Booking.findOne({ user: actor.id, idempotencyKey: scopedIdempotencyKey });
+    if (existing) return populateBooking(Booking.findById(existing._id));
+  }
+
   const tour = await Tour.findById(payload.tour);
   if (!tour) throw new ApiError(httpStatus.NOT_FOUND, 'Tour not found', true, '', 'TOUR_NOT_FOUND');
 
   const departureDate = normalizeDate(payload.departureDate);
-  const allowed = (tour.startDates || []).some((date) => dateKey(date) === dateKey(departureDate));
+  const requestedDateKey = dateKey(departureDate);
+  if (isDateKeyBeforeToday(requestedDateKey)) {
+    throw new ApiError(
+      httpStatus.BAD_REQUEST,
+      `Departure date must be today or later in ${PRODUCT_TIMEZONE}`,
+      true,
+      '',
+      'DEPARTURE_IN_PAST'
+    );
+  }
+  const allowed = (tour.startDates || []).some((date) => dateKey(date) === requestedDateKey);
   if (!allowed) {
     throw new ApiError(
       httpStatus.BAD_REQUEST,
@@ -233,6 +251,7 @@ const createBooking = async (actor, payload, requestId) => {
               refundPercentage: config.booking.refundPercentage,
             },
             notes: payload.notes,
+            idempotencyKey: scopedIdempotencyKey,
           },
         ],
         { session, ordered: true }
@@ -329,6 +348,10 @@ const createBooking = async (actor, payload, requestId) => {
           stack: rollbackError.stack,
         });
       });
+    }
+    if (scopedIdempotencyKey && error.code === 11000) {
+      const existing = await Booking.findOne({ user: actor.id, idempotencyKey: scopedIdempotencyKey });
+      if (existing) return populateBooking(Booking.findById(existing._id));
     }
     throw error;
   }

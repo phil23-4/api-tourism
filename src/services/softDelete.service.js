@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 const httpStatus = require('http-status');
 const config = require('../config/config');
@@ -171,7 +172,7 @@ const listDeleted = async ({ type, page = 1, limit = 25 }) => {
     model
       .find(filter)
       .setOptions({ includeDeleted: true })
-      .sort({ deletedAt: -1 })
+      .sort({ deletedAt: -1, _id: -1 })
       .skip((page - 1) * limit)
       .limit(limit),
     model.countDocuments(filter).setOptions({ includeDeleted: true }),
@@ -563,9 +564,15 @@ const restoreResource = async ({ request, actor, requestId }) =>
   withTransaction((session) => restoreResourceInternal({ request, actor, requestId, session }));
 
 const listMyRestoreRequests = async ({ userId, status }) => {
-  const filter = { requestedBy: userId };
-  if (status) filter.status = status;
-  return RestoreRequest.find(filter).sort({ createdAt: -1 }).limit(100);
+  if (!mongoose.isValidObjectId(userId)) {
+    throw new ApiError(httpStatus.BAD_REQUEST, 'Invalid user identifier', true, '', 'INVALID_ID');
+  }
+  const filter = { requestedBy: new mongoose.Types.ObjectId(userId) };
+  if (status === 'pending') filter.status = 'pending';
+  else if (status === 'approved') filter.status = 'approved';
+  else if (status === 'rejected') filter.status = 'rejected';
+  else if (status === 'cancelled') filter.status = 'cancelled';
+  return RestoreRequest.find(filter).sort({ createdAt: -1, _id: -1 }).limit(100);
 };
 
 const cancelRestore = async ({ requestId, actor, traceId }) => {

@@ -3,7 +3,7 @@ const httpStatus = require('http-status');
 const config = require('../../src/config/config');
 const app = require('../../src/app');
 const setupTestDB = require('../utils/setupTestDB');
-const { Booking, Notification, Profile, Tour, User } = require('../../src/models');
+const { Booking, Notification, Profile, Tour, UnsubscribeToken, User } = require('../../src/models');
 const emailService = require('../../src/services/email.service');
 const smsProvider = require('../../src/services/notifications/sms.provider');
 const whatsappProvider = require('../../src/services/notifications/whatsapp.provider');
@@ -255,18 +255,40 @@ describe('Notification outbox', () => {
     expect(stored.notificationPreferences.marketing).toBe(true);
   });
 
-  test('unsubscribes through a signed token and rejects an invalid token', async () => {
+  test('GET only confirms, POST consumes a short-lived single-use token, and invalid tokens are rejected', async () => {
     await insertUsers([userOne]);
     const token = notificationService.createUnsubscribeToken(userOne._id, 'reminders');
 
-    await request(app)
+    const page = await request(app)
       .get(`/v1/notifications/unsubscribe?token=${encodeURIComponent(token)}`)
       .expect(httpStatus.OK);
+    expect(page.text).toContain('Confirm unsubscribe');
+    expect((await User.findById(userOne._id)).notificationPreferences.reminders).toBe(true);
 
+    await request(app).post('/v1/notifications/unsubscribe').send({ token }).expect(httpStatus.OK);
     expect((await User.findById(userOne._id)).notificationPreferences.reminders).toBe(false);
+    expect(await UnsubscribeToken.countDocuments({ user: userOne._id, scope: 'reminders', usedAt: { $ne: null } })).toBe(1);
 
-    const res = await request(app).get('/v1/notifications/unsubscribe?token=not-a-token').expect(httpStatus.BAD_REQUEST);
-    expect(res.body.errorCode).toBe('INVALID_UNSUBSCRIBE_TOKEN');
+    await User.updateOne({ _id: userOne._id }, { $set: { 'notificationPreferences.reminders': true } });
+    const replay = await request(app).post('/v1/notifications/unsubscribe').send({ token }).expect(httpStatus.BAD_REQUEST);
+    expect(replay.body.errorCode).toBe('INVALID_UNSUBSCRIBE_TOKEN');
+    expect((await User.findById(userOne._id)).notificationPreferences.reminders).toBe(true);
+
+    const invalidPage = await request(app)
+      .get('/v1/notifications/unsubscribe?token=not-a-token')
+      .expect(httpStatus.BAD_REQUEST);
+    expect(invalidPage.body.errorCode).toBe('INVALID_UNSUBSCRIBE_TOKEN');
+  });
+
+  test('an expired unsubscribe token is rejected by the confirmation page', async () => {
+    await insertUsers([userOne]);
+    const old = Date.now() - (config.notifications.unsubscribeTokenMinutes + 1) * 60 * 1000;
+    const token = notificationService.createUnsubscribeToken(userOne._id, 'reminders', old);
+    const page = await request(app)
+      .get(`/v1/notifications/unsubscribe?token=${encodeURIComponent(token)}`)
+      .expect(httpStatus.BAD_REQUEST);
+    expect(page.body.errorCode).toBe('INVALID_UNSUBSCRIBE_TOKEN');
+    expect((await User.findById(userOne._id)).notificationPreferences.reminders).toBe(true);
   });
 
   test('skips a queued notification when the recipient has opted out', async () => {

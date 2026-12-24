@@ -116,6 +116,7 @@ than the real proxy chain, or clients can spoof `X-Forwarded-For`.
 | `APPROVAL_DEFAULT_TTL_HOURS` | No | `24` | Default lifetime of a four-eyes approval request |
 | `EXPORT_RETENTION_DAYS` | No | `7` | How long completed export files remain downloadable |
 | `EXPORT_MAX_ROWS` | No | `100000` | Default row cap for an export; exporters may set a lower cap |
+| `EXPORT_LEASE_SECONDS` | No | `300` | Per-job export worker lease; expired processing jobs become reclaimable after this |
 | `MEDIA_ORPHAN_GRACE_HOURS` | No | `24` | Minimum age of an unreferenced media asset before orphan cleanup can delete it |
 | `DB_PASSWORD` | No | — | Declared for legacy tooling; **not used by application code** |
 
@@ -185,6 +186,7 @@ destinations.
 | `NOTIFICATION_BATCH_SIZE` | No | `100` | Maximum outbox items processed per worker run |
 | `NOTIFICATION_RETRY_BASE_SECONDS` | No | `60` | Base for exponential retry backoff |
 | `NOTIFICATION_LOCK_TIMEOUT_MINUTES` | No | `10` | Age after which a stale `processing` lock is recovered |
+| `UNSUBSCRIBE_TOKEN_MINUTES` | No | `60` | Lifetime of a signed unsubscribe link; links are single-use |
 | `REMINDER_HOURS_BEFORE_DEPARTURE` | No | `24` | Send a departure reminder within this many hours of the start date |
 | `REVIEW_REQUEST_DELAY_HOURS` | No | `24` | Request a review this many hours after a booking is completed |
 | `NOTIFICATIONS_MOCK` | No | `false` | Use deterministic SMS/WhatsApp adapters; rejected in production |

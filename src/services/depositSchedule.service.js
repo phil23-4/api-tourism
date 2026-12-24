@@ -29,7 +29,7 @@ const listSchedules = async ({ status, booking, dueBefore, page = 1, limit = 25 
   if (dueBefore) filter.balanceDueAt = { $lte: dueBefore };
   const [results, totalResults] = await Promise.all([
     DepositSchedule.find(filter)
-      .sort({ balanceDueAt: 1, createdAt: -1 })
+      .sort({ balanceDueAt: 1, createdAt: -1, _id: -1 })
       .skip((safePage - 1) * safeLimit)
       .limit(safeLimit)
       .populate('booking', 'status paymentStatus totalPriceMinor departureDate'),

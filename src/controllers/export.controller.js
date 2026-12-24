@@ -9,6 +9,7 @@ const create = catchAsync(async (req, res) => {
     filters: req.body.filters,
     actor: req.user,
     requestId: req.id,
+    idempotencyKey: req.get('Idempotency-Key'),
   });
   res.status(httpStatus.ACCEPTED).json({ status: 'success', exportJob: job });
 });

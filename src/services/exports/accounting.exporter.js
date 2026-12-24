@@ -2,6 +2,20 @@ const Joi = require('joi');
 const { CreditNote, Invoice, LedgerEntry } = require('../../models');
 const { registerExporter } = require('./registry');
 
+const dateRange = {
+  from: Joi.date().iso(),
+  to: Joi.date().iso(),
+};
+
+const validRange = (value, helpers) => {
+  if (value.from && value.to && new Date(value.from) >= new Date(value.to)) {
+    return helpers.message('from must be before to');
+  }
+  return value;
+};
+
+const rangeFilters = (fields = {}) => Joi.object({ ...dateRange, ...fields }).custom(validRange);
+
 const ledgerTypes = [
   'charge',
   'refund',
@@ -22,9 +36,7 @@ registerExporter({
   permission: 'accounting.export',
   readPermission: 'accounting.read',
   description: 'Immutable general-ledger entries including promotions and gift-card movements',
-  filtersSchema: Joi.object({
-    from: Joi.date().iso(),
-    to: Joi.date().iso(),
+  filtersSchema: rangeFilters({
     currency: Joi.string().valid('USD', 'ZiG'),
     type: Joi.string().valid(...ledgerTypes),
     account: Joi.string().valid(
@@ -56,7 +68,7 @@ registerExporter({
     if (filters.from || filters.to) {
       query.createdAt = {};
       if (filters.from) query.createdAt.$gte = new Date(filters.from);
-      if (filters.to) query.createdAt.$lte = new Date(filters.to);
+      if (filters.to) query.createdAt.$lt = new Date(filters.to);
     }
     if (filters.currency) query.currency = filters.currency;
     if (filters.type) query.type = filters.type;
@@ -88,9 +100,7 @@ registerExporter({
   permission: 'accounting.export',
   readPermission: 'accounting.read',
   description: 'Issued invoices with discount, payment, credit, and balance snapshots',
-  filtersSchema: Joi.object({
-    from: Joi.date().iso(),
-    to: Joi.date().iso(),
+  filtersSchema: rangeFilters({
     currency: Joi.string().valid('USD', 'ZiG'),
     status: Joi.string().valid('issued', 'partially_credited', 'credited', 'paid', 'void'),
   }),
@@ -118,7 +128,7 @@ registerExporter({
     if (filters.from || filters.to) {
       query.issuedAt = {};
       if (filters.from) query.issuedAt.$gte = new Date(filters.from);
-      if (filters.to) query.issuedAt.$lte = new Date(filters.to);
+      if (filters.to) query.issuedAt.$lt = new Date(filters.to);
     }
     if (filters.currency) query.currency = filters.currency;
     if (filters.status) query.status = filters.status;
@@ -153,9 +163,7 @@ registerExporter({
   permission: 'accounting.export',
   readPermission: 'accounting.read',
   description: 'Issued credit notes linked to invoices',
-  filtersSchema: Joi.object({
-    from: Joi.date().iso(),
-    to: Joi.date().iso(),
+  filtersSchema: rangeFilters({
     currency: Joi.string().valid('USD', 'ZiG'),
     status: Joi.string().valid('issued', 'void'),
   }),
@@ -176,7 +184,7 @@ registerExporter({
     if (filters.from || filters.to) {
       query.issuedAt = {};
       if (filters.from) query.issuedAt.$gte = new Date(filters.from);
-      if (filters.to) query.issuedAt.$lte = new Date(filters.to);
+      if (filters.to) query.issuedAt.$lt = new Date(filters.to);
     }
     if (filters.currency) query.currency = filters.currency;
     if (filters.status) query.status = filters.status;

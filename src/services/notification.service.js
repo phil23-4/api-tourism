@@ -10,7 +10,7 @@ const smsProvider = require('./notifications/sms.provider');
 const whatsappProvider = require('./notifications/whatsapp.provider');
 const templateResolver = require('./notifications/templateResolver');
 const { renderCodeTemplate } = require('./notifications/templateRegistry');
-const { Booking, Notification, Profile, Refund, User } = require('../models');
+const { Booking, Notification, Profile, Refund, UnsubscribeToken: UserUnsubscribeToken, User } = require('../models');
 
 const PREFERENCE_BY_TYPE = {
   'booking.reminder': 'reminders',
@@ -75,15 +75,21 @@ const unsubscribeSecret = () => config.jwt.secret;
 const unsubscribeSignature = (payload) =>
   crypto.createHmac('sha256', unsubscribeSecret()).update(payload).digest('base64url');
 
-const createUnsubscribeToken = (userId, scope = 'all') => {
+const unsubscribeInvalid = () =>
+  new ApiError(httpStatus.BAD_REQUEST, 'Invalid or expired unsubscribe link', true, '', 'INVALID_UNSUBSCRIBE_TOKEN');
+
+const createUnsubscribeToken = (userId, scope = 'all', now = Date.now()) => {
   if (!UNSUBSCRIBE_SCOPES[scope]) {
     throw new ApiError(httpStatus.BAD_REQUEST, 'Invalid unsubscribe scope', true, '', 'INVALID_UNSUBSCRIBE_SCOPE');
   }
-  const payload = Buffer.from(JSON.stringify({ uid: userId.toString(), scope, v: 1 })).toString('base64url');
+  const exp = now + config.notifications.unsubscribeTokenMinutes * 60 * 1000;
+  const payload = Buffer.from(
+    JSON.stringify({ uid: userId.toString(), scope, v: 2, exp, jti: new mongoose.Types.ObjectId().toString() })
+  ).toString('base64url');
   return `${payload}.${unsubscribeSignature(payload)}`;
 };
 
-const verifyUnsubscribeToken = (token) => {
+const verifyUnsubscribeToken = (token, { now = Date.now() } = {}) => {
   try {
     const [payload, signature] = String(token || '').split('.');
     if (!payload || !signature) throw new Error('malformed token');
@@ -91,17 +97,51 @@ const verifyUnsubscribeToken = (token) => {
     if (Buffer.byteLength(signature) !== Buffer.byteLength(expected)) throw new Error('bad signature');
     if (!crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) throw new Error('bad signature');
     const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
-    if (!decoded.uid || !mongoose.isValidObjectId(decoded.uid) || !UNSUBSCRIBE_SCOPES[decoded.scope]) {
+    if (
+      decoded.v !== 2 ||
+      !decoded.uid ||
+      !mongoose.isValidObjectId(decoded.uid) ||
+      !UNSUBSCRIBE_SCOPES[decoded.scope] ||
+      !mongoose.isValidObjectId(decoded.jti) ||
+      !Number.isFinite(decoded.exp) ||
+      decoded.exp <= now
+    ) {
       throw new Error('invalid payload');
     }
     return decoded;
   } catch (error) {
-    throw new ApiError(httpStatus.BAD_REQUEST, 'Invalid or expired unsubscribe link', true, '', 'INVALID_UNSUBSCRIBE_TOKEN');
+    throw unsubscribeInvalid();
   }
 };
 
 const unsubscribe = async (token) => {
   const decoded = verifyUnsubscribeToken(token);
+  const now = new Date();
+  const tokenId = new mongoose.Types.ObjectId(decoded.jti);
+  const existing = await UserUnsubscribeToken.findOne({ _id: tokenId }).lean();
+  if (existing) {
+    if (existing.usedAt || existing.expiresAt <= now) throw unsubscribeInvalid();
+    const claimed = await UserUnsubscribeToken.findOneAndUpdate(
+      { _id: tokenId, usedAt: null, expiresAt: { $gt: now } },
+      { $set: { usedAt: now } },
+      { returnDocument: 'after' }
+    );
+    if (!claimed) throw unsubscribeInvalid();
+  } else {
+    try {
+      await UserUnsubscribeToken.create({
+        _id: tokenId,
+        user: decoded.uid,
+        scope: decoded.scope,
+        usedAt: now,
+        expiresAt: new Date(decoded.exp),
+      });
+    } catch (error) {
+      if (error.code === 11000) throw unsubscribeInvalid();
+      throw error;
+    }
+  }
+
   const set = UNSUBSCRIBE_SCOPES[decoded.scope].reduce(
     (result, key) => ({ ...result, [`notificationPreferences.${key}`]: false }),
     {}

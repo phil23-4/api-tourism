@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const validator = require('validator');
 const { NotificationTemplate } = require('../models');
 const ApiError = require('../utils/ApiError');
+const { hashIdempotencyKey } = require('../utils/idempotencyKey');
 const { interpolate } = require('./notifications/interpolation');
 const auditService = require('./audit.service');
 const notificationService = require('./notification.service');
@@ -36,7 +37,7 @@ const listTemplates = async ({ key, channel, locale, status, page = 1, limit = 2
   if (status) filter.status = status;
   const [results, totalResults] = await Promise.all([
     NotificationTemplate.find(filter)
-      .sort({ key: 1, channel: 1, locale: 1, version: -1 })
+      .sort({ key: 1, channel: 1, locale: 1, version: -1, _id: -1 })
       .skip((safePage - 1) * safeLimit)
       .limit(safeLimit),
     NotificationTemplate.countDocuments(filter),
@@ -186,7 +187,7 @@ const previewTemplate = async ({ templateId, payload = {} }) => {
   };
 };
 
-const resendTemplate = async ({ templateId, recipient, payload = {}, actor, requestId = null }) => {
+const resendTemplate = async ({ templateId, recipient, payload = {}, actor, requestId = null, idempotencyKey = null }) => {
   const template = await getTemplate(templateId);
   if (template.status !== 'published') {
     throw new ApiError(
@@ -212,7 +213,9 @@ const resendTemplate = async ({ templateId, recipient, payload = {}, actor, requ
     recipient,
     template: template.key,
     payload,
-    dedupeKey: `template-resend:${template._id}:${crypto.randomUUID()}`,
+    dedupeKey: idempotencyKey
+      ? `template-resend:${template._id}:${actor.id}:${hashIdempotencyKey(idempotencyKey)}`
+      : `template-resend:${template._id}:${crypto.randomUUID()}`,
     locale: template.locale,
     respectPreferences: false,
   });

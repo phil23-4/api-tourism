@@ -192,7 +192,7 @@ const listReports = async ({ provider, status, page = 1, limit = 25 } = {}) => {
   if (status) filter.status = status;
   const [results, totalResults] = await Promise.all([
     SettlementReport.find(filter)
-      .sort({ importedAt: -1 })
+      .sort({ importedAt: -1, _id: -1 })
       .skip((safePage - 1) * safeLimit)
       .limit(safeLimit),
     SettlementReport.countDocuments(filter),
@@ -216,7 +216,7 @@ const listRuns = async ({ status, provider, report, page = 1, limit = 25 } = {})
   if (report) filter.report = report;
   const [results, totalResults] = await Promise.all([
     ReconciliationRun.find(filter)
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .skip((safePage - 1) * safeLimit)
       .limit(safeLimit)
       .populate('report', 'provider periodStart periodEnd rowCount'),
@@ -235,7 +235,7 @@ const listExceptions = async ({ status, code, run, provider, page = 1, limit = 2
   if (provider) filter.provider = provider;
   const [results, totalResults] = await Promise.all([
     ReconciliationException.find(filter)
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .skip((safePage - 1) * safeLimit)
       .limit(safeLimit)
       .populate('payment refund payout')

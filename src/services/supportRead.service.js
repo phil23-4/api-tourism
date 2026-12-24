@@ -34,7 +34,7 @@ const listTickets = async ({
   }
   const [results, totalResults] = await Promise.all([
     SupportTicket.find(filter)
-      .sort({ updatedAt: -1 })
+      .sort({ updatedAt: -1, _id: -1 })
       .skip((safePage - 1) * safeLimit)
       .limit(safeLimit)
       .populate('assignee', 'username email role')

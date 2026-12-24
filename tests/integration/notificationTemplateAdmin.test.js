@@ -2,7 +2,7 @@ const request = require('supertest');
 const httpStatus = require('http-status');
 const app = require('../../src/app');
 const setupTestDB = require('../utils/setupTestDB');
-const { AuditEvent, Notification, NotificationTemplate } = require('../../src/models');
+const { AuditEvent, IdempotencyKey, Notification, NotificationTemplate } = require('../../src/models');
 const templateResolver = require('../../src/services/notifications/templateResolver');
 const { insertUsers, admin, userOne } = require('../fixtures/user.fixture');
 const { adminAccessToken, userOneAccessToken } = require('../fixtures/token.fixture');
@@ -113,6 +113,28 @@ describe('Notification template administration', () => {
       .set('Authorization', `Bearer ${adminAccessToken}`)
       .expect(httpStatus.OK);
     expect(list.body.templates.totalResults).toBe(2);
+  });
+
+  test('template resend recovers by its stable domain dedupe key after middleware state loss', async () => {
+    await insertUsers([admin]);
+    const created = await createTemplate({ key: 'support.reply.idempotent' }).expect(httpStatus.CREATED);
+    const templateId = created.body.template.id;
+    await request(app)
+      .post(`/v1/admin/notification-templates/${templateId}/publish`)
+      .set('Authorization', `Bearer ${adminAccessToken}`)
+      .expect(httpStatus.OK);
+    const key = 'data2-template-resend-key';
+    const send = () =>
+      request(app)
+        .post(`/v1/admin/notification-templates/${templateId}/resend`)
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .set('Idempotency-Key', key)
+        .send({ recipient: 'traveller@example.com', payload: { customerName: 'Tendai', message: 'Resend me' } });
+    const first = await send().expect(httpStatus.ACCEPTED);
+    await IdempotencyKey.deleteMany({ key });
+    const second = await send().expect(httpStatus.ACCEPTED);
+    expect(second.body.notification.id).toBe(first.body.notification.id);
+    expect(await Notification.countDocuments({ template: 'support.reply.idempotent' })).toBe(1);
   });
 
   test('validates publishing requirements and permissions', async () => {

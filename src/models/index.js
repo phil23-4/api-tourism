@@ -56,3 +56,4 @@ module.exports.GiftCardOrderReversal = require('./giftCardOrderReversal.model');
 module.exports.GiftCardOrderException = require('./giftCardOrderException.model');
 module.exports.RateLimitCounter = require('./rateLimitCounter.model');
 module.exports.AuthThrottle = require('./authThrottle.model');
+module.exports.UnsubscribeToken = require('./unsubscribeToken.model');

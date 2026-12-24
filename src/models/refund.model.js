@@ -28,6 +28,7 @@ const refundSchema = new Schema(
     manual: { type: Boolean, default: false },
     evidenceReference: { type: String, trim: true, maxlength: 500, default: null },
     providerIdempotencyKey: { type: String, default: null },
+    idempotencyKey: { type: String, default: null, private: true },
     providerRefundId: { type: String, default: null, index: true },
     providerStatus: { type: String, default: null },
     failureCode: { type: String, default: null },
@@ -45,6 +46,17 @@ refundSchema.plugin(paginate);
 refundSchema.index({ payment: 1, createdAt: -1 });
 refundSchema.index({ status: 1, createdAt: 1 });
 refundSchema.index({ status: 1, processedAt: 1, currency: 1 });
+refundSchema.index(
+  { requestedBy: 1, idempotencyKey: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      idempotencyKey: { $type: 'string' },
+      requestedBy: { $type: 'objectId' },
+    },
+    name: 'refund_actor_idempotency_key_unique',
+  }
+);
 refundSchema.index(
   { provider: 1, providerRefundId: 1 },
   { unique: true, partialFilterExpression: { providerRefundId: { $type: 'string' } } }

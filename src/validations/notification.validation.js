@@ -19,4 +19,10 @@ const unsubscribe = {
   }),
 };
 
-module.exports = { updatePreferences, unsubscribe };
+const unsubscribeConfirm = {
+  body: Joi.object().keys({
+    token: Joi.string().required(),
+  }),
+};
+
+module.exports = { updatePreferences, unsubscribe, unsubscribeConfirm };

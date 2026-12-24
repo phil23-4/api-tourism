@@ -27,7 +27,7 @@ const toSession = (doc, currentSessionId) => ({
  * @returns {Promise<Array>}
  */
 const listSessions = async (userId, currentSessionId = null) => {
-  const sessions = await Token.find(ACTIVE_SESSION_FILTER(userId)).sort({ createdAt: -1 });
+  const sessions = await Token.find(ACTIVE_SESSION_FILTER(userId)).sort({ createdAt: -1, _id: -1 });
   return sessions.map((session) => toSession(session, currentSessionId));
 };
 

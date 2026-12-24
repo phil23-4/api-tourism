@@ -18,7 +18,7 @@ const listEvents = async ({ provider, status, type, eventId, payment, from, to, 
   }
   const [results, totalResults, statusRows] = await Promise.all([
     WebhookEvent.find(filter)
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .skip((safePage - 1) * safeLimit)
       .limit(safeLimit),
     WebhookEvent.countDocuments(filter),

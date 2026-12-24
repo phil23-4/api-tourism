@@ -25,6 +25,10 @@ const exportJobSchema = new Schema(
     finishedAt: { type: Date, default: null },
     expiresAt: { type: Date, default: null },
     expiredAt: { type: Date, default: null },
+    leaseOwner: { type: String, default: null },
+    leaseExpiresAt: { type: Date, default: null },
+    attempts: { type: Number, default: 0, min: 0 },
+    idempotencyKey: { type: String, default: null, private: true },
   },
   { timestamps: true }
 );
@@ -35,6 +39,15 @@ exportJobSchema.plugin(paginate);
 exportJobSchema.index({ status: 1, createdAt: 1 });
 exportJobSchema.index({ requestedBy: 1, createdAt: -1 });
 exportJobSchema.index({ expiresAt: 1, status: 1 });
+exportJobSchema.index({ status: 1, leaseExpiresAt: 1, createdAt: 1 });
+exportJobSchema.index(
+  { requestedBy: 1, idempotencyKey: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { idempotencyKey: { $type: 'string' }, requestedBy: { $type: 'objectId' } },
+    name: 'export_job_actor_idempotency_key_unique',
+  }
+);
 
 exportJobSchema.statics.STATUSES = EXPORT_STATUSES;
 exportJobSchema.statics.FORMATS = EXPORT_FORMATS;
