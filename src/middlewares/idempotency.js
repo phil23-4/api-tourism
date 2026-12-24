@@ -2,7 +2,6 @@ const crypto = require('crypto');
 const httpStatus = require('http-status');
 const ApiError = require('../utils/ApiError');
 const { IdempotencyKey } = require('../models');
-const { idempotencyRequestLimiter } = require('./rateLimiter');
 
 const HEADER = 'Idempotency-Key';
 const KEY_PATTERN = /^[A-Za-z0-9._:-]{8,128}$/;
@@ -157,8 +156,4 @@ const idempotency = async (req, res, next) => {
   return next();
 };
 
-// Routes already authenticate before this middleware. Express accepts an array
-// of middleware here, making the limiter explicit in every idempotent route
-// chain (CodeQL's missing-rate-limiting analysis cannot follow auth()'s
-// internal limiter call).
-module.exports = [idempotencyRequestLimiter, idempotency];
+module.exports = idempotency;
