@@ -96,7 +96,7 @@ Start `FIN-*`, `AUTH-*`, `DATA-*`, and `OPS-*` as parallel workstreams after
 - [x] Make test startup independent of the repository `.env`; provide an
       explicit `test` environment file or isolated Jest environment and keep the
       `_test` database guard. The current local `.env` is production-labelled.
-- [x] Update the CI MongoDB service and test overlays to a single-node replica
+- [x] Update the CI MongoDB setup and test overlays to a single-node replica
       set and initiate it before tests. Add a transaction-harness test that
       commits and rolls back multi-document writes; per-path transaction
       assertions belong with each financial fix.
@@ -567,8 +567,8 @@ Implemented:
 - Jest sets `DOTENV_CONFIG_PATH` to an empty fixture, forces `NODE_ENV=test`,
   and the config loader honours the path with quiet dotenv output. The existing
   `_test` database-name and `NODE_ENV=test` guards remain.
-- The CI MongoDB service starts `mongo:7` as an `rs0` replica set with a
-  healthcheck that initiates and waits for primary. CI URLs include
+- The CI job starts `mongo:7` as an `rs0` replica set with an explicit container
+  command, then initiates and waits for primary. CI URLs include
   `replicaSet=rs0`; the Compose test overlay already used the base replica set.
 - Added a transaction harness and integration test that connects to a replica
   set, commits two documents, and verifies a second multi-document transaction

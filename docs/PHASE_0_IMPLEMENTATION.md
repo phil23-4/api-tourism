@@ -30,9 +30,9 @@ therefore fail tests or, worse, make test behavior depend on local secrets.
 
 Financial fixes need multi-document transactions, which require a replica set.
 
-- The CI MongoDB service now runs MongoDB 7 as `rs0`, initializes it through
-  its healthcheck, waits for a writable primary, and uses `replicaSet=rs0` in
-  both Mongo connection URLs.
+- The CI job now starts MongoDB 7 as `rs0` with an explicit container command,
+  initializes the replica set, waits for a writable primary, and uses
+  `replicaSet=rs0` in both Mongo connection URLs.
 - `tests/utils/transactions.js` provides a session helper for transaction
   tests. `tests/integration/transactionHarness.test.js` verifies that the test
   database is a replica set, commits two documents atomically, and rolls back

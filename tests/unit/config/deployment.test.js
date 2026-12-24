@@ -60,11 +60,12 @@ describe('deployment manifests', () => {
   test('CI uses an initialised MongoDB replica set for transaction tests', () => {
     const workflow = load('.github/workflows/ci.yml');
     const job = workflow.jobs.test;
-    const mongo = job.services.mongodb;
+    const startMongo = job.steps.find((step) => step.name === 'Start MongoDB replica set');
 
-    expect(mongo.image).toBe('mongo:7');
-    expect(mongo.options).toContain('rs.initiate');
-    expect(mongo.options).toContain('isWritablePrimary');
+    expect(startMongo).toBeDefined();
+    expect(startMongo.run).toContain('mongo:7 --replSet rs0 --bind_ip_all');
+    expect(startMongo.run).toContain('rs.initiate');
+    expect(startMongo.run).toContain('isWritablePrimary');
     expect(job.env.MONGODB_URL).toContain('replicaSet=rs0');
     expect(job.env.MONGODB_TEST_URL).toContain('replicaSet=rs0');
   });
