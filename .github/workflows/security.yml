@@ -42,7 +42,9 @@ jobs:
           fi
 
       - name: Build image
-        run: docker build -t zim-tourism-app:${{ github.sha }} .
+        # `latest` is only a local Compose name; only the immutable sha tag is
+        # ever pushed to GHCR.
+        run: docker build -t zim-tourism-app:${{ github.sha }} -t zim-tourism-app:latest .
 
       - name: Generate SBOM
         uses: aquasecurity/trivy-action@v0.36.0
