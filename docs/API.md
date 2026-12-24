@@ -119,11 +119,37 @@ removed by a MongoDB TTL index.
   stale-password tokens return
   `401 {"code": 401, "errorCode": "UNAUTHORIZED", "message": "Please authenticate"}`.
 
-### Email verification
+### Email verification and verified email changes
 
-Accounts can log in without a verified email. `POST /v1/auth/send-verification-email`
-(authenticated) sends a single-use token; `POST /v1/auth/verify-email` consumes it.
-`isEmailVerified` is exposed on the user object.
+**Ratified login rule:** unverified accounts may still log in so they can reach
+account and verification endpoints. `isEmailVerified` is exposed on the user
+object. `POST /v1/auth/send-verification-email` (authenticated) sends a
+single-use token; `POST /v1/auth/verify-email` consumes it. `POST
+/v1/auth/forgot-password` sends a reset link only to a verified address; for an
+unverified account it sends the verification link instead. Password-reset token
+generation refuses unverified accounts, and an admin password-reset request for
+an unverified user sends verification rather than a reset link.
+
+Changing an email is a two-step, mailbox-verified operation; it never changes
+the canonical `email` or `isEmailVerified` directly. The request stores the
+proposed address in `pendingEmail` (with `pendingEmailRequestedAt` and
+`pendingEmailExpiresAt`) and requires the current password plus a current MFA
+factor when MFA is enabled. A verification link is sent to the new address and
+a notice with no token is sent to the current address. The single-use request
+and confirmation endpoints are listed below; an admin can request a change for
+another user through `POST /v1/users/:userId/email-change` (`manageUsers`, with
+the administrator's own password/MFA), which uses the same pending state and
+mailbox verification and is explicitly audited (`adminInitiated: true`). The
+legacy email field on `PATCH /v1/users/:userId` is rejected with `400
+EMAIL_CHANGE_REQUIRES_VERIFICATION` for self and admin callers.
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| POST | `/v1/auth/email-change` | Auth | Request a verified email change: `newEmail`, `currentPassword`, optional `mfaCode`; returns `202` with `pendingEmail`/timestamps and sends both emails |
+| GET | `/v1/auth/email-change` | Auth | Read pending address, requested time, and expiry |
+| POST | `/v1/auth/email-change/confirm` | Public token | Consume the confirmation token (body or query), promote the pending email, clear pending fields, set `isEmailVerified`, delete old verification/reset/email-change tokens, and revoke other refresh sessions |
+| DELETE | `/v1/auth/email-change` | Auth | Cancel a pending change and invalidate its token (`204`) |
+| POST | `/v1/users/:userId/email-change` | Admin (`manageUsers`) | Request the same verified change for another user using the administrator's password/MFA; canonical email changes only after mailbox verification |
 
 ## Authorization
 
@@ -398,6 +424,7 @@ registration, the request still returns the same generic `202`.
 | `/v1/auth/restore-account*` | 1 hour | 5 requests / IP | All requests are counted |
 | `/v1/*` | 15 min | 600 requests / IP | Every request is counted |
 | Authenticated API routes | 15 min | 600 requests / user | Applied after authentication; every request is counted |
+| Password-reset/verification sends and email-change requests | 1 hour | 10 requests / user or IP | Every attempt is counted, not only failures |
 | Exports, reconciliation, bulk jobs, report generation, announcement send, and template resend | 1 hour | 20 requests / user | Stricter quota for resource-intensive operations |
 
 All limiters include their own production-only skip; development and test
@@ -430,6 +457,10 @@ refer to the matrix above.
 | POST | `/v1/auth/restore-account/confirm` | Public | — |
 | POST | `/v1/auth/verify-email` | Public | — |
 | POST | `/v1/auth/send-verification-email` | Auth | — |
+| GET | `/v1/auth/email-change` | Auth | — |
+| POST | `/v1/auth/email-change` | Auth | — |
+| DELETE | `/v1/auth/email-change` | Auth | — |
+| POST | `/v1/auth/email-change/confirm` | Public token | — |
 | PATCH | `/v1/auth/change-password` | Auth | — |
 | GET | `/v1/auth/sessions` | Auth | — |
 | DELETE | `/v1/auth/sessions` | Auth | — |
@@ -442,6 +473,7 @@ refer to the matrix above.
 | GET | `/v1/users` | Auth | `getUsers` |
 | GET | `/v1/users/:userId` | Auth | `getUsers` or self |
 | PATCH | `/v1/users/:userId` | Auth | `manageUsers` or self |
+| POST | `/v1/users/:userId/email-change` | Auth | `manageUsers` (admin) |
 | DELETE | `/v1/users/:userId` | Auth | `manageUsers` or self |
 | PATCH | `/v1/users/:userId/role` | Auth | `roles.manage` |
 | POST | `/v1/users/:userId/reset-password` | Auth | `manageUsers` (admin) |
@@ -929,16 +961,14 @@ Admin, or the caller's own ID. Returns the user with `profile` populated.
 
 ### `PATCH /v1/users/:userId`
 
-Admin, or self. Updates `username` and/or `email`; at least one field is required.
+Admin, or self. Updates `username` only; at least one field is required.
 Password changes are rejected (`400`) — use `PATCH /v1/auth/change-password`.
-`username` is trimmed and must be 3–30 characters; `email` is trimmed and
-lowercased and must be a valid address of at most 254 characters. Email addresses
-are normalised (trimmed, lowercased) before comparison. Changing
-the address clears `isEmailVerified` and revokes the user's outstanding
-`VERIFY_EMAIL` tokens, plus any password-reset tokens sent to the old address;
-the response includes the updated `isEmailVerified` state. An address that only
-differs by case or surrounding whitespace is not a change. Returns the raw user
-document (no wrapper). `409 EMAIL_TAKEN` for a duplicate email.
+`username` is trimmed and must be 3–30 characters. A supplied email equal only
+by case/whitespace to the stored address is accepted as a no-op; any different
+email is rejected with `400 EMAIL_CHANGE_REQUIRES_VERIFICATION` and must go
+through the verified email-change flow above. Admin callers do not get a direct
+write bypass: `POST /v1/users/:userId/email-change` is the audited, still
+mailbox-verified request path. Returns the raw user document (no wrapper).
 
 ### `PATCH /v1/users/:userId/role`
 
@@ -951,11 +981,13 @@ through this endpoint; the general user update endpoint does not accept it.
 
 ### `POST /v1/users/:userId/reset-password`
 
-Admin (`manageUsers`). Generates a single-use reset-password token for the
-target user, emails the reset link, and revokes the user's refresh sessions.
-Returns `202 {"status":"success","message":"Password reset email sent"}`. The
-admin never sees or chooses the new password. `404` if the active user is
-missing.
+Admin (`manageUsers`). For a verified target, generates a single-use
+reset-password token, emails the reset link, and revokes the user's refresh
+sessions. Returns `202 {"status":"success","message":"Password reset email sent"}`.
+For an unverified target, no reset token is generated or sent: the endpoint
+emails the verification link and returns
+`202 {"status":"success","message":"Verification email sent"}`. The admin never
+sees or chooses the new password. `404` if the active user is missing.
 
 ### `GET /v1/users/:userId/sessions`
 
@@ -1921,7 +1953,8 @@ Audit actions include `content.deleted`, `content.restored`, `content.purged`,
 `auth.login_failed`, `auth.logged_out`, `auth.token_refreshed`,
 `auth.refresh_token_reuse_detected`, `auth.password_reset_requested`,
 `auth.password_reset_completed`, `auth.password_changed`,
-`auth.verification_email_sent`, `auth.email_verified`,
+`auth.verification_email_sent`, `auth.email_verified`, `auth.email_change_requested`,
+`auth.email_change_completed`, `auth.email_change_cancelled`,
 `auth.account_restore_requested`, `auth.account_restore_confirmed`,
 `auth.session_revoked`, `auth.sessions_revoked`, `booking.*`, `payment.*`,
 `refund.*`, `payout.*`, and `payout_account.*`.

@@ -289,13 +289,60 @@ const isWithinRefreshRotationGrace = (rotatedAt, now = new Date()) => {
 };
 
 /**
+ * Generate a single-use token for a pending email address. The signed token is
+ * bound to the verified user, the proposed address, and (when available) the
+ * session that requested the change. Token material is stored like other
+ * single-use auth tokens; confirmation consumes it atomically later.
+ * @param {User} user
+ * @param {string} pendingEmail
+ * @param {string|ObjectId|null} [sessionId]
+ * @returns {Promise<{token: string, expires: Date, tokenId: ObjectId}>}
+ */
+const generateEmailChangeToken = async (user, pendingEmail, sessionId = null) => {
+  const expires = moment().add(config.jwt.verifyEmailExpirationMinutes, 'minutes');
+  const extraClaims = { email: pendingEmail };
+  if (sessionId) extraClaims.sid = String(sessionId);
+  const token = generateToken(user.id, expires, tokenTypes.EMAIL_CHANGE, undefined, user.passwordChangedAt, extraClaims);
+  const tokenDoc = await saveToken(token, user.id, expires, tokenTypes.EMAIL_CHANGE);
+  return { token, expires: expires.toDate(), tokenId: tokenDoc._id };
+};
+
+/**
+ * Verify an email-change JWT and locate its active token document without
+ * putting the request-supplied token into a database filter.
+ * @param {string} token
+ * @returns {Promise<{payload: Object, tokenDoc: Token}>}
+ */
+const verifyEmailChangeToken = async (token) => {
+  let payload;
+  try {
+    payload = jwt.verify(token, config.jwt.secret, getVerifyOptions());
+  } catch (error) {
+    throw new Error('Email change token is invalid or expired');
+  }
+  if (payload.type !== tokenTypes.EMAIL_CHANGE || !payload.sub || !payload.email) {
+    throw new Error('Email change token is invalid');
+  }
+  const candidates = await Token.find({
+    user: payload.sub,
+    type: tokenTypes.EMAIL_CHANGE,
+    blacklisted: false,
+  })
+    .sort({ createdAt: -1 })
+    .limit(100);
+  const tokenDoc = candidates.find((candidate) => tokensMatch(candidate.token, token));
+  if (!tokenDoc) throw new Error('Email change token is invalid or expired');
+  return { payload, tokenDoc };
+};
+
+/**
  * Generate reset password token
  * @param {string} email
  * @returns {Promise<string|null>} null when the account does not exist, to avoid account enumeration
  */
 const generateResetPasswordToken = async (email) => {
   const user = await userService.getUserByEmail(email);
-  if (!user) {
+  if (!user || !user.isEmailVerified) {
     return null;
   }
   const expires = moment().add(config.jwt.resetPasswordExpirationMinutes, 'minutes');
@@ -364,4 +411,6 @@ module.exports = {
   generateAccountRestoreToken,
   verifyAccountRestoreToken,
   generateVerifyEmailToken,
+  generateEmailChangeToken,
+  verifyEmailChangeToken,
 };

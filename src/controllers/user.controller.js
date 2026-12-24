@@ -232,6 +232,19 @@ const updateUserRole = catchAsync(async (req, res) => {
 const resetUserPassword = catchAsync(async (req, res) => {
   assertAdmin(req);
   const user = await userService.getUserById(req.params.userId);
+  if (!user.isEmailVerified) {
+    const verifyEmailToken = await tokenService.generateVerifyEmailToken(user);
+    await emailService.sendVerificationEmail(user.email, verifyEmailToken);
+    await auditService.recordAuditSafe({
+      action: 'auth.verification_email_sent',
+      resourceType: 'user',
+      resourceId: user._id,
+      actor: req.user,
+      requestId: req.id,
+      metadata: { reason: 'admin_password_reset_unverified' },
+    });
+    return res.status(httpStatus.ACCEPTED).json({ status: 'success', message: 'Verification email sent' });
+  }
   const resetPasswordToken = await tokenService.generateResetPasswordToken(user.email);
   if (resetPasswordToken) {
     await emailService.sendResetPasswordEmail(user.email, resetPasswordToken);

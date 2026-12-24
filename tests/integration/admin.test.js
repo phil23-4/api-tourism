@@ -172,7 +172,7 @@ describe('Admin routes', () => {
 
   describe('POST /v1/users/:userId/reset-password', () => {
     test('emails a reset link, revokes sessions, and audits the request', async () => {
-      await insertUsers([userOne, admin]);
+      await insertUsers([{ ...userOne, isEmailVerified: true }, admin]);
       const sendReset = jest.spyOn(emailService, 'sendResetPasswordEmail').mockResolvedValue();
       await request(app)
         .post('/v1/auth/login')
@@ -198,6 +198,24 @@ describe('Admin routes', () => {
         .send({ email: userOne.email, password: 'newPassword1' })
         .expect(httpStatus.OK);
       expect(await AuditEvent.countDocuments({ action: 'user.password_reset_requested', resourceId: userOne._id })).toBe(1);
+    });
+
+    test('does not email a reset link to an unverified account and sends verification instead', async () => {
+      await insertUsers([userOne, admin]);
+      const sendReset = jest.spyOn(emailService, 'sendResetPasswordEmail').mockResolvedValue();
+      const sendVerification = jest.spyOn(emailService, 'sendVerificationEmail').mockResolvedValue();
+
+      const res = await request(app)
+        .post(`/v1/users/${userOne._id}/reset-password`)
+        .set('Authorization', `Bearer ${adminAccessToken}`)
+        .expect(httpStatus.ACCEPTED);
+
+      expect(res.body).toEqual({ status: 'success', message: 'Verification email sent' });
+      expect(sendReset).not.toHaveBeenCalled();
+      expect(sendVerification).toHaveBeenCalledWith(userOne.email, expect.any(String));
+      expect(await Token.countDocuments({ user: userOne._id, type: tokenTypes.RESET_PASSWORD })).toBe(0);
+      expect(await Token.countDocuments({ user: userOne._id, type: tokenTypes.VERIFY_EMAIL })).toBe(1);
+      expect(await AuditEvent.countDocuments({ action: 'auth.verification_email_sent', resourceId: userOne._id })).toBe(1);
     });
 
     test('rejects non-admins including the target themselves', async () => {
@@ -266,7 +284,7 @@ describe('Admin routes', () => {
 
   describe('Auth audit coverage', () => {
     test('audits login success and failure, password reset requests, and logout', async () => {
-      await insertUsers([userOne]);
+      await insertUsers([{ ...userOne, isEmailVerified: true }]);
       jest.spyOn(emailService, 'sendResetPasswordEmail').mockResolvedValue();
       const login = await request(app)
         .post('/v1/auth/login')

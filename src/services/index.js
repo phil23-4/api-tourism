@@ -46,3 +46,4 @@ module.exports.supportPublicService = require('./supportPublic.service');
 module.exports.announcementInboxService = require('./announcementInbox.service');
 module.exports.giftCardPurchaseService = require('./giftCardPurchase.service');
 module.exports.financialIntegrityService = require('./financialIntegrity.service');
+module.exports.emailChangeService = require('./emailChange.service');

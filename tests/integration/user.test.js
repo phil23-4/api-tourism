@@ -16,6 +16,9 @@ const publicUser = (user) => ({
   email: user.email,
   role: user.role,
   isEmailVerified: user.isEmailVerified,
+  pendingEmail: user.pendingEmail || null,
+  pendingEmailRequestedAt: user.pendingEmailRequestedAt || null,
+  pendingEmailExpiresAt: user.pendingEmailExpiresAt || null,
 });
 
 describe('User routes', () => {
@@ -383,12 +386,9 @@ describe('User routes', () => {
   });
 
   describe('PATCH /v1/users/:userId', () => {
-    test('should return 200 and update the caller', async () => {
+    test('should return 200 and update the caller username', async () => {
       await insertUsers([userOne]);
-      const updateBody = {
-        username: generateUsername(),
-        email: faker.internet.email().toLowerCase(),
-      };
+      const updateBody = { username: generateUsername() };
 
       const res = await request(app)
         .patch(`/v1/users/${userOne._id}`)
@@ -400,16 +400,16 @@ describe('User routes', () => {
       expect(res.body).toMatchObject({
         id: userOne._id.toHexString(),
         username: updateBody.username,
-        email: updateBody.email,
+        email: userOne.email,
         role: 'user',
         isEmailVerified: false,
       });
 
       const dbUser = await User.findById(userOne._id);
-      expect(dbUser).toMatchObject({ username: updateBody.username, email: updateBody.email });
+      expect(dbUser).toMatchObject({ username: updateBody.username, email: userOne.email });
     });
 
-    test('should clear verification and revoke outstanding tokens when the email changes', async () => {
+    test('should reject legacy email changes and leave canonical email, verification, and tokens unchanged', async () => {
       await insertUsers([{ ...userOne, isEmailVerified: true }]);
       const expires = new Date(Date.now() + 60 * 60 * 1000);
       await Token.create([
@@ -422,18 +422,19 @@ describe('User routes', () => {
         .patch(`/v1/users/${userOne._id}`)
         .set('Authorization', `Bearer ${userOneAccessToken}`)
         .send({ email: 'New.Address@Example.com' })
-        .expect(httpStatus.OK);
+        .expect(httpStatus.BAD_REQUEST);
 
-      expect(res.body).toMatchObject({ email: 'new.address@example.com', isEmailVerified: false });
+      expect(res.body.errorCode).toBe('EMAIL_CHANGE_REQUIRES_VERIFICATION');
       const dbUser = await User.findById(userOne._id);
-      expect(dbUser.email).toBe('new.address@example.com');
-      expect(dbUser.isEmailVerified).toBe(false);
+      expect(dbUser.email).toBe(userOne.email);
+      expect(dbUser.isEmailVerified).toBe(true);
+      expect(dbUser.pendingEmail).toBeNull();
       expect(
         await Token.countDocuments({
           user: userOne._id,
           type: { $in: [tokenTypes.VERIFY_EMAIL, tokenTypes.RESET_PASSWORD] },
         })
-      ).toBe(0);
+      ).toBe(2);
       expect(await Token.countDocuments({ user: userOne._id, type: tokenTypes.REFRESH })).toBe(1);
     });
 
@@ -494,18 +495,17 @@ describe('User routes', () => {
         .expect(httpStatus.BAD_REQUEST);
     });
 
-    test('should trim the username and lowercase the email on update', async () => {
+    test('should trim the username and accept a case-only same-email no-op', async () => {
       await insertUsers([userOne]);
       const username = generateUsername();
-      const email = faker.internet.email().toLowerCase();
 
       const res = await request(app)
         .patch(`/v1/users/${userOne._id}`)
         .set('Authorization', `Bearer ${userOneAccessToken}`)
-        .send({ username: `  ${username}  `, email: `  ${email.toUpperCase()}  ` })
+        .send({ username: `  ${username}  `, email: `  ${userOne.email.toUpperCase()}  ` })
         .expect(httpStatus.OK);
 
-      expect(res.body).toMatchObject({ username, email });
+      expect(res.body).toMatchObject({ username, email: userOne.email });
     });
 
     test('should return 401 if access token is missing', async () => {
@@ -570,16 +570,16 @@ describe('User routes', () => {
         .expect(httpStatus.BAD_REQUEST);
     });
 
-    test('should return 409 with EMAIL_TAKEN if email is already taken', async () => {
+    test('should route a taken email through the verified email-change flow instead of patching it', async () => {
       await insertUsers([userOne, userTwo]);
 
       const res = await request(app)
         .patch(`/v1/users/${userOne._id}`)
         .set('Authorization', `Bearer ${userOneAccessToken}`)
         .send({ email: userTwo.email })
-        .expect(httpStatus.CONFLICT);
+        .expect(httpStatus.BAD_REQUEST);
 
-      expect(res.body).toMatchObject({ code: httpStatus.CONFLICT, errorCode: 'EMAIL_TAKEN' });
+      expect(res.body.errorCode).toBe('EMAIL_CHANGE_REQUIRES_VERIFICATION');
     });
 
     test('should allow a user to keep their own email', async () => {

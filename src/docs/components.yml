@@ -16,6 +16,18 @@ components:
           enum: [user, guide, leadGuide, admin]
         isEmailVerified:
           type: boolean
+        pendingEmail:
+          type: string
+          format: email
+          nullable: true
+        pendingEmailRequestedAt:
+          type: string
+          format: date-time
+          nullable: true
+        pendingEmailExpiresAt:
+          type: string
+          format: date-time
+          nullable: true
         profile:
           $ref: '#/components/schemas/Profile'
       example:

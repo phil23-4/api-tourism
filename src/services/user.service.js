@@ -94,24 +94,23 @@ const updateUserById = async (userId, updateBody) => {
   // Role changes go through the dedicated admin role endpoint so the
   // last-admin guard and audit record always run.
   delete updates.role;
-  if (updates.email) {
-    updates.email = String(updates.email).trim().toLowerCase();
-    if (await User.isEmailTaken(updates.email, userId)) {
-      throw new ApiError(httpStatus.CONFLICT, 'Email already taken', true, '', 'EMAIL_TAKEN');
-    }
-  }
-
   const storedEmail = String(user.email || '')
     .trim()
     .toLowerCase();
-  if (updates.email && updates.email !== storedEmail) {
-    updates.isEmailVerified = false;
-    // Old verification links must not verify the new address; reset links sent
-    // to the previous address should no longer work either.
-    await Token.deleteMany({
-      user: user._id,
-      type: { $in: [tokenTypes.VERIFY_EMAIL, tokenTypes.RESET_PASSWORD] },
-    });
+  if (updates.email !== undefined) {
+    const requestedEmail = String(updates.email || '')
+      .trim()
+      .toLowerCase();
+    if (requestedEmail !== storedEmail) {
+      throw new ApiError(
+        httpStatus.BAD_REQUEST,
+        'Email changes require the verified email-change flow',
+        true,
+        '',
+        'EMAIL_CHANGE_REQUIRES_VERIFICATION'
+      );
+    }
+    delete updates.email;
   }
 
   Object.assign(user, updates);

@@ -173,6 +173,21 @@ const verifySecondFactor = async (userId, code) => {
   return { method: 'recovery' };
 };
 
+/**
+ * Re-authenticate a signed-in user for a sensitive action: current password is
+ * always required, and a second factor is required when MFA is enabled.
+ */
+const verifyReauthentication = async ({ user, password, code }) => {
+  const userId = user._id || user.id;
+  await requirePassword(userId, password);
+  const status = await getStatus(userId);
+  if (!status.enabled) return { method: 'password' };
+  if (!code) {
+    throw new ApiError(httpStatus.BAD_REQUEST, 'An authentication code is required', true, '', 'MFA_CODE_REQUIRED');
+  }
+  return verifySecondFactor(userId, code);
+};
+
 const createLoginChallenge = async ({ user, context = {}, requestId = null }) => {
   const credential = await getCredential(user._id || user.id);
   if (!credential || !credential.enabled) {
@@ -302,6 +317,7 @@ const regenerateRecoveryCodes = async ({ user, password, code, requestId = null 
 
 module.exports = {
   getStatus,
+  verifyReauthentication,
   startSetup,
   confirmSetup,
   createLoginChallenge,

@@ -26,7 +26,13 @@ const tokenSchema = Schema(
     },
     type: {
       type: String,
-      enum: [tokenTypes.REFRESH, tokenTypes.RESET_PASSWORD, tokenTypes.VERIFY_EMAIL, tokenTypes.RESTORE_ACCOUNT],
+      enum: [
+        tokenTypes.REFRESH,
+        tokenTypes.RESET_PASSWORD,
+        tokenTypes.VERIFY_EMAIL,
+        tokenTypes.EMAIL_CHANGE,
+        tokenTypes.RESTORE_ACCOUNT,
+      ],
       required: true,
     },
     expires: {

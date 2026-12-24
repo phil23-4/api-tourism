@@ -190,6 +190,9 @@ export interface User {
   email?: string;
   role?: "user" | "guide" | "leadGuide" | "admin";
   isEmailVerified?: boolean;
+  pendingEmail?: string | null;
+  pendingEmailRequestedAt?: string | null;
+  pendingEmailExpiresAt?: string | null;
   profile?: Profile;
 }
 
