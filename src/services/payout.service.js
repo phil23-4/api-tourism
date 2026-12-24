@@ -41,16 +41,32 @@ const getOwnedPayout = async (actor, payoutId) => {
   return payout;
 };
 
+const normalizePayoutCurrency = (currency) => {
+  if (currency === 'USD') return 'USD';
+  if (currency === 'ZiG') return 'ZiG';
+  throw new ApiError(httpStatus.BAD_REQUEST, 'Unsupported payout currency', true, '', 'PAYMENT_CURRENCY_UNSUPPORTED');
+};
+
 const ensurePayoutCurrency = async (currency) => {
+  const safeCurrency = normalizePayoutCurrency(currency);
   try {
-    await PayoutAvailability.updateOne({ currency }, { $setOnInsert: { currency } }, { upsert: true });
+    await PayoutAvailability.updateOne(
+      { currency: safeCurrency },
+      { $setOnInsert: { currency: safeCurrency } },
+      { upsert: true }
+    );
   } catch (error) {
     if (error.code !== 11000) throw error;
   }
 };
 
 const lockPayoutCurrency = async (currency, session) => {
-  await PayoutAvailability.findOneAndUpdate({ currency }, { $inc: { revision: 1 } }, { session, returnDocument: 'after' });
+  const safeCurrency = normalizePayoutCurrency(currency);
+  await PayoutAvailability.findOneAndUpdate(
+    { currency: safeCurrency },
+    { $inc: { revision: 1 } },
+    { session, returnDocument: 'after' }
+  );
 };
 
 const assertSettlementFundsInSession = async (payout, session) => {
