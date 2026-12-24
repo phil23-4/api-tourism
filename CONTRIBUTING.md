@@ -43,13 +43,20 @@ yarn dev                     # http://localhost:3000, Swagger at /v1/docs
 Tests need a **separate** database whose name ends in `_test`:
 
 ```bash
-MONGODB_TEST_URL=mongodb://127.0.0.1:27017/zim_tourism_test yarn test
+MONGODB_TEST_URL='mongodb://127.0.0.1:27017/zim_tourism_test?replicaSet=rs0' \
+  JWT_SECRET=test-secret yarn test
 ```
 
 The harness refuses to run outside `NODE_ENV=test` or against a database that does
 not end in `_test` (it falls back to `MONGODB_URL` only when that name also ends in
 `_test`), and wipes collections between tests. Never point
 `MONGODB_TEST_URL` at development or production data.
+
+Jest sets `DOTENV_CONFIG_PATH` to an empty fixture and does not load the
+repository-root `.env`; provide test settings as process environment variables
+(as above) or use `yarn docker:test`. The MongoDB target must be a replica set.
+The integration harness runs a multi-document transaction to verify this before
+the suite continues.
 
 ## Making a change
 

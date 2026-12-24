@@ -24,7 +24,9 @@ process exit immediately with `Config validation error: …`.
 ## How configuration loads
 
 1. `dotenv.config()` loads `.env` from the repository root (not `.env.local`,
-   `.env.development`, or the current working directory).
+   `.env.development`, or the current working directory). The test harness sets
+   `DOTENV_CONFIG_PATH` to `tests/fixtures/empty.env`, so Jest does not load the
+   developer's `.env`; test settings must come from the process environment.
 2. Existing process environment variables win; `dotenv` does not override them.
    This is how Docker Compose, PM2, CI, and test runners inject config.
 3. The whole environment is validated with Joi. Unknown variables are allowed
@@ -293,15 +295,15 @@ See [OPERATIONS.md](./OPERATIONS.md#seed-data) for usage.
 ```bash
 # NODE_ENV is optional here: `yarn dev` sets development automatically.
 PORT=3000
-MONGODB_URL=mongodb://127.0.0.1:27017/zim_tourism
-MONGODB_TEST_URL=mongodb://127.0.0.1:27017/zim_tourism_test
+MONGODB_URL=mongodb://127.0.0.1:27017/zim_tourism?replicaSet=rs0
+MONGODB_TEST_URL=mongodb://127.0.0.1:27017/zim_tourism_test?replicaSet=rs0
 JWT_SECRET=change-me-to-a-long-random-string
 ```
 
 Test-only override (Jest sets `NODE_ENV=test` automatically):
 
 ```bash
-MONGODB_TEST_URL=mongodb://127.0.0.1:27017/zim_tourism_test
+MONGODB_TEST_URL=mongodb://127.0.0.1:27017/zim_tourism_test?replicaSet=rs0
 JWT_SECRET=test-secret
 ```
 

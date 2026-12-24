@@ -2,7 +2,10 @@ const dotenv = require('dotenv');
 const path = require('path');
 const Joi = require('joi');
 
-dotenv.config({ path: path.join(__dirname, '../../.env') });
+// Tests point DOTENV_CONFIG_PATH at an empty fixture so a developer's local
+// .env (which may contain production settings) cannot change test behavior.
+const envFile = process.env.DOTENV_CONFIG_PATH || path.join(__dirname, '../../.env');
+dotenv.config({ path: envFile, quiet: true });
 
 const envVarsSchema = Joi.object()
   .keys({

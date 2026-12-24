@@ -57,6 +57,19 @@ describe('deployment manifests', () => {
     expect(app.volumes).toEqual(expect.arrayContaining(['./tests:/usr/src/zim-tourism-app/tests:ro']));
   });
 
+  test('CI uses an initialised MongoDB replica set for transaction tests', () => {
+    const workflow = load('.github/workflows/ci.yml');
+    const job = workflow.jobs.test;
+    const startMongo = job.steps.find((step) => step.name === 'Start MongoDB replica set');
+
+    expect(startMongo).toBeDefined();
+    expect(startMongo.run).toContain('mongo:7 --replSet rs0 --bind_ip_all');
+    expect(startMongo.run).toContain('rs.initiate');
+    expect(startMongo.run).toContain('isWritablePrimary');
+    expect(job.env.MONGODB_URL).toContain('replicaSet=rs0');
+    expect(job.env.MONGODB_TEST_URL).toContain('replicaSet=rs0');
+  });
+
   test('the image runs as the non-root node user', () => {
     const dockerfile = read('Dockerfile');
     expect(dockerfile).toContain('FROM base AS build');
