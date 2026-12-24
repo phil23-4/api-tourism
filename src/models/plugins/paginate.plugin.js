@@ -20,17 +20,22 @@ const paginate = (schema) => {
    * @returns {Promise<QueryResult>}
    */
   schema.statics.paginate = async function (filter, options) {
-    let sort = '';
+    const sortingCriteria = [];
     if (options.sortBy) {
-      const sortingCriteria = [];
       options.sortBy.split(',').forEach((sortOption) => {
         const [key, order] = sortOption.split(':');
         sortingCriteria.push((order === 'desc' ? '-' : '') + key);
       });
-      sort = sortingCriteria.join(' ');
     } else {
-      sort = 'createdAt';
+      sortingCriteria.push('createdAt');
     }
+    // Offset pagination is only stable when the sort is total. Append the
+    // unique _id in the same direction as the final criterion.
+    if (!sortingCriteria.some((criterion) => criterion.replace(/^-/, '') === '_id')) {
+      const last = sortingCriteria[sortingCriteria.length - 1];
+      sortingCriteria.push(last.startsWith('-') ? '-_id' : '_id');
+    }
+    const sort = sortingCriteria.join(' ');
 
     const limit = options.limit && parseInt(options.limit, 10) > 0 ? parseInt(options.limit, 10) : 10;
     const page = options.page && parseInt(options.page, 10) > 0 ? parseInt(options.page, 10) : 1;

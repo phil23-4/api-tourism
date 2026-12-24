@@ -197,10 +197,16 @@ Behavior to expect:
   registered action handlers, records per-item success/failure, and expires
   stale approval requests. It holds the `operations:process` lock and updates
   the matching `JobHeartbeat`.
-- **Exports** claims queued `ExportJob` rows, writes the generated file to the
-  MongoDB GridFS `exports` bucket, records a SHA-256 checksum and row count,
-  and removes files after `EXPORT_RETENTION_DAYS`. It holds the
-  `exports:process` lock.
+- **Exports** claims queued `ExportJob` rows with a per-job `leaseOwner` and
+  `leaseExpiresAt` lease, writes the generated file to the MongoDB GridFS
+  `exports` bucket, records a SHA-256 checksum and row count, and removes files
+  after `EXPORT_RETENTION_DAYS`. It holds the `exports:process` lock. A worker
+  renews its lease while exporting; stale `processing` jobs whose lease expired
+  are reclaimed and any previous GridFS file is removed before a new attempt.
+  Completion updates require the same lease owner, so a worker that lost its
+  lease cannot overwrite the new attempt. GridFS deletion failures are logged
+  and surfaced; the `fileId` reference is kept for retry, not cleared. Failed
+  jobs with a surviving file are also cleaned after retention.
 - **Purge** only touches records whose `deletedAt` is older than
   `DELETED_RETENTION_DAYS`, skips records with pending restore requests, removes
   Cloudinary assets, anonymizes users with reviews (reviews are retained), and is
@@ -254,7 +260,8 @@ Behavior to expect:
   `provider_fee` entries deduplicated by provider transaction.
 - Each job logs `Another purge run is active; skipping`, `Another reconciliation
   run is active; skipping`, or `Another booking hold expiry run is active;
-  skipping` when its lock is held — that is normal, not an error.
+  skipping` when its lock is held — that is normal, not an error. Export workers
+  log a lease-loss warning when another worker reclaimed a stale job.
 - Hold expiry updates the booking, releases departure capacity, and returns
   gift-card credit in one transaction. A failed item rolls back, counts in
   `itemsFailed`, degrades the heartbeat, and remains retryable; the next run can

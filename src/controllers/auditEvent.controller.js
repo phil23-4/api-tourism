@@ -12,7 +12,7 @@ const list = catchAsync(async (req, res) => {
 
   const [results, totalResults] = await Promise.all([
     AuditEvent.find(filter)
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .skip((page - 1) * limit)
       .limit(limit),
     AuditEvent.countDocuments(filter),

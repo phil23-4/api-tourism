@@ -328,7 +328,7 @@ const verifyEmailChangeToken = async (token) => {
     type: tokenTypes.EMAIL_CHANGE,
     blacklisted: false,
   })
-    .sort({ createdAt: -1 })
+    .sort({ createdAt: -1, _id: -1 })
     .limit(100);
   const tokenDoc = candidates.find((candidate) => tokensMatch(candidate.token, token));
   if (!tokenDoc) throw new Error('Email change token is invalid or expired');

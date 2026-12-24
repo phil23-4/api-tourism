@@ -63,6 +63,7 @@ const createAuditExport = catchAsync(async (req, res) => {
     filters: req.body.filters || {},
     actor: req.user,
     requestId: req.id,
+    idempotencyKey: req.get('Idempotency-Key'),
   });
   await auditService.recordAuditSafe({
     action: 'security.audit_export_created',

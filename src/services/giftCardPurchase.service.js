@@ -1019,7 +1019,7 @@ const listReversalExceptions = async ({ status, order, page = 1, limit = 25 } = 
   if (order) filter.order = order;
   const [results, totalResults] = await Promise.all([
     GiftCardOrderException.find(filter)
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .skip((safePage - 1) * safeLimit)
       .limit(safeLimit),
     GiftCardOrderException.countDocuments(filter),

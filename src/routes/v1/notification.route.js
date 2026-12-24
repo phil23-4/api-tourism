@@ -13,6 +13,7 @@ router.patch(
   validate(notificationValidation.updatePreferences),
   notificationController.updatePreferences
 );
-router.get('/unsubscribe', validate(notificationValidation.unsubscribe), notificationController.unsubscribe);
+router.get('/unsubscribe', validate(notificationValidation.unsubscribe), notificationController.unsubscribeConfirmation);
+router.post('/unsubscribe', validate(notificationValidation.unsubscribeConfirm), notificationController.unsubscribe);
 
 module.exports = router;

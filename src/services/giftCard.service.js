@@ -118,7 +118,7 @@ const listGiftCards = async ({ status, currency, search, page = 1, limit = 25 } 
   }
   const [results, totalResults] = await Promise.all([
     GiftCard.find(filter)
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .skip((safePage - 1) * safeLimit)
       .limit(safeLimit),
     GiftCard.countDocuments(filter),

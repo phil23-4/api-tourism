@@ -14,7 +14,7 @@ const departDateFilter = (query) => {
 };
 
 const createBooking = catchAsync(async (req, res) => {
-  const booking = await bookingService.createBooking(req.user, req.body, req.id);
+  const booking = await bookingService.createBooking(req.user, req.body, req.id, req.get('Idempotency-Key'));
   res.status(httpStatus.CREATED).json({ status: 'success', booking });
 });
 

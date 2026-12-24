@@ -37,7 +37,7 @@ const createReview = catchAsync(async (req, res) => {
 
   req.body.createdBy = req.user.id;
   req.body.authorSnapshot = { username: req.user.username };
-  const review = await reviewService.createReview(req.body);
+  const review = await reviewService.createReview(req.body, req.get('Idempotency-Key'));
   res.status(httpStatus.CREATED).json({ status: 'success', review });
 });
 

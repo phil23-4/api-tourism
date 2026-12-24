@@ -57,6 +57,7 @@ const paymentSchema = new Schema(
     failureCode: { type: String, default: null },
     failureMessage: { type: String, default: null },
     idempotencyKey: { type: String, default: null, private: true },
+    idempotencyActor: { type: Schema.Types.ObjectId, ref: 'User', default: null, private: true },
     providerIdempotencyKey: { type: String, default: null, private: true },
     metadata: { type: Schema.Types.Mixed, default: {} },
     lastSyncedAt: { type: Date, default: null },
@@ -77,6 +78,17 @@ paymentSchema.index({ status: 1, createdAt: 1 });
 paymentSchema.index({ status: 1, paidAt: 1, currency: 1 });
 paymentSchema.index({ paidAt: 1, currency: 1 });
 paymentSchema.index({ provider: 1, providerPaymentId: 1 });
+paymentSchema.index(
+  { idempotencyActor: 1, idempotencyKey: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      idempotencyKey: { $type: 'string' },
+      idempotencyActor: { $type: 'objectId' },
+    },
+    name: 'payment_actor_idempotency_key_unique',
+  }
+);
 paymentSchema.index(
   { booking: 1 },
   { unique: true, partialFilterExpression: { active: true }, name: 'booking_active_unique' }

@@ -96,7 +96,7 @@ const listBatches = async ({ status, rootResourceType, actorId, from, to, page =
   }
   const [results, totalResults] = await Promise.all([
     DeletionBatch.find(filter)
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .skip((safePage - 1) * safeLimit)
       .limit(safeLimit)
       .lean(),
@@ -157,7 +157,7 @@ const getBatch = async (batchId) => {
     loadRootResource(batch),
     AuditEvent.find({ batchId }).sort({ createdAt: 1 }).limit(500).lean(),
     AuditEvent.countDocuments({ batchId }),
-    RestoreRequest.find({ deletionBatchId: batchId }).sort({ createdAt: -1 }).limit(100).lean(),
+    RestoreRequest.find({ deletionBatchId: batchId }).sort({ createdAt: -1, _id: -1 }).limit(100).lean(),
   ]);
   return {
     batch,

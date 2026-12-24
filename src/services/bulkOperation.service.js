@@ -213,7 +213,7 @@ const listOperations = async ({ status, action, requestedBy, page = 1, limit = 2
   if (requestedBy) filter.requestedBy = requestedBy;
   const [results, totalResults] = await Promise.all([
     BulkOperation.find(filter)
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .skip((safePage - 1) * safeLimit)
       .limit(safeLimit)
       .populate('requestedBy', 'username email role')

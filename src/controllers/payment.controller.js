@@ -51,7 +51,13 @@ const capturePayment = catchAsync(async (req, res) => {
 });
 
 const createRefund = catchAsync(async (req, res) => {
-  const refund = await paymentService.createRefund(req.user, req.params.paymentId, req.body, req.id);
+  const refund = await paymentService.createRefund(
+    req.user,
+    req.params.paymentId,
+    req.body,
+    req.id,
+    req.get('Idempotency-Key')
+  );
   res.status(httpStatus.CREATED).json({ status: 'success', refund });
 });
 

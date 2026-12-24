@@ -71,6 +71,7 @@ const resend = catchAsync(async (req, res) => {
     payload: req.body.payload || {},
     actor: req.user,
     requestId: req.id,
+    idempotencyKey: req.get('Idempotency-Key'),
   });
   res.status(httpStatus.ACCEPTED).json({ status: 'success', notification });
 });

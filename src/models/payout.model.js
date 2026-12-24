@@ -24,6 +24,7 @@ const payoutSchema = new Schema(
     notes: { type: String, trim: true, maxlength: 1000, default: null },
     failureReason: { type: String, default: null },
     requestedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    idempotencyKey: { type: String, default: null, private: true },
     processedAt: { type: Date, default: null },
     metadata: { type: Schema.Types.Mixed, default: {} },
   },
@@ -36,6 +37,14 @@ payoutSchema.plugin(paginate);
 payoutSchema.index({ recipient: 1, createdAt: -1 });
 payoutSchema.index({ status: 1, createdAt: 1 });
 payoutSchema.index({ status: 1, processedAt: 1, currency: 1 });
+payoutSchema.index(
+  { requestedBy: 1, idempotencyKey: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { idempotencyKey: { $type: 'string' }, requestedBy: { $type: 'objectId' } },
+    name: 'payout_actor_idempotency_key_unique',
+  }
+);
 payoutSchema.index(
   { provider: 1, providerTransferId: 1 },
   { unique: true, partialFilterExpression: { providerTransferId: { $type: 'string' } } }

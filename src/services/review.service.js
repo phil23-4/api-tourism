@@ -88,7 +88,11 @@ const ensureEligibleBooking = async ({ tour, attraction, user }) => {
  * @param   { Object } user - An object contains logged in user data
  * @returns { Promise<review> }
  */
-const createReview = async (reviewBody) => {
+const createReview = async (reviewBody, idempotencyKey = null) => {
+  if (idempotencyKey) {
+    const prior = await Review.findOne({ user: reviewBody.user, idempotencyKey });
+    if (prior) return prior;
+  }
   // 1) Reject orphan reviews and ambiguous targets before touching the rating cache
   await ensureTargetExists(reviewBody);
 
@@ -104,7 +108,16 @@ const createReview = async (reviewBody) => {
   }
 
   // 4) Create review
-  const newReview = await Review.create(reviewBody);
+  let newReview;
+  try {
+    newReview = await Review.create({ ...reviewBody, idempotencyKey: idempotencyKey || null });
+  } catch (error) {
+    if (idempotencyKey && error.code === 11000) {
+      const prior = await Review.findOne({ user: reviewBody.user, idempotencyKey });
+      if (prior) return prior;
+    }
+    throw error;
+  }
   // 5) Recalculate the rating cache for the reviewed target
   await Review.calcAverageRatings(newReview.tour, newReview.attraction);
 

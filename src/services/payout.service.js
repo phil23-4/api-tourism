@@ -115,6 +115,10 @@ const createPayout = async (actor, payload, requestId, idempotencyKey) => {
   if (!isAdmin(actor)) {
     throw new ApiError(httpStatus.FORBIDDEN, 'Only an admin can create a payout', true, '', 'FORBIDDEN');
   }
+  if (idempotencyKey) {
+    const prior = await Payout.findOne({ requestedBy: actor.id, idempotencyKey });
+    if (prior) return getOwnedPayout(actor, prior._id);
+  }
 
   const recipient = await User.findById(payload.recipient);
   if (!recipient) throw new ApiError(httpStatus.NOT_FOUND, 'Recipient not found', true, '', 'RECIPIENT_NOT_FOUND');
@@ -190,43 +194,53 @@ const createPayout = async (actor, payload, requestId, idempotencyKey) => {
 
   await ensurePayoutCurrency(payload.currency);
   const payoutId = new mongoose.Types.ObjectId();
-  const payout = await withTransaction(async (session) => {
-    await lockPayoutCurrency(payload.currency, session);
-    const availability = await ledgerService.getPayoutAvailability(payload.currency, { session });
-    if (payload.amountMinor > availability.availableMinor) {
-      throw new ApiError(
-        httpStatus.CONFLICT,
-        `Payout exceeds the available ${payload.currency} balance of ${Math.max(
-          0,
-          availability.availableMinor
-        )} minor units`,
-        true,
-        '',
-        'PAYOUT_INSUFFICIENT_BALANCE'
+  let payout;
+  try {
+    payout = await withTransaction(async (session) => {
+      await lockPayoutCurrency(payload.currency, session);
+      const availability = await ledgerService.getPayoutAvailability(payload.currency, { session });
+      if (payload.amountMinor > availability.availableMinor) {
+        throw new ApiError(
+          httpStatus.CONFLICT,
+          `Payout exceeds the available ${payload.currency} balance of ${Math.max(
+            0,
+            availability.availableMinor
+          )} minor units`,
+          true,
+          '',
+          'PAYOUT_INSUFFICIENT_BALANCE'
+        );
+      }
+      const [created] = await Payout.create(
+        [
+          {
+            _id: payoutId,
+            reference: `PO-${payoutId.toHexString().slice(-12).toUpperCase()}`,
+            recipient: recipient._id,
+            booking: payload.booking || null,
+            amountMinor: payload.amountMinor,
+            currency: payload.currency,
+            provider: payload.provider,
+            providerAccountId,
+            status: 'pending',
+            referenceNote: payload.reference || null,
+            notes: payload.notes || null,
+            requestedBy: actor.id,
+            idempotencyKey: idempotencyKey || null,
+            metadata: { idempotencyKey: idempotencyKey || null },
+          },
+        ],
+        { session }
       );
+      return created;
+    });
+  } catch (error) {
+    if (idempotencyKey && error.code === 11000) {
+      const prior = await Payout.findOne({ requestedBy: actor.id, idempotencyKey });
+      if (prior) return getOwnedPayout(actor, prior._id);
     }
-    const [created] = await Payout.create(
-      [
-        {
-          _id: payoutId,
-          reference: `PO-${payoutId.toHexString().slice(-12).toUpperCase()}`,
-          recipient: recipient._id,
-          booking: payload.booking || null,
-          amountMinor: payload.amountMinor,
-          currency: payload.currency,
-          provider: payload.provider,
-          providerAccountId,
-          status: 'pending',
-          referenceNote: payload.reference || null,
-          notes: payload.notes || null,
-          requestedBy: actor.id,
-          metadata: { idempotencyKey: idempotencyKey || null },
-        },
-      ],
-      { session }
-    );
-    return created;
-  });
+    throw error;
+  }
 
   if (payload.provider === 'stripe_connect') {
     try {

@@ -1,12 +1,12 @@
 const crypto = require('crypto');
 const httpStatus = require('http-status');
+const logger = require('../config/logger');
 const ApiError = require('../utils/ApiError');
 const { IdempotencyKey } = require('../models');
 
 const HEADER = 'Idempotency-Key';
 const KEY_PATTERN = /^[A-Za-z0-9._:-]{8,128}$/;
 const TTL_MS = 24 * 60 * 60 * 1000;
-const STALE_PROCESSING_MS = 5 * 60 * 1000;
 
 const canonicalize = (value) => {
   if (Array.isArray(value)) return value.map(canonicalize);
@@ -98,58 +98,83 @@ const idempotency = async (req, res, next) => {
       }
       record = resumed;
     } else {
-      const age = Date.now() - new Date(existing.updatedAt).getTime();
-      if (age <= STALE_PROCESSING_MS) {
-        return next(
-          new ApiError(
-            httpStatus.CONFLICT,
-            'A request with this Idempotency-Key is still in progress',
-            true,
-            '',
-            'IDEMPOTENCY_IN_PROGRESS'
-          )
-        );
-      }
-
-      await existing.deleteOne();
-      record = await IdempotencyKey.create({
-        ...scope,
-        method: req.method,
-        path: req.originalUrl || req.url,
-        requestHash: hash,
-        expiresAt: expiry,
-      });
+      // A processing record whose handler disappeared has an unknown outcome.
+      // Never delete it and rerun the mutation: that can duplicate a committed
+      // write. It remains IN_PROGRESS (and expires at the TTL) until an
+      // explicit retryable outcome is recorded.
+      return next(
+        new ApiError(
+          httpStatus.CONFLICT,
+          'A request with this Idempotency-Key is still in progress',
+          true,
+          '',
+          'IDEMPOTENCY_IN_PROGRESS'
+        )
+      );
     }
   }
+
+  req.idempotencyKey = key;
+  req.idempotencyRecordId = record._id;
 
   // Capture the response before it is written. Successful responses are stored
   // for replay. A 5xx/timeout is a retryable outcome, not a release of the key:
   // the same request may retry while a changed request is rejected. Definitive
   // 4xx failures release the key so the client can correct and retry.
   const originalSend = res.send.bind(res);
+  const sendOriginal = (payload) => {
+    res.send = originalSend;
+    return originalSend(payload);
+  };
   res.send = function sendWithIdempotency(body) {
     const status = res.statusCode;
     const contentType = res.getHeader('content-type');
     let save;
-    if (status >= 200 && status < 300 && body !== undefined) {
+    if (status >= 200 && status < 300) {
       save = IdempotencyKey.updateOne(
-        { _id: record._id },
+        { _id: record._id, state: 'processing' },
         { $set: { state: 'completed', responseStatus: status, responseBody: body, contentType } }
-      );
+      ).then((result) => {
+        if (!result.matchedCount) throw new Error('The idempotency completion record no longer exists');
+      });
     } else if (status >= 500 || status === 408) {
       save = IdempotencyKey.updateOne(
         { _id: record._id, state: 'processing' },
         { $set: { state: 'retryable', responseStatus: status, responseBody: body, contentType } }
-      );
+      ).then((result) => {
+        if (!result.matchedCount) throw new Error('The idempotency retry record no longer exists');
+      });
     } else {
-      save = IdempotencyKey.deleteOne({ _id: record._id });
+      save = IdempotencyKey.deleteOne({ _id: record._id }).then((result) => {
+        if (!result.deletedCount) throw new Error('The idempotency failure record no longer exists');
+      });
     }
 
-    save
-      .catch(() => {})
-      .finally(() => {
-        originalSend(body);
-      });
+    save.then(
+      () => sendOriginal(body),
+      (error) => {
+        logger.error(
+          `Unable to persist idempotency outcome for ${req.method} ${req.originalUrl || req.url}: ${error.message}`,
+          {
+            requestId: req.id,
+          }
+        );
+        if (res.headersSent) {
+          sendOriginal(body);
+          return;
+        }
+        res.statusCode = httpStatus.INTERNAL_SERVER_ERROR;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        sendOriginal(
+          JSON.stringify({
+            code: httpStatus.INTERNAL_SERVER_ERROR,
+            errorCode: 'IDEMPOTENCY_COMPLETION_FAILED',
+            message:
+              'The request outcome could not be persisted. Retry with the same Idempotency-Key after the service recovers.',
+          })
+        );
+      }
+    );
     return res;
   };
 

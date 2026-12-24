@@ -207,6 +207,11 @@ const completePaymentInitiation = async ({ payment, booking, result, actor, requ
 };
 
 const createPayment = async (actor, payload, requestId, idempotencyKey) => {
+  if (idempotencyKey) {
+    const prior = await Payment.findOne({ idempotencyActor: actor.id, idempotencyKey });
+    if (prior && prior.status !== 'requires_reconciliation') return { payment: prior, clientSecret: null };
+  }
+
   const booking = await findBookingForPayment(payload.booking);
   const bookingUserId = booking.user && (booking.user._id || booking.user);
   if (bookingUserId.toString() !== actor.id.toString() && !isAdmin(actor)) {
@@ -290,11 +295,16 @@ const createPayment = async (actor, payload, requestId, idempotencyKey) => {
         schedule: schedule ? schedule._id : null,
         captureMethod: provider === 'stripe' ? config.payments.stripe.captureMethod : 'automatic',
         idempotencyKey: idempotencyKey || null,
+        idempotencyActor: idempotencyKey ? actor.id : null,
         providerIdempotencyKey: provider === 'stripe' ? `payment-intent:${paymentId}` : null,
         metadata: { returnUrl: payload.returnUrl || null, phone: payload.phone || null },
       });
     } catch (error) {
       if (error.code === 11000) {
+        if (idempotencyKey) {
+          const prior = await Payment.findOne({ idempotencyActor: actor.id, idempotencyKey });
+          if (prior) return { payment: prior, clientSecret: null };
+        }
         throw new ApiError(
           httpStatus.CONFLICT,
           'A payment is already in progress for this booking',
@@ -1355,7 +1365,15 @@ const executeRefund = async (refund, payment, actor, requestId) => {
 };
 
 const createRefundForPayment = async (payment, options) => {
-  const { amountMinor, reason, trigger = 'operator', overridePolicy = false, actor = null, requestId = null } = options;
+  const {
+    amountMinor,
+    reason,
+    trigger = 'operator',
+    overridePolicy = false,
+    actor = null,
+    requestId = null,
+    idempotencyKey = null,
+  } = options;
 
   const refund = await reserveRefundForPayment({
     paymentId: payment._id,
@@ -1365,6 +1383,7 @@ const createRefundForPayment = async (payment, options) => {
     overridePolicy,
     actor,
     requestId,
+    extra: idempotencyKey ? { idempotencyKey } : {},
   });
 
   await audit('refund.created', 'refund', refund._id, actor, requestId, {
@@ -1377,9 +1396,13 @@ const createRefundForPayment = async (payment, options) => {
   return executeRefund(refund, freshPayment, actor, requestId);
 };
 
-const createRefund = async (actor, paymentId, payload, requestId) => {
+const createRefund = async (actor, paymentId, payload, requestId, idempotencyKey = null) => {
   if (!isAdmin(actor)) {
     throw new ApiError(httpStatus.FORBIDDEN, 'Only an admin can refund a payment', true, '', 'FORBIDDEN');
+  }
+  if (idempotencyKey) {
+    const prior = await Refund.findOne({ requestedBy: actor.id, idempotencyKey });
+    if (prior) return prior;
   }
   const payment = await Payment.findById(paymentId);
   if (!payment) throw new ApiError(httpStatus.NOT_FOUND, 'Payment not found', true, '', 'PAYMENT_NOT_FOUND');
@@ -1402,14 +1425,23 @@ const createRefund = async (actor, paymentId, payload, requestId) => {
     );
   }
 
-  return createRefundForPayment(payment, {
-    amountMinor,
-    reason: payload.reason,
-    trigger: 'operator',
-    overridePolicy: Boolean(payload.overridePolicy),
-    actor,
-    requestId,
-  });
+  try {
+    return await createRefundForPayment(payment, {
+      amountMinor,
+      reason: payload.reason,
+      trigger: 'operator',
+      overridePolicy: Boolean(payload.overridePolicy),
+      actor,
+      requestId,
+      idempotencyKey,
+    });
+  } catch (error) {
+    if (idempotencyKey && error.code === 11000) {
+      const prior = await Refund.findOne({ requestedBy: actor.id, idempotencyKey });
+      if (prior) return prior;
+    }
+    throw error;
+  }
 };
 
 const refundForCancellation = async (booking, actor, requestId) => {

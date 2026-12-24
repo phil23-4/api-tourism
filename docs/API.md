@@ -282,7 +282,9 @@ of 10 (`GET /v1/audit-events` and `GET /v1/restore-requests/deleted` default to
 | `limit` | integer ≥ 1 | `10` | Validated endpoints cap at `100` |
 
 The response always includes `page`, `limit`, `totalPages`, `totalResults`, and
-`results`. Sort order defaults to `createdAt` ascending.
+`results`. Sort order defaults to `createdAt` ascending. Every offset-paginated
+sort appends an `_id` tie-breaker in the same direction as its final sort key,
+so equal timestamps never reshuffle between pages.
 
 ### Sorting
 
@@ -379,12 +381,27 @@ review deleted.
 
 ### Idempotency
 
-`POST /v1/reviews` accepts an optional `Idempotency-Key` header (8–128
-characters). A repeated request with the same key and body replays the original
-response and includes `Idempotent-Replayed: true`. Reusing a key with a different
-body returns `409 IDEMPOTENCY_KEY_REUSED`; a concurrent request returns
-`409 IDEMPOTENCY_IN_PROGRESS`. Keys are scoped to the authenticated user, stored
-for 24 hours, and also apply to future booking/payment POSTs.
+`Idempotency-Key` is accepted on the authenticated mutation routes that use the
+shared idempotency middleware (including review, booking, payment, refund,
+payout, export, reporting, media and administrative create/action POSTs). A
+repeated request with the same key and body replays the original response and
+includes `Idempotent-Replayed: true`. Reusing a key with a different body returns
+`409 IDEMPOTENCY_KEY_REUSED`; a concurrent request returns
+`409 IDEMPOTENCY_IN_PROGRESS`. Keys are scoped to the authenticated user and
+stored for 24 hours. Successful responses, including `204`, are retained.
+
+A `processing` record whose handler disappeared is never silently deleted and
+re-run: its outcome is unknown, so it remains `IDEMPOTENCY_IN_PROGRESS` until the
+TTL expires. Only an explicit 5xx/408 outcome makes the key retryable. If a
+completion/failure record cannot be persisted, the API returns
+`500 IDEMPOTENCY_COMPLETION_FAILED` instead of reporting success; the failed
+record remains in progress so a retry cannot duplicate the mutation.
+
+High-impact create/resend operations also persist actor-scoped domain keys so a
+lost middleware record can recover safely: booking, review, payment, refund,
+payout and export jobs have unique `(actor, Idempotency-Key)` indexes; template
+resend uses a stable notification dedupe key. These domain keys return the
+existing resource rather than creating a second one.
 
 ### Request IDs
 
@@ -414,7 +431,7 @@ clients should branch on it rather than on `message`.
 | `415` | `REQUEST_ERROR` | Unsupported or undecodable uploaded image |
 | `429` | `RATE_LIMITED` | Rate limit exceeded (production only) |
 | `503` | `SERVICE_UNAVAILABLE` | Readiness probe: MongoDB not connected or not answering `ping` |
-| `500` | `INTERNAL_ERROR` | Unexpected server error (message is generic in production) |
+| `500` | `INTERNAL_ERROR`, `IDEMPOTENCY_COMPLETION_FAILED` | Unexpected server error, or the mutation succeeded but its idempotency outcome could not be durably recorded (retry with the same key after recovery) |
 
 `EMAIL_TAKEN` (409) is returned by the authenticated `POST /v1/users` and
 `PATCH /v1/users/:userId` endpoints, where the caller may be told the address is
@@ -1340,9 +1357,10 @@ departure.
 
 ### `POST /v1/bookings`
 
-Authenticated. Body: `tour` (ObjectId), `departureDate` (`YYYY-MM-DD`, must be one
-of the tour's `startDates`; full ISO datetimes and non-calendar dates are
-rejected), `partySize` (1–`maxGroupSize`), optional `notes`, `promoCode`,
+Authenticated. Body: `tour` (ObjectId), `departureDate` (`YYYY-MM-DD`, must be
+today or later in the product timezone `Africa/Harare` and one of the tour's
+`startDates`; full ISO datetimes and non-calendar dates are rejected),
+`partySize` (1–`maxGroupSize`), optional `notes`, `promoCode`,
 `giftCardCode`, `depositPercentage` (1–99), and `balanceDueAt`.
 Send an `Idempotency-Key` to make retries safe. Returns `201 { status, booking }`
 with `status: "pending"`, `paymentStatus: "unpaid"`, the price snapshot, and the
@@ -1355,7 +1373,7 @@ external payments must cover. With `depositPercentage`, a `DepositSchedule`
 records the deposit and balance; the first successful payment is the deposit and
 the next is the balance. `paymentStatus` is `deposit_paid` between the two.
 
-Errors: `400 INVALID_DEPARTURE`/`INVALID_PARTY_SIZE`, `404 TOUR_NOT_FOUND`,
+Errors: `400 DEPARTURE_IN_PAST`/`INVALID_DEPARTURE`/`INVALID_PARTY_SIZE`, `404 TOUR_NOT_FOUND`,
 `409 BOOKING_CAPACITY_EXCEEDED`/`BOOKING_SOLD_OUT`/`PRICE_NOT_CONFIGURED`.
 
 ### `GET /v1/bookings`
@@ -1714,10 +1732,17 @@ messages.
 
 ### `GET /v1/notifications/unsubscribe?token=...`
 
-Public, signed link included in every notification email. The token is an
-HMAC-signed user/scope pair and sets the corresponding preference to `false`.
-It returns a small HTML confirmation page. Invalid or malformed tokens return
-`400 INVALID_UNSUBSCRIBE_TOKEN`.
+Public, signed link included in every notification email. It returns a small
+HTML confirmation page and **does not change preferences**. The token is an
+HMAC-signed user/scope pair with an expiry (`UNSUBSCRIBE_TOKEN_MINUTES`, default
+60) and a single-use id. Invalid, malformed, expired or already-used tokens
+return `400 INVALID_UNSUBSCRIBE_TOKEN`.
+
+### `POST /v1/notifications/unsubscribe`
+
+Public confirmation endpoint. Send `{ "token": "..." }` (form-urlencoded or
+JSON). The first successful use sets the scoped preferences to `false`; the
+same token cannot be used again. It returns the same small HTML success page.
 
 ### Announcement inbox
 
@@ -2550,6 +2575,12 @@ permissions, so revoking a role immediately blocks an already-created job.
 Jobs whose exporter kind is no longer registered are omitted and their
 metadata/download returns `403`. The accounting and audit-specific routes also
 enforce their respective read/export permissions.
+
+Accounting exporters use half-open `[from, to)` date filters and reject
+`from >= to` with `INVALID_EXPORT_FILTERS`. The generic operations exporters use
+the same range rules. All offset-paginated list queries append an `_id`
+tie-breaker in the same direction as the final sort key, so equal timestamps do
+not shuffle between pages.
 
 Shared filters are `from`/`to` on `createdAt` with an exclusive `to` bound;
 `from` must precede `to` when both are supplied. Additional filters:

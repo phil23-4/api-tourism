@@ -171,7 +171,7 @@ const listDeleted = async ({ type, page = 1, limit = 25 }) => {
     model
       .find(filter)
       .setOptions({ includeDeleted: true })
-      .sort({ deletedAt: -1 })
+      .sort({ deletedAt: -1, _id: -1 })
       .skip((page - 1) * limit)
       .limit(limit),
     model.countDocuments(filter).setOptions({ includeDeleted: true }),
@@ -565,7 +565,7 @@ const restoreResource = async ({ request, actor, requestId }) =>
 const listMyRestoreRequests = async ({ userId, status }) => {
   const filter = { requestedBy: userId };
   if (status) filter.status = status;
-  return RestoreRequest.find(filter).sort({ createdAt: -1 }).limit(100);
+  return RestoreRequest.find(filter).sort({ createdAt: -1, _id: -1 }).limit(100);
 };
 
 const cancelRestore = async ({ requestId, actor, traceId }) => {

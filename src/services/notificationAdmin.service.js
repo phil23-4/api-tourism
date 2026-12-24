@@ -34,7 +34,7 @@ const listNotifications = async ({
   }
   const [results, totalResults, statusRows] = await Promise.all([
     Notification.find(filter)
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .skip((safePage - 1) * safeLimit)
       .limit(safeLimit)
       .select('-payload'),

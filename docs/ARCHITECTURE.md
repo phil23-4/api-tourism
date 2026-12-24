@@ -199,13 +199,15 @@ erDiagram
 | `audit_events` | Append-only trail | `action`, `resourceType`, `resourceId`, `batchId`, `expireAt` TTL index |
 | `job_locks` | Cross-process job locks | `key` unique, `expiresAt` TTL index |
 | `jobheartbeats` | Last successful/failed maintenance job | `name` unique, `lastSuccessAt`, `lastErrorAt` |
-| `idempotency_keys` | Replayable mutation responses | compound unique `{user,key}`, `requestHash`, TTL `expiresAt` |
-| `bookings` | Tour reservations | user/tour ids, departure date, party size, minor-unit price snapshot, currency, status, hold expiry |
+| `idempotency_keys` | Replayable mutation responses | compound unique `{user,key}`, `requestHash`, `state` (`processing`/`completed`/`retryable`), TTL `expiresAt`; processing records are never auto-reclaimed to rerun an unknown outcome |
+| `bookings` | Tour reservations | user/tour ids, departure date, party size, minor-unit price snapshot, currency, status, hold expiry; actor-scoped idempotency key partial unique index |
 | `tour_departures` | Per-date capacity ledger | unique `{tour,date}`, `capacity`, `remaining` |
 | `notifications` | Durable email outbox | unique `dedupeKey`, `status`, `attempts`, `nextAttemptAt`, stale-lock recovery |
-| `payments` | Booking payment attempts | provider/method/status, minor-unit amount, provider ids, poll/redirect URLs, one active payment per booking (partial unique index) |
-| `refunds` | Refund requests | payment/booking, amount, status, trigger, provider refund id |
-| `payouts` | Guide/operator payouts | recipient, amount, provider, transfer id, status |
+| `unsubscribe_tokens` | Single-use unsubscribe confirmations | keyed by the signed token's ObjectId `jti`, `user`, `scope`, `usedAt`, TTL `expiresAt` |
+| `export_jobs` | Async export requests and outputs | status, requester, filters, GridFS `fileId`, row/checksum metadata; `leaseOwner`/`leaseExpiresAt`/`attempts` for per-job worker leases; actor-scoped idempotency key |
+| `payments` | Booking payment attempts | provider/method/status, minor-unit amount, provider ids, poll/redirect URLs, one active payment per booking (partial unique index), actor-scoped idempotency key |
+| `refunds` | Refund requests | payment/booking, amount, status, trigger, provider refund id, actor-scoped idempotency key |
+| `payouts` | Guide/operator payouts | recipient, amount, provider, transfer id, status, actor-scoped idempotency key |
 | `payout_accounts` | Stripe Connect Express onboarding | unique `{user,provider}`, `providerAccountId`, onboarding/requirements state |
 | `ledger_entries` | Immutable money movements | unique `dedupeKey`, `type`, `direction`, amount/currency, payment/refund/payout refs |
 | `webhook_events` | Provider callback log | unique `{provider,eventId}`, status, attempts, TTL `expireAt` |
@@ -217,7 +219,8 @@ Model conventions:
   and replaces `_id` with `id`.
 - `softDelete` adds `deletedAt`, `deletedBy`, `deletionBatchId`,
   `deletionParent`, `deletionReason`, `restoredAt`, `restoredBy`, `purgedAt`,
-  `createdBy`, and registers query middleware that injects
+  the purge claim fields (`purgeClaimToken`, `purgeClaimedAt`,
+  `purgeClaimExpiresAt`), `createdBy`, and registers query middleware that injects
   `{ deletedAt: null }` unless `includeDeleted` is set.
 - Domain hooks add extra default scoping: users exclude `active: false`; tours
   exclude `secretTour: true`; profiles exclude `profile_status: false`.
@@ -227,7 +230,7 @@ Model conventions:
 
 ## Authentication internals
 
-- **Passwords** are bcrypt-hashed (cost 8) in a `pre('save')` hook when modified;
+- **Passwords** are bcrypt-hashed (configured cost, minimum 10) in a `pre('save')` hook when modified;
   `password` is `private` so it never serializes.
 - **Access tokens** carry `sub`, `type: "access"`, `jti`, `iat`, `exp`, and
   `pwdAt` (the user's `passwordChangedAt` in milliseconds).
@@ -507,15 +510,20 @@ Design points:
 - Error responses carry a stable `errorCode` such as `VALIDATION_ERROR`,
   `NOT_FOUND`, `DUPLICATE_KEY`, or `IDEMPOTENCY_KEY_REUSED` in addition to the
   numeric `code`.
-- `Idempotency-Key` is accepted on authenticated review, booking, payment,
-  refund, and payout creation. The `idempotency_keys` collection stores a request
-  hash and completed response for 24 hours; mismatched reuse returns `409` and a
-  concurrent request returns `IDEMPOTENCY_IN_PROGRESS`.
+- `Idempotency-Key` is accepted on the authenticated mutation routes using the
+  shared middleware. The `idempotency_keys` collection stores a request hash and
+  completed response for 24 hours; mismatched reuse returns `409` and a
+  concurrent request returns `IDEMPOTENCY_IN_PROGRESS`. Unknown processing
+  outcomes are never auto-rerun, 204 responses are retained, and a completion
+  persistence failure returns `IDEMPOTENCY_COMPLETION_FAILED`. Core creates and
+  resends also persist actor-scoped domain keys (booking/review/payment/refund/
+  payout/export unique indexes; template resend stable notification dedupe key).
 
 ## Booking lifecycle
 
-1. `POST /v1/bookings` verifies the departure is one of the tour's `startDates`
-   and the party fits `maxGroupSize`.
+1. `POST /v1/bookings` rejects departure dates before today in the explicit
+   product timezone `Africa/Harare`, verifies the date is one of the tour's
+   `startDates`, and checks the party fits `maxGroupSize`.
 2. The service lazily creates a `TourDeparture` for the date and atomically
    decrements `remaining` only when enough places exist. Capacity reservation
    and pending-booking creation share a MongoDB transaction; a failed later
@@ -641,8 +649,9 @@ does not strand an email. The API only writes the outbox row; SMTP downtime does
 not fail booking or payment requests.
 
 P1-03a/b/c/d cover booking created/confirmed/cancelled/refunded notifications,
-departure reminders, review requests, per-user preferences, signed unsubscribe
-links, and opt-in SMS/WhatsApp channels. SMS uses Twilio; WhatsApp uses the Meta
+departure reminders, review requests, per-user preferences, short-lived
+single-use signed unsubscribe confirmation links (GET page, POST confirm), and
+opt-in SMS/WhatsApp channels. SMS uses Twilio; WhatsApp uses the Meta
 Cloud API. Both providers have deterministic test adapters and are disabled by
 default.
 

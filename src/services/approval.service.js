@@ -108,7 +108,7 @@ const listApprovals = async ({ status, action, operation, page = 1, limit = 25 }
   if (operation) filter.operation = operation;
   const [results, totalResults] = await Promise.all([
     ApprovalRequest.find(filter)
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .skip((safePage - 1) * safeLimit)
       .limit(safeLimit)
       .populate('requestedBy', 'username email role')

@@ -21,7 +21,10 @@ const list = catchAsync(async (req, res) => {
   if (req.query.status) filter.status = req.query.status;
   if (req.query.resourceType) filter.resourceType = req.query.resourceType;
 
-  const requests = await RestoreRequest.find(filter).sort({ createdAt: -1 }).limit(100).populate('requestedBy', 'username');
+  const requests = await RestoreRequest.find(filter)
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(100)
+    .populate('requestedBy', 'username');
   res.status(httpStatus.OK).json({ status: 'success', requests });
 });
 

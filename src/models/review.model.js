@@ -50,6 +50,7 @@ const reviewSchema = Schema(
       min: 0,
     },
     moderatedAt: { type: Date, default: null },
+    idempotencyKey: { type: String, default: null, private: true },
     moderatedBy: { type: mongoose.Schema.ObjectId, ref: 'User', default: null },
     moderationReason: { type: String, default: null },
     createdAt: {
@@ -89,6 +90,14 @@ reviewSchema.index(
     name: 'review_user_attraction_active_unique',
     unique: true,
     partialFilterExpression: { attraction: { $exists: true }, deletedAt: null },
+  }
+);
+reviewSchema.index(
+  { user: 1, idempotencyKey: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { idempotencyKey: { $type: 'string' } },
+    name: 'review_user_idempotency_key_unique',
   }
 );
 reviewSchema.index({ tour: 1 });

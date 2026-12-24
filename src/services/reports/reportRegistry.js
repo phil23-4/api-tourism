@@ -2,10 +2,11 @@ const Joi = require('joi');
 const httpStatus = require('http-status');
 const analyticsService = require('../analytics.service');
 const ApiError = require('../../utils/ApiError');
+const { PRODUCT_TIMEZONE } = require('../../utils/productTime');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_RANGE_DAYS = 3660;
-const REPORT_TIMEZONE = 'Africa/Harare';
+const REPORT_TIMEZONE = PRODUCT_TIMEZONE;
 const RELATIVE_RANGE_DAYS = Object.freeze({
   '7d': 7,
   '30d': 30,

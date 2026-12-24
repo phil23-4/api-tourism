@@ -68,7 +68,7 @@ const listInvoices = async ({ status, currency, booking, user, page = 1, limit =
   if (user) filter.user = user;
   const [results, totalResults] = await Promise.all([
     Invoice.find(filter)
-      .sort({ issuedAt: -1 })
+      .sort({ issuedAt: -1, _id: -1 })
       .skip((safePage - 1) * safeLimit)
       .limit(safeLimit)
       .populate('booking', 'status paymentStatus departureDate totalPriceMinor currency')
