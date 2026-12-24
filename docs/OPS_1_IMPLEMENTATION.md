@@ -128,6 +128,12 @@ committed as source. Real payment/provider accounts, database credentials, and
 the staging rotation/restore evidence remain operator tasks (OPS-4 and staging
 validation).
 
+OPS-5 supersedes the operator-only branch setup: the reviewed ruleset is now
+tracked in `deploy/github-ruleset-main.example.json` and applied, release
+evidence verifies CodeQL via code-scanning analyses and re-scans the candidate
+digest for newly disclosed critical CVEs, and deploy/rollback is automated. See
+[OPS_5_IMPLEMENTATION.md](./OPS_5_IMPLEMENTATION.md).
+
 ## Verification
 
 Run on 2026-12-25 with Node.js 26 and an isolated local MongoDB replica set:

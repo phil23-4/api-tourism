@@ -373,8 +373,16 @@ There is **one supported production deployment path**:
   `master` commit, dispatch [the Release workflow](.github/workflows/release.yml).
   A reviewer on the GitHub `production` environment approves promotion of the
   already-scanned image digest to an immutable version tag; the release records
-  the CycloneDX SBOM and manifest. Deploy that digest; never rebuild a branch or
-  pull `latest`.
+  the CycloneDX SBOM, manifest, deploy command, and previous-release rollback
+  command. The release re-scans the digest for newly disclosed critical CVEs
+  before promotion; never rebuild a branch or pull `latest`.
+- **Deploy and rollback:** dispatch [the Deploy workflow](.github/workflows/deploy.yml)
+  with a published version. It verifies the release manifest and immutable GHCR
+  digest, invokes the production platform deploy hook, and waits for `/health`
+  and `/ready`; rollback is the same workflow with the previous published
+  version. See the [deployment and rollback runbook](docs/OPERATIONS.md#deploy-or-roll-back-a-published-release).
+  Workflow Actions are pinned to full commit SHAs, Dependabot covers Docker base
+  images, and Container Security runs daily as well as on push/PR.
 - **Local only:** `docker-compose.dev.yml` / `yarn docker:dev` adds a local
   source mount and MongoDB 7 port; `yarn docker:test` mounts only `tests/`; the
   production-mode smoke overlay requires an explicit external database and is

@@ -400,9 +400,14 @@ production-Compose deployment path.
    succeed for the exact `master` commit. `Container Security` builds the image,
    generates the CycloneDX SBOM, scans it, and publishes the commit's candidate
    digest (`image-digest` artifact). A failed critical scan never publishes.
-2. **Configure the GitHub gate once.** Create the GitHub `production`
-   environment with at least one required reviewer, and require the CI/CodeQL/
-   Container Security checks on `master`. Repository settings are not code.
+   The active `Protect main` ruleset requires `test`, `build-scan`, and both
+   CodeQL language checks before merge; see the supply-chain section below.
+2. **Configure the GitHub gate once.** The GitHub `production` environment needs
+   at least one required reviewer. The branch ruleset and required checks are
+   tracked in [deploy/github-ruleset-main.example.json](../deploy/github-ruleset-main.example.json)
+   and have been applied to the repository; reapply with
+   [scripts/apply-github-ruleset.sh](../scripts/apply-github-ruleset.sh) if
+   settings drift. These are repository settings, not application code.
 3. **Provision the topology.** Use a managed MongoDB replica set with
    authentication, TLS, high availability (at least three voting members), and
    continuous backup/PITR. Use a dedicated least-privilege database user.
@@ -411,18 +416,22 @@ production-Compose deployment path.
    the release platform (placeholder observability values fail production config).
 4. **Dispatch the Release workflow from `master`** with a semver version such as
    `v1.4.0`. Its prepare job verifies the successful checks for the commit and
-   downloads the scanned digest plus SBOM. The `promote` job pauses for the
-   `production` environment reviewer, then tags the same digest and creates the
-   GitHub release with the SBOM and manifest. Never deploy a branch rebuild or
-   `latest`.
+   downloads the scanned digest plus SBOM, then re-scans that exact digest for
+   newly disclosed critical CVEs. The `promote` job pauses for the `production`
+   environment reviewer, then tags the same digest and creates the GitHub
+   release with the SBOM, manifest, deploy command, and previous-release
+   rollback command. Never deploy a branch rebuild or `latest`.
 5. **Back up**, then run migrations as a **one-off platform task using the
    released image digest**, with the same runtime secrets: `yarn
    migrate:indexes` (it drops obsolete indexes and builds current ones; it
    refuses duplicate active reviews), `yarn migrate:refunds` when required, and
    `yarn migrate:fin4` after a `--dry-run` when crossing FIN-4. Startup also
    awaits `model.init()`.
-6. **Roll out the released tag/digest** to at least two stateless replicas on
-   the managed platform. The platform injects secrets from its secret store (or
+6. **Deploy the published immutable release** with `gh workflow run deploy.yml -f
+   version=<version> -f reason=<ticket>`. The workflow verifies the release
+   manifest and GHCR tag digest, calls the platform deploy webhook for the
+   digest, and waits for `/health` and `/ready` 200. Roll out at least two
+   stateless replicas; the platform injects secrets from its secret store (or
    mounts `SECRETS_DIR`); there is no repository `.env` in production. Confirm
    "Database indexes ready" and "Listening on port".
 7. **Verify**:
@@ -436,11 +445,69 @@ production-Compose deployment path.
    reconcile payments) as separate tasks from the same release digest.
 9. **Smoke-test docs** only in development; `/v1/docs` is deliberately absent in
    production.
-10. **Rollback**: redeploy the previous released digest and restore from the
-    managed backup/PITR if a migration must be undone. Index migrations are not
+10. **Rollback**: use the previous published release version recorded in the
+    release manifest's `rollback.previousVersion`/`command` (or release notes):
+    `gh workflow run deploy.yml -f version=<previous-version> -f reason=rollback-from-<current-version>`.
+    It deploys the previous immutable digest without rebuilding. Restore from the
+    managed backup/PITR if a migration must be undone; index migrations are not
     automatically reversed.
 
+### Deploy or roll back a published release
+
+The deploy workflow is the repeatable deployment path; it never rebuilds from a
+branch and never resolves `latest`. A GitHub `production` environment reviewer
+must approve it. Required repository secrets:
+
+- `PRODUCTION_DEPLOY_WEBHOOK_URL` and `PRODUCTION_DEPLOY_WEBHOOK_TOKEN` — the
+  platform deployment hook;
+- `PRODUCTION_BASE_URL` — the public HTTPS base checked by the post-deploy probe.
+
+The platform hook receives a POST JSON payload with `service`, `version`,
+`imageReference` (immutable `repo@sha256:...`), `imageDigest`, `commitSha`,
+`reason`, and `requestedBy`, and must set the service revision to that digest.
+The workflow verifies the published GitHub release, release manifest, GHCR tag
+digest, and immutable digest before invoking the hook, then waits up to five
+minutes for `/health` and `/ready` both to return 200. It refuses to run if the
+secrets are missing.
+
+```bash
+# Deploy a previously published release (version becomes the immutable image)
+gh workflow run deploy.yml -f version=v1.4.0 -f reason=CHANGE-123
+
+# Roll back to the previous published version recorded by the release manifest
+gh workflow run deploy.yml -f version=v1.3.2 -f reason=rollback-from-v1.4.0
+```
+
+The release manifest records `deployment.command`,
+`rollback.previousVersion`, and `rollback.command`; the GitHub release notes
+contain the same commands and the exact image digest. Rollback does not rebuild
+an image: it re-runs this same workflow with the previous immutable version.
+If a database migration ran, restore the matching managed backup/PITR rather
+than expecting index migrations to reverse themselves.
+
+### Supply-chain and branch gate
+
+- Every workflow `uses:` is pinned to a reviewed full commit SHA with its
+  original version in a comment. Dependabot owns npm, github-actions, and Docker
+  ecosystem updates; Docker base-image updates are grouped into a weekly PR.
+- `Container Security` runs in addition to push/PR on a **daily schedule
+  (03:17 UTC)** and manual dispatch. Its critical scan failure fails the run,
+  and the Release workflow performs a fresh critical scan of the exact candidate
+  digest before promotion, so newly disclosed base-image CVEs reopen the gate.
+- The active default-branch ruleset (`Protect main`) prohibits deletion and
+  non-fast-forward updates, requires pull requests, has no bypass actors, and
+  requires the status checks `test`, `build-scan`, `Analyze (actions)`, and
+  `Analyze (javascript-typescript)` with strict up-to-date branches. The `test`
+  job covers lint, generated-contract drift, production dependency audit, and
+  Jest; `build-scan` covers Compose validation, image build, smoke, SBOM, and
+  Trivy. Release evidence also verifies both CodeQL language analyses directly
+  (aggregate CodeQL is a code-scanning analysis, not a check-run).
+- Reapply the reviewed ruleset with an admin-scoped GitHub token:
+  `GITHUB_REPOSITORY=owner/repo bash scripts/apply-github-ruleset.sh`. Review
+  its JSON diff first; repository rules live outside the application artifact.
+
 ### Proxy and CORS checks
+
 
 - Behind nginx/ALB/PaaS, set `TRUST_PROXY` to the exact number of proxies. A
   wrong value either collapses every client into the proxy IP (rate limits too
