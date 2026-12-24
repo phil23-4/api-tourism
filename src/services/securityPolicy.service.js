@@ -28,9 +28,11 @@ const DEFAULT_POLICY = Object.freeze({
   },
 });
 
+const requiredMfaRoles = () => (config.env === 'production' ? ['admin'] : []);
+
 const cloneDefaults = () => ({
   ...DEFAULT_POLICY,
-  mfa: { ...DEFAULT_POLICY.mfa, requiredRoles: [...DEFAULT_POLICY.mfa.requiredRoles] },
+  mfa: { ...DEFAULT_POLICY.mfa, requiredRoles: requiredMfaRoles() },
   adminIpAllowlist: {
     ...DEFAULT_POLICY.adminIpAllowlist,
     cidrs: [...DEFAULT_POLICY.adminIpAllowlist.cidrs],
@@ -43,7 +45,7 @@ const cloneDefaults = () => ({
 const mergePolicy = (doc) => {
   const defaults = cloneDefaults();
   if (!doc) return defaults;
-  return {
+  const merged = {
     ...defaults,
     ...doc,
     mfa: { ...defaults.mfa, ...(doc.mfa || {}) },
@@ -51,6 +53,11 @@ const mergePolicy = (doc) => {
     session: { ...defaults.session, ...(doc.session || {}) },
     audit: { ...defaults.audit, ...(doc.audit || {}) },
   };
+  // Production policy is provisioned from the code default, not from an old
+  // stored document that omitted administrator MFA. An administrator cannot
+  // disable the mandatory production requirement through policy updates.
+  merged.mfa.requiredRoles = [...new Set([...defaults.mfa.requiredRoles, ...(merged.mfa.requiredRoles || [])])];
+  return merged;
 };
 
 const invalidPolicy = (message, code = 'SECURITY_POLICY_INVALID') =>

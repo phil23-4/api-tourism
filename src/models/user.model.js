@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const validator = require('validator');
 const bcrypt = require('bcryptjs');
+const config = require('../config/config');
 
 const { Schema } = mongoose;
 const { toJSON, paginate } = require('./plugins');
@@ -42,11 +43,20 @@ const userSchema = Schema(
       required: true,
       trim: true,
       minlength: 8,
-      validate(value) {
-        if (!value.match(/\d/) || !value.match(/[a-zA-Z]/)) {
-          throw new Error('Password must contain at least one letter and one number');
-        }
-      },
+      validate: [
+        {
+          validator(value) {
+            return Boolean(value.match(/\d/) && value.match(/[a-zA-Z]/));
+          },
+          message: 'Password must contain at least one letter and one number',
+        },
+        {
+          validator(value) {
+            return Buffer.byteLength(String(value), 'utf8') <= 72;
+          },
+          message: 'Password must be at most 72 bytes',
+        },
+      ],
       private: true, // used by the toJSON plugin
     },
     passwordChangedAt: Date,
@@ -122,7 +132,7 @@ userSchema.methods.isPasswordMatch = async function (password) {
 userSchema.pre('save', async function () {
   const user = this;
   if (user.isModified('password')) {
-    user.password = await bcrypt.hash(user.password, 8);
+    user.password = await bcrypt.hash(user.password, config.auth.passwordHashCost);
   }
 });
 

@@ -1,14 +1,48 @@
-const { encryptSecret, decryptSecret } = require('../../../src/utils/secretBox');
+const { encryptSecret, decryptSecret, secretNeedsReencryption } = require('../../../src/utils/secretBox');
+const config = require('../../../src/config/config');
 
 describe('secretBox', () => {
-  test('encrypts with a random IV and authenticates tampering', () => {
+  test('encrypts with a random IV, writes the current key id, and authenticates tampering', () => {
     const first = encryptSecret('totp-secret');
     const second = encryptSecret('totp-secret');
     expect(first).not.toBe(second);
     expect(decryptSecret(first)).toBe('totp-secret');
     expect(decryptSecret(second)).toBe('totp-secret');
-    const [iv, tag, ciphertext] = first.split('.');
+    const [keyId, iv, tag, ciphertext] = first.split('.');
+    expect(keyId).toBe(config.mfa.encryptionKeyId);
+    expect(secretNeedsReencryption(first)).toBe(false);
     const tamperedTag = `${tag[0] === 'A' ? 'B' : 'A'}${tag.slice(1)}`;
-    expect(() => decryptSecret(`${iv}.${tamperedTag}.${ciphertext}`)).toThrow();
+    expect(() => decryptSecret(`${keyId}.${iv}.${tamperedTag}.${ciphertext}`)).toThrow();
+    expect(decryptSecret(`${iv}.${tag}.${ciphertext}`)).toBe('totp-secret');
+    expect(secretNeedsReencryption(`${iv}.${tag}.${ciphertext}`)).toBe(true);
+  });
+
+  test('decrypts old-key and unversioned credentials through a versioned key rotation', () => {
+    const original = {
+      id: config.mfa.encryptionKeyId,
+      key: config.mfa.encryptionKey,
+      previous: config.mfa.previousEncryptionKeys,
+      jwt: config.jwt.secret,
+    };
+    try {
+      const oldCiphertext = encryptSecret('rotation-secret');
+      const oldUnversioned = oldCiphertext.split('.').slice(1).join('.');
+      config.mfa.encryptionKeyId = 'v2';
+      config.mfa.encryptionKey = 'new-independent-mfa-key-value-0123456789';
+      config.mfa.previousEncryptionKeys = { [original.id]: original.key };
+      config.jwt.secret = 'rotated-jwt-secret-value-does-not-affect-mfa';
+
+      expect(decryptSecret(oldCiphertext)).toBe('rotation-secret');
+      expect(decryptSecret(oldUnversioned)).toBe('rotation-secret');
+      const newCiphertext = encryptSecret('rotation-secret');
+      expect(newCiphertext.startsWith('v2.')).toBe(true);
+      expect(decryptSecret(newCiphertext)).toBe('rotation-secret');
+      expect(secretNeedsReencryption(oldCiphertext)).toBe(true);
+    } finally {
+      config.mfa.encryptionKeyId = original.id;
+      config.mfa.encryptionKey = original.key;
+      config.mfa.previousEncryptionKeys = original.previous;
+      config.jwt.secret = original.jwt;
+    }
   });
 });

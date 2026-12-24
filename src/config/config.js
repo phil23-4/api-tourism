@@ -1,3 +1,4 @@
+/* eslint-disable no-restricted-syntax */
 const dotenv = require('dotenv');
 const path = require('path');
 const Joi = require('joi');
@@ -6,6 +7,24 @@ const Joi = require('joi');
 // .env (which may contain production settings) cannot change test behavior.
 const envFile = process.env.DOTENV_CONFIG_PATH || path.join(__dirname, '../../.env');
 dotenv.config({ path: envFile, quiet: true });
+
+const parseMfaPreviousKeys = (value, helpers) => {
+  if (!value) return undefined;
+  let parsed;
+  try {
+    parsed = JSON.parse(value);
+  } catch (error) {
+    return helpers.error('any.invalid');
+  }
+  if (!parsed || Array.isArray(parsed) || typeof parsed !== 'object') return helpers.error('any.invalid');
+  if (Object.keys(parsed).length > 20) return helpers.error('any.invalid');
+  for (const [id, key] of Object.entries(parsed)) {
+    if (!/^[A-Za-z0-9_-]{1,32}$/.test(id) || typeof key !== 'string' || key.length < 32) {
+      return helpers.error('any.invalid');
+    }
+  }
+  return parsed;
+};
 
 const envVarsSchema = Joi.object()
   .keys({
@@ -161,12 +180,33 @@ const envVarsSchema = Joi.object()
     SENTRY_ENVIRONMENT: Joi.string().empty('').optional().description('Sentry environment; defaults to NODE_ENV'),
     RELEASE: Joi.string().empty('').optional().description('Release identifier attached to Sentry events'),
     AUDIT_RETENTION_DAYS: Joi.number().integer().min(1).default(365),
+    BCRYPT_COST: Joi.number()
+      .integer()
+      .min(10)
+      .max(15)
+      .default(10)
+      .description('bcrypt cost factor for password hashing; 10 is the minimum production target'),
     MFA_ISSUER: Joi.string().trim().max(100).default('Zim Tourism'),
     MFA_ENCRYPTION_KEY: Joi.string()
+      .when('NODE_ENV', {
+        is: 'production',
+        then: Joi.string().min(32).required().invalid('replace-with-at-least-32-random-characters', Joi.ref('JWT_SECRET')),
+        otherwise: Joi.string().empty('').min(32).optional(),
+      })
+      .messages({
+        'any.required': 'MFA_ENCRYPTION_KEY is required in production',
+        'any.invalid': 'MFA_ENCRYPTION_KEY must be independent from JWT_SECRET and not a placeholder in production',
+      })
+      .description('Independent key used to encrypt TOTP secrets and key recovery-code hashes; required in production'),
+    MFA_ENCRYPTION_KEY_ID: Joi.string()
+      .pattern(/^[A-Za-z0-9_-]{1,32}$/)
+      .default('v1')
+      .description('Version id written into new MFA ciphertext and recovery-code hashes'),
+    MFA_ENCRYPTION_PREVIOUS_KEYS: Joi.string()
       .empty('')
-      .min(32)
       .optional()
-      .description('Optional key used to encrypt TOTP secrets; defaults to the JWT secret with domain separation'),
+      .custom(parseMfaPreviousKeys)
+      .description('JSON object of previous MFA key ids to keys for rotation verification'),
     ADMIN_IP_ALLOWLIST_STATIC_CIDRS: Joi.string()
       .empty('')
       .optional()
@@ -378,9 +418,14 @@ module.exports = {
     retentionDays: envVars.EXPORT_RETENTION_DAYS,
     maxRows: envVars.EXPORT_MAX_ROWS,
   },
+  auth: {
+    passwordHashCost: envVars.BCRYPT_COST,
+  },
   mfa: {
     issuer: envVars.MFA_ISSUER,
     encryptionKey: envVars.MFA_ENCRYPTION_KEY || envVars.JWT_SECRET,
+    encryptionKeyId: envVars.MFA_ENCRYPTION_KEY_ID,
+    previousEncryptionKeys: envVars.MFA_ENCRYPTION_PREVIOUS_KEYS || {},
   },
   security: {
     adminIpAllowlistStaticCidrs: parseList(envVars.ADMIN_IP_ALLOWLIST_STATIC_CIDRS),

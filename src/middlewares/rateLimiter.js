@@ -1,8 +1,24 @@
 const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const httpStatus = require('http-status');
 const config = require('../config/config');
+const { MongoRateLimitStore } = require('../utils/mongoRateLimitStore');
 
 const isProduction = () => config.env === 'production';
+
+// Credential-sensitive quotas are keyed by both the normalized account/body
+// identity and the client IP, and stored in MongoDB so all API processes share
+// the same counter. Authenticated callers use their user id rather than email.
+const accountIpKey = (req) => {
+  let identity = 'anonymous';
+  if (req.user && req.user.id) identity = `user:${req.user.id}`;
+  else if (req.body && typeof req.body.email === 'string' && req.body.email.trim()) {
+    identity = `email:${req.body.email.trim().toLowerCase()}`;
+  }
+  return `${identity}:${ipKeyGenerator(req.ip)}`;
+};
+
+const rateLimitWithStore = (name, options) =>
+  rateLimit({ ...options, store: new MongoRateLimitStore(`rate-limit:${name}`, options.windowMs) });
 
 const handler = (message) => (req, res) => {
   res.status(httpStatus.TOO_MANY_REQUESTS).json({
@@ -14,17 +30,19 @@ const handler = (message) => (req, res) => {
 
 // Rate limiting is a production concern; tests and local development stay
 // unlimited so they are not flaky or dependent on a shared IP.
-const authLimiter = rateLimit({
+const authLimiter = rateLimitWithStore('authLimiter', {
   windowMs: 15 * 60 * 1000,
   max: 20,
+  keyGenerator: accountIpKey,
   skipSuccessfulRequests: true,
   skip: () => !isProduction(),
   handler: handler('Too many authentication attempts, please try again later'),
 });
 
-const restoreLimiter = rateLimit({
+const restoreLimiter = rateLimitWithStore('restoreLimiter', {
   windowMs: 60 * 60 * 1000,
   max: 5,
+  keyGenerator: accountIpKey,
   skipSuccessfulRequests: false,
   skip: () => !isProduction(),
   handler: handler('Too many account restore attempts, please try again later'),
@@ -32,9 +50,10 @@ const restoreLimiter = rateLimit({
 
 // Registration always answers 202, so failed-request counting cannot bound it.
 // Count every attempt instead: each one can send an email.
-const registerLimiter = rateLimit({
+const registerLimiter = rateLimitWithStore('registerLimiter', {
   windowMs: 60 * 60 * 1000,
   max: 10,
+  keyGenerator: accountIpKey,
   skipSuccessfulRequests: false,
   skip: () => !isProduction(),
   handler: handler('Too many registration attempts, please try again later'),
@@ -43,7 +62,7 @@ const registerLimiter = rateLimit({
 // Applied only to routes that accept uploads, after authentication, so a
 // failed read request never consumes an upload quota and limits follow the
 // account rather than a shared proxy IP.
-const uploadLimiter = rateLimit({
+const uploadLimiter = rateLimitWithStore('uploadLimiter', {
   windowMs: 15 * 60 * 1000,
   max: 100,
   skipSuccessfulRequests: false,
@@ -54,7 +73,7 @@ const uploadLimiter = rateLimit({
 
 // Broad production ceiling for every versioned API request. Route-specific
 // limits still apply on top of this (auth, public access, uploads).
-const apiLimiter = rateLimit({
+const apiLimiter = rateLimitWithStore('apiLimiter', {
   windowMs: 15 * 60 * 1000,
   max: 600,
   skipSuccessfulRequests: false,
@@ -64,12 +83,12 @@ const apiLimiter = rateLimit({
 
 // Applied by the auth middleware after the JWT and account checks, so the
 // quota follows the authenticated user rather than a shared proxy IP.
-const authenticatedApiLimiter = rateLimit({
+const authenticatedApiLimiter = rateLimitWithStore('authenticatedApiLimiter', {
   windowMs: 15 * 60 * 1000,
   max: 600,
   skipSuccessfulRequests: false,
   skip: () => !isProduction(),
-  keyGenerator: (req) => (req.user ? `user:${req.user.id}` : ipKeyGenerator(req.ip)),
+  keyGenerator: accountIpKey,
   handler: handler('Too many requests for this account, please try again later'),
 });
 
@@ -77,7 +96,7 @@ const authenticatedApiLimiter = rateLimit({
 // authenticated limiter has already attached its quota state at this point, so
 // this route-level declaration avoids double-counting while keeping the
 // protection explicit in every idempotent route chain.
-const idempotencyRequestLimiter = rateLimit({
+const idempotencyRequestLimiter = rateLimitWithStore('idempotencyRequestLimiter', {
   windowMs: 15 * 60 * 1000,
   max: 600,
   skipSuccessfulRequests: false,
@@ -88,7 +107,7 @@ const idempotencyRequestLimiter = rateLimit({
 
 // Exports, reconciliation runs, bulk jobs, report generation and template
 // resends are materially more expensive than ordinary CRUD traffic.
-const expensiveOperationLimiter = rateLimit({
+const expensiveOperationLimiter = rateLimitWithStore('expensiveOperationLimiter', {
   windowMs: 60 * 60 * 1000,
   max: 20,
   skipSuccessfulRequests: false,
@@ -100,16 +119,16 @@ const expensiveOperationLimiter = rateLimit({
 // Password-reset, verification and email-change messages can each deliver an
 // outbound email. Count every attempt (not only failures) and key authenticated
 // callers by account, otherwise successful provider responses bypass the quota.
-const sensitiveEmailLimiter = rateLimit({
+const sensitiveEmailLimiter = rateLimitWithStore('sensitiveEmailLimiter', {
   windowMs: 60 * 60 * 1000,
   max: 10,
   skipSuccessfulRequests: false,
   skip: () => !isProduction(),
-  keyGenerator: (req) => (req.user ? `user:${req.user.id}` : ipKeyGenerator(req.ip)),
+  keyGenerator: accountIpKey,
   handler: handler('Too many email-change or verification requests, please try again later'),
 });
 
-const supportIntakeLimiter = rateLimit({
+const supportIntakeLimiter = rateLimitWithStore('supportIntakeLimiter', {
   windowMs: 60 * 60 * 1000,
   max: 20,
   skipSuccessfulRequests: false,
@@ -117,7 +136,7 @@ const supportIntakeLimiter = rateLimit({
   handler: handler('Too many support requests, please try again later'),
 });
 
-const publicAccessLimiter = rateLimit({
+const publicAccessLimiter = rateLimitWithStore('publicAccessLimiter', {
   windowMs: 15 * 60 * 1000,
   max: 120,
   skipSuccessfulRequests: false,
@@ -125,7 +144,7 @@ const publicAccessLimiter = rateLimit({
   handler: handler('Too many public access attempts, please try again later'),
 });
 
-const giftCardPurchaseLimiter = rateLimit({
+const giftCardPurchaseLimiter = rateLimitWithStore('giftCardPurchaseLimiter', {
   windowMs: 60 * 60 * 1000,
   max: 20,
   skipSuccessfulRequests: false,
@@ -133,7 +152,7 @@ const giftCardPurchaseLimiter = rateLimit({
   handler: handler('Too many gift-card order attempts, please try again later'),
 });
 
-const giftCardBalanceLimiter = rateLimit({
+const giftCardBalanceLimiter = rateLimitWithStore('giftCardBalanceLimiter', {
   windowMs: 15 * 60 * 1000,
   max: 60,
   skipSuccessfulRequests: false,

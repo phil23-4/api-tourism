@@ -12,6 +12,7 @@ const runSeed = (overrides = {}) =>
       NODE_ENV: 'production',
       MONGODB_URL: 'mongodb://127.0.0.1:27017/zim_tourism',
       JWT_SECRET: 'a'.repeat(64),
+      MFA_ENCRYPTION_KEY: 'b'.repeat(64),
       CLIENT_URL: 'https://app.example.com',
       CORS_ORIGINS: 'https://app.example.com',
       SEED_USER_PASSWORD: '',

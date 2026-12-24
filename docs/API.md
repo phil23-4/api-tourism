@@ -111,6 +111,10 @@ Default lifetimes: access token 30 minutes (`JWT_ACCESS_EXPIRATION_MINUTES`),
 refresh token 30 days (`JWT_REFRESH_EXPIRATION_DAYS`). Expired token documents are
 removed by a MongoDB TTL index.
 
+Passwords must be 8–72 UTF-8 bytes and include a letter and a number; bcrypt
+cost is configured by `BCRYPT_COST` (default `10`). Unknown-account login still
+performs a dummy bcrypt comparison so response timing does not reveal whether
+the address exists. In production, administrators must enroll MFA by default.
 ### Access token requirements
 
 - `alg: HS256`, `type: "access"`.
@@ -415,21 +419,35 @@ always answers `202` and emails the address, so it cannot be used to enumerate
 accounts. If a concurrent write does hit the email unique index during
 registration, the request still returns the same generic `202`.
 
-### Rate limits (production only)
+### Rate limits (production express limiters + always-on abuse backoff)
+
+All express-rate-limit counters use the shared MongoDB `RateLimitCounter` store
+(not per-process memory) and credential/email quotas are keyed by both the
+normalized account identity and the client IP.
 
 | Scope | Window | Max | Behavior |
 | --- | --- | --- | --- |
-| `/v1/auth/*` | 15 min | 20 failed requests / IP | Successful requests are not counted |
-| `/v1/auth/register` | 1 hour | 10 requests / IP | All requests are counted |
-| `/v1/auth/restore-account*` | 1 hour | 5 requests / IP | All requests are counted |
+| `/v1/auth/*` | 15 min | 20 failed requests / account+IP | Successful requests are not counted |
+| `/v1/auth/register` | 1 hour | 10 requests / account+IP | All requests are counted |
+| `/v1/auth/restore-account*` | 1 hour | 5 requests / account+IP | All requests are counted |
 | `/v1/*` | 15 min | 600 requests / IP | Every request is counted |
-| Authenticated API routes | 15 min | 600 requests / user | Applied after authentication; every request is counted |
-| Password-reset/verification sends and email-change requests | 1 hour | 10 requests / user or IP | Every attempt is counted, not only failures |
+| Authenticated API routes | 15 min | 600 requests / user+IP | Applied after authentication; every request is counted |
+| Password-reset/verification sends and email-change requests | 1 hour | 10 requests / user or email+IP | Every attempt is counted, not only failures |
 | Exports, reconciliation, bulk jobs, report generation, announcement send, and template resend | 1 hour | 20 requests / user | Stricter quota for resource-intensive operations |
 
-All limiters include their own production-only skip; development and test
-requests are not limited. Public access, upload, support-intake, and gift-card
-routes also have their own narrower limits.
+Those express limiters skip development/test. In addition, always-on
+`AuthThrottle` state in MongoDB applies exponential backoff to password login,
+MFA challenge creation/verification, forgot-password and verification resend.
+The state is keyed by hashes of the normalized account and IP, persists across
+API processes and new MFA challenges, and returns `429 RATE_LIMITED` with a
+`Retry-After` header plus `details.retryAfterSeconds`. Successful login or MFA
+verification clears the matching failure state; enrolling/re-enrolling MFA also
+clears it. Administrators are required to have MFA in production by default.
+
+Password-reset, verification, account-existence/restore and email-change emails
+are written to the durable `Notification` outbox (`auth.*` types) and delivered
+by `scripts/send-notifications.js`, not synchronously inside the auth request.
+The worker records per-item/stale counts on the `notifications:send` heartbeat.
 
 ## Endpoint index
 

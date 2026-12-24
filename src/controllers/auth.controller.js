@@ -6,12 +6,13 @@ const {
   authService,
   userService,
   tokenService,
-  emailService,
   softDeleteService,
   auditService,
   sessionService,
   securityPolicyService,
   mfaService,
+  authAbuseService,
+  authEmailService,
 } = require('../services');
 const { Token } = require('../models');
 const { tokenTypes } = require('../config/tokens');
@@ -44,7 +45,7 @@ const sendRegistrationEmail = async (user) => {
   if (user.deletedAt) {
     if (user.purgedAt) return;
     const token = await tokenService.generateAccountRestoreToken(user.email);
-    if (token) await emailService.sendAccountRestoreEmail(user.email, token);
+    if (token) await authEmailService.enqueueAccountRestoreEmail({ email: user.email, token, userId: user._id });
     return;
   }
 
@@ -53,12 +54,12 @@ const sendRegistrationEmail = async (user) => {
 
   if (!user.isEmailVerified) {
     const token = await tokenService.generateVerifyEmailToken(user);
-    await emailService.sendVerificationEmail(user.email, token);
+    await authEmailService.enqueueVerificationEmail({ email: user.email, token, userId: user._id });
     return;
   }
 
   const token = await tokenService.generateResetPasswordToken(user.email);
-  if (token) await emailService.sendAccountExistsEmail(user.email, token);
+  if (token) await authEmailService.enqueueAccountExistsEmail({ email: user.email, token, userId: user._id });
 };
 
 // A failed email must not change the response, or it would leak which branch ran.
@@ -117,7 +118,7 @@ const login = catchAsync(async (req, res) => {
   const { email, password } = req.body;
   let user;
   try {
-    user = await authService.loginUserWithEmailAndPassword(email, password);
+    user = await authService.loginUserWithEmailAndPassword(email, password, { ipAddress: req.ip });
   } catch (error) {
     if (error.statusCode === httpStatus.UNAUTHORIZED) {
       const existing = await userService.getUserByEmail(email);
@@ -184,6 +185,7 @@ const verifyMfa = catchAsync(async (req, res) => {
   const { user, method } = await mfaService.verifyLoginChallenge({
     mfaToken: req.body.mfaToken,
     code: req.body.code,
+    context: sessionContext(req),
     requestId: req.id,
   });
   const policy = await securityPolicyService.getPolicy();
@@ -230,6 +232,7 @@ const confirmMfa = catchAsync(async (req, res) => {
   const { recoveryCodes } = await mfaService.confirmSetup({
     user: req.user,
     code: req.body.code,
+    context: sessionContext(req),
     requestId: req.id,
   });
   const revokedSessions = await sessionService.revokeAllSessions(req.user._id, {
@@ -243,6 +246,7 @@ const disableMfa = catchAsync(async (req, res) => {
     user: req.user,
     password: req.body.password,
     code: req.body.code,
+    context: sessionContext(req),
     requestId: req.id,
   });
   const revokedSessions = await sessionService.revokeAllSessions(req.user._id, {
@@ -291,6 +295,9 @@ const refreshTokens = catchAsync(async (req, res) => {
 });
 
 const forgotPassword = catchAsync(async (req, res) => {
+  const rateContext = { account: req.body.email, ipAddress: req.ip };
+  await authAbuseService.assertNotBlocked('forgot-password', rateContext);
+  await authAbuseService.recordAttempt('forgot-password', rateContext);
   const user = await userService.getUserByEmail(req.body.email);
   // Always return 204: revealing whether the email exists enables account enumeration.
   if (!user) return res.status(httpStatus.NO_CONTENT).send();
@@ -299,7 +306,7 @@ const forgotPassword = catchAsync(async (req, res) => {
     // A password reset link must never be delivered to an unverified address.
     // Send the address-verification link instead so the owner can verify first.
     const verifyEmailToken = await tokenService.generateVerifyEmailToken(user);
-    await emailService.sendVerificationEmail(user.email, verifyEmailToken);
+    await authEmailService.enqueueVerificationEmail({ email: user.email, token: verifyEmailToken, userId: user._id });
     await auditService.recordAuditSafe({
       action: 'auth.verification_email_sent',
       resourceType: 'user',
@@ -312,7 +319,7 @@ const forgotPassword = catchAsync(async (req, res) => {
 
   const resetPasswordToken = await tokenService.generateResetPasswordToken(user.email);
   if (resetPasswordToken) {
-    await emailService.sendResetPasswordEmail(user.email, resetPasswordToken);
+    await authEmailService.enqueuePasswordResetEmail({ email: user.email, token: resetPasswordToken, userId: user._id });
     await auditService.recordAuditSafe({
       action: 'auth.password_reset_requested',
       resourceType: 'user',
@@ -343,9 +350,9 @@ const resetPassword = catchAsync(async (req, res) => {
 const requestAccountRestore = catchAsync(async (req, res) => {
   const token = await tokenService.generateAccountRestoreToken(req.body.email);
   if (token) {
-    await emailService.sendAccountRestoreEmail(req.body.email, token);
     const user = await userService.getUserByEmailIncludingDeleted(req.body.email);
     if (user) {
+      await authEmailService.enqueueAccountRestoreEmail({ email: req.body.email, token, userId: user._id });
       await auditService.recordAuditSafe({
         action: 'auth.account_restore_requested',
         resourceType: 'user',
@@ -384,8 +391,11 @@ const sendVerificationEmail = catchAsync(async (req, res) => {
   if (req.user.isEmailVerified) {
     return res.status(httpStatus.NO_CONTENT).send();
   }
+  const rateContext = { account: req.user.email, ipAddress: req.ip };
+  await authAbuseService.assertNotBlocked('verification-resend', rateContext);
+  await authAbuseService.recordAttempt('verification-resend', rateContext);
   const verifyEmailToken = await tokenService.generateVerifyEmailToken(req.user);
-  await emailService.sendVerificationEmail(req.user.email, verifyEmailToken);
+  await authEmailService.enqueueVerificationEmail({ email: req.user.email, token: verifyEmailToken, userId: req.user._id });
   await auditService.recordAuditSafe({
     action: 'auth.verification_email_sent',
     resourceType: 'user',

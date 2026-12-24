@@ -186,6 +186,8 @@ erDiagram
 | --- | --- | --- |
 | `users` | Accounts and roles | `username` unique, `email` unique/indexed, `password` hashed (bcrypt, cost 8), `role` (`user`/`guide`/`leadGuide`/`admin`), `profile` ref, `isEmailVerified`, `pendingEmail`/`pendingEmailRequestedAt`/`pendingEmailExpiresAt`, `active` (private), soft-delete fields |
 | `profiles` | Personal/contact data | `user` unique ref, `personal_info`, `contact_details`, `emergency_contacts`, `photo`, `profile_status` (private), soft-delete fields |
+| `rate_limit_counters` | Shared fixed-window counters for express-rate-limit middleware | hashed `key` unique, `hits`, `resetAt` TTL index |
+| `auth_throttles` | Per-account/IP exponential auth abuse state | hashed `key`, `scope`, `failures`, `blockedUntil`, TTL `expiresAt`; unique `{scope,key}` |
 | `tokens` | Refresh sessions plus reset/verify/restore tokens | `token` indexed, `type`, `expires` with TTL index, `blacklisted`, session `userAgent`/`ipAddress`/`lastUsedAt`, and bounded `rotatedTokens` token-hash/rotation-time history indexed by hash (the token `_id` is the `sid` claim on access and refresh JWTs) |
 | `destinations` | Top-level places | `name` unique, `slug` indexed, `location` 2dsphere, `cover`, `keywords`, soft-delete fields |
 | `attractions` | Places within destinations | `attractionName` unique, `slug` indexed, `location` 2dsphere, `highlightSpots`, images, `destination` ref |
@@ -255,6 +257,15 @@ Model conventions:
   marks it verified, clears pending fields, deletes old verification/reset and
   email-change tokens, and revokes other refresh sessions. `PATCH
   /v1/users/:userId` rejects any actual email change.
+- **Credential abuse controls:** password login, MFA challenge creation and
+  verification, forgot-password and verification resend use persistent
+  `AuthThrottle` state (hashed account/IP keys) with exponential backoff. This
+  is separate from the shared Mongo-backed express-rate-limit counters and
+  persists across processes and new MFA challenges. Auth emails are queued in
+  the `Notification` outbox so the worker, not the request, owns SMTP retries.
+- **Password storage:** bcrypt with configured cost (default 10, minimum 10),
+  exact 72-byte input limit enforced before hashing, and a dummy bcrypt compare
+  for unknown accounts to avoid account-existence timing leaks.
 - **Login rule:** unverified accounts may log in; verification is not a login
   gate. Password-reset token generation refuses unverified accounts, and
   forgot-password/admin-reset sends a verification link instead of a reset link

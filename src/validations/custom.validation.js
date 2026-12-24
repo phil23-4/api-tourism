@@ -5,6 +5,13 @@ const objectId = (value, helpers) => {
   return value;
 };
 
+const passwordByteLimit = (value, helpers) => {
+  if (Buffer.byteLength(String(value), 'utf8') > 72) {
+    return helpers.message('password must be at most 72 bytes');
+  }
+  return value;
+};
+
 const password = (value, helpers) => {
   if (value.length < 8) {
     return helpers.message('password must be at least 8 characters');
@@ -12,10 +19,14 @@ const password = (value, helpers) => {
   if (!value.match(/\d/) || !value.match(/[a-zA-Z]/)) {
     return helpers.message('password must contain at least 1 letter and 1 number');
   }
+  if (Buffer.byteLength(value, 'utf8') > 72) {
+    return helpers.message('password must be at most 72 bytes');
+  }
   return value;
 };
 
 module.exports = {
   objectId,
   password,
+  passwordByteLimit,
 };

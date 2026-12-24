@@ -9,9 +9,9 @@ const {
   softDeleteService,
   sessionService,
   tokenService,
-  emailService,
   auditService,
   roleService,
+  authEmailService,
 } = require('../services');
 
 // `auth()` lets a caller through when req.params.userId is their own id, so
@@ -188,7 +188,7 @@ const deleteUser = catchAsync(async (req, res) => {
  */
 const deleteMyAccount = catchAsync(async (req, res) => {
   // Find user document and deactivate it
-  const user = await userService.updateUserById(req.user.id, { active: false });
+  const user = await userService.deactivateUser(req.user.id);
   const profileId = user.profile && (user.profile._id || user.profile);
   if (profileId) {
     await factoryService.updateDoc(Profile, profileId, { profile_status: false });
@@ -234,7 +234,7 @@ const resetUserPassword = catchAsync(async (req, res) => {
   const user = await userService.getUserById(req.params.userId);
   if (!user.isEmailVerified) {
     const verifyEmailToken = await tokenService.generateVerifyEmailToken(user);
-    await emailService.sendVerificationEmail(user.email, verifyEmailToken);
+    await authEmailService.enqueueVerificationEmail({ email: user.email, token: verifyEmailToken, userId: user._id });
     await auditService.recordAuditSafe({
       action: 'auth.verification_email_sent',
       resourceType: 'user',
@@ -247,7 +247,7 @@ const resetUserPassword = catchAsync(async (req, res) => {
   }
   const resetPasswordToken = await tokenService.generateResetPasswordToken(user.email);
   if (resetPasswordToken) {
-    await emailService.sendResetPasswordEmail(user.email, resetPasswordToken);
+    await authEmailService.enqueuePasswordResetEmail({ email: user.email, token: resetPasswordToken, userId: user._id });
   }
   const sessionsRevoked = await sessionService.revokeAllSessions(user._id);
   await auditService.recordAuditSafe({

@@ -11,6 +11,7 @@ const runConfig = (overrides = {}) => {
     MONGODB_URL: 'mongodb://127.0.0.1:27017/zim_tourism',
     MONGODB_TEST_URL: 'mongodb://127.0.0.1:27017/zim_tourism_test',
     JWT_SECRET: 'a'.repeat(64),
+    MFA_ENCRYPTION_KEY: 'b'.repeat(64),
     CORS_ORIGINS: '',
     TRUST_PROXY: '0',
     ...overrides,
@@ -19,7 +20,7 @@ const runConfig = (overrides = {}) => {
   const script = `
     try {
       const config = require('./src/config/config');
-      console.log(JSON.stringify({ cors: config.cors, clientUrl: config.clientUrl, publicApiUrl: config.publicApiUrl, trustProxy: config.trustProxy, env: config.env, metrics: config.metrics, otel: config.otel, sentry: config.sentry, payments: config.payments }));
+      console.log(JSON.stringify({ cors: config.cors, clientUrl: config.clientUrl, publicApiUrl: config.publicApiUrl, trustProxy: config.trustProxy, env: config.env, metrics: config.metrics, otel: config.otel, sentry: config.sentry, payments: config.payments, mfa: config.mfa, auth: config.auth }));
     } catch (error) {
       console.error(error.message);
       process.exit(1);
@@ -49,6 +50,34 @@ describe('production config validation', () => {
     expect(result.status).not.toBe(0);
     expect(result.stderr).toContain('JWT_SECRET');
     expect(result.stderr).toContain('sample or placeholder');
+  });
+
+  test('requires an independent MFA encryption key in production', () => {
+    const missing = runConfig({ MFA_ENCRYPTION_KEY: '' });
+    expect(missing.status).not.toBe(0);
+    expect(missing.stderr).toContain('MFA_ENCRYPTION_KEY');
+
+    const sameAsJwt = runConfig({ MFA_ENCRYPTION_KEY: 'a'.repeat(64) });
+    expect(sameAsJwt.status).not.toBe(0);
+    expect(sameAsJwt.stderr).toContain('independent from JWT_SECRET');
+  });
+
+  test('accepts versioned MFA key rotation settings and supports previous keys', () => {
+    const result = runConfig({
+      MFA_ENCRYPTION_KEY: 'new-key-'.padEnd(64, 'x'),
+      MFA_ENCRYPTION_KEY_ID: 'v2',
+      MFA_ENCRYPTION_PREVIOUS_KEYS: JSON.stringify({ v1: 'b'.repeat(64) }),
+    });
+    expect(result.status).toBe(0);
+    const config = readConfig(result);
+    expect(config.mfa).toMatchObject({ encryptionKeyId: 'v2', previousEncryptionKeys: { v1: 'b'.repeat(64) } });
+    expect(config.auth.passwordHashCost).toBe(10);
+  });
+
+  test('rejects malformed previous MFA key rotation settings', () => {
+    const result = runConfig({ MFA_ENCRYPTION_PREVIOUS_KEYS: 'not-json' });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('MFA_ENCRYPTION_PREVIOUS_KEYS');
   });
 
   test('rejects a malformed CORS origin', () => {

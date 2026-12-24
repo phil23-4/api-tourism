@@ -1,5 +1,5 @@
 const Joi = require('joi');
-const { password, objectId } = require('./custom.validation');
+const { password, passwordByteLimit, objectId } = require('./custom.validation');
 const { username, email } = require('./common.validation');
 
 const register = {
@@ -13,7 +13,7 @@ const register = {
 const login = {
   body: Joi.object().keys({
     email: Joi.string().required(),
-    password: Joi.string().required(),
+    password: Joi.string().custom(passwordByteLimit).required(),
   }),
 };
 

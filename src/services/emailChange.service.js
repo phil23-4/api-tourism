@@ -4,7 +4,7 @@ const { tokenTypes } = require('../config/tokens');
 const ApiError = require('../utils/ApiError');
 const { withTransaction } = require('../utils/transaction');
 const tokenService = require('./token.service');
-const emailService = require('./email.service');
+const authEmailService = require('./authEmail.service');
 const mfaService = require('./mfa.service');
 
 const normalizeEmail = (value) =>
@@ -61,8 +61,17 @@ const issueEmailChange = async ({ user, newEmail, sessionId = null, reauthentica
   }
 
   await Promise.all([
-    emailService.sendEmailChangeVerificationEmail(normalizedEmail, generated.token),
-    emailService.sendEmailChangeNoticeEmail(user.email, normalizedEmail),
+    authEmailService.enqueueEmailChangeVerificationEmail({
+      email: normalizedEmail,
+      token: generated.token,
+      userId: user._id,
+    }),
+    authEmailService.enqueueEmailChangeNoticeEmail({
+      email: user.email,
+      pendingEmail: normalizedEmail,
+      userId: user._id,
+      dedupeKey: `auth:email-change-notice:${authEmailService.tokenFingerprint(generated.token)}`,
+    }),
   ]);
 
   return {
