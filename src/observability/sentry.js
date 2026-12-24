@@ -1,8 +1,17 @@
 const Sentry = require('@sentry/node');
+const Transport = require('winston-transport');
 const config = require('../config/config');
 const logger = require('../config/logger');
 
 let initialized = false;
+let SentryWinstonTransport;
+
+const getSentryWinstonTransport = () => {
+  if (!SentryWinstonTransport) {
+    SentryWinstonTransport = Sentry.createSentryWinstonTransport(Transport);
+  }
+  return SentryWinstonTransport;
+};
 
 const initSentry = () => {
   if (!config.sentry.dsn || initialized) return false;
@@ -12,10 +21,19 @@ const initSentry = () => {
       dsn: config.sentry.dsn,
       environment: config.sentry.environment,
       release: config.sentry.release,
-      // Tracing is handled by the OpenTelemetry pipeline, not Sentry.
-      tracesSampleRate: 0,
+      // OpenTelemetry (see tracing.js) owns tracing and exports spans to Sentry.
+      enableOpenTelemetrySetup: false,
+      integrations: [
+        Sentry.openTelemetryIntegration(),
+        // The error middleware captures server errors itself, with request context.
+        Sentry.expressIntegration({ shouldHandleError: false }),
+      ],
       sendDefaultPii: false,
     });
+
+    // Forward the application's existing Winston logs to Sentry Logs.
+    logger.add(new (getSentryWinstonTransport())());
+
     initialized = true;
     return true;
   } catch (error) {

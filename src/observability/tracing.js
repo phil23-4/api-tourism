@@ -6,6 +6,7 @@ const { MongoDBInstrumentation } = require('@opentelemetry/instrumentation-mongo
 const { OTLPTraceExporter } = require('@opentelemetry/exporter-trace-otlp-http');
 const { resourceFromAttributes } = require('@opentelemetry/resources');
 const { ATTR_SERVICE_NAME } = require('@opentelemetry/semantic-conventions');
+const Sentry = require('@sentry/node');
 const config = require('../config/config');
 const logger = require('../config/logger');
 
@@ -16,11 +17,40 @@ const ignoredIncomingPath = (request) => {
   return ['/health', '/ready', '/metrics'].includes(path);
 };
 
+const ignoredOutgoingHosts = () => {
+  const hosts = new Set();
+
+  [config.otel.endpoint, config.sentry.dsn].forEach((endpoint) => {
+    if (!endpoint) return;
+    try {
+      hosts.add(new URL(endpoint).hostname);
+    } catch (error) {
+      logger.warn('Unable to parse observability endpoint host', { error: error.message });
+    }
+  });
+
+  return hosts;
+};
+
 const startTracing = () => {
-  if (!config.otel.enabled || provider) return false;
+  if (provider) return false;
 
   try {
-    const exporter = new OTLPTraceExporter(config.otel.endpoint ? { url: config.otel.endpoint } : {});
+    const spanProcessors = [];
+
+    if (config.otel.enabled) {
+      const exporter = new OTLPTraceExporter(config.otel.endpoint ? { url: config.otel.endpoint } : {});
+      spanProcessors.push(new BatchSpanProcessor(exporter));
+    }
+
+    // Sentry owns the subscription to this OpenTelemetry pipeline; add an OTLP
+    // span processor so the same spans also reach the Sentry project.
+    const sentryEndpoint = config.sentry.dsn ? Sentry.getOtlpTracesEndpoint(config.sentry.dsn) : undefined;
+    if (sentryEndpoint) {
+      spanProcessors.push(new BatchSpanProcessor(new OTLPTraceExporter(sentryEndpoint)));
+    }
+
+    if (spanProcessors.length === 0) return false;
 
     provider = new NodeTracerProvider({
       resource: resourceFromAttributes({
@@ -30,19 +60,26 @@ const startTracing = () => {
       sampler: new ParentBasedSampler({
         root: new TraceIdRatioBasedSampler(config.otel.sampleRate),
       }),
-      spanProcessors: [new BatchSpanProcessor(exporter)],
+      spanProcessors,
     });
 
     provider.register();
+    const ignoredHosts = ignoredOutgoingHosts();
     registerInstrumentations({
       instrumentations: [
-        new HttpInstrumentation({ ignoreIncomingRequestHook: ignoredIncomingPath }),
+        new HttpInstrumentation({
+          ignoreIncomingRequestHook: ignoredIncomingPath,
+          // Do not trace the exporters' own requests; that would feed spans to
+          // the exporter again and create a self-sustaining span loop.
+          ignoreOutgoingRequestHook: (request) => ignoredHosts.has(request.hostname),
+        }),
         new MongoDBInstrumentation(),
       ],
     });
 
     logger.info('OpenTelemetry tracing enabled', {
       endpoint: config.otel.endpoint || 'otlp-default',
+      sentry: Boolean(sentryEndpoint),
       sampleRate: config.otel.sampleRate,
     });
     return true;

@@ -8,6 +8,9 @@ yarn-error.log
 .env*
 !.env*.example
 
+# Local Sentry CLI auth and install artifacts
+.sentry/
+
 # Code coverage
 coverage
 

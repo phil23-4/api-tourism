@@ -1,9 +1,10 @@
-const { initSentry, shutdownSentry } = require('./observability/sentry');
 const { startTracing, shutdownTracing } = require('./observability/tracing');
+const { initSentry, shutdownSentry } = require('./observability/sentry');
 
-// Error tracking and tracing must initialize before Express and Mongoose load.
-initSentry();
+// OpenTelemetry owns tracing and must start before Sentry detects its spans.
+// Both must initialize before Express and Mongoose load.
 startTracing();
+initSentry();
 
 // Observability must initialize before Express and Mongoose are imported.
 // eslint-disable-next-line import/order

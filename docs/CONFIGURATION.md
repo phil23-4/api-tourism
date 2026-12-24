@@ -155,7 +155,7 @@ sample values; startup fails otherwise.
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | No | OTel exporter default | OTLP/HTTP trace endpoint |
 | `OTEL_SERVICE_NAME` | No | `zim-tourism-api` | `service.name` resource attribute |
 | `OTEL_SAMPLE_RATE` | No | `0.1` | Root trace sampling ratio (0–1) |
-| `SENTRY_DSN` | No | — | Enables Sentry error reporting when set |
+| `SENTRY_DSN` | No | — | Enables Sentry errors, OpenTelemetry trace export, and Winston log forwarding when set |
 | `SENTRY_ENVIRONMENT` | No | `NODE_ENV` | Sentry environment tag |
 | `RELEASE` | No | `zim-tourism-app@1.0.0` | Release attached to Sentry events and traces |
 
@@ -167,7 +167,11 @@ dashboard setup.
 
 Tracing starts before Express and Mongoose load, so HTTP and MongoDB calls are
 instrumented. Health, readiness, and metrics requests are excluded from incoming
-HTTP traces. Sentry is optional and only captures 5xx errors when a DSN is set.
+HTTP traces. Sentry is optional: when `SENTRY_DSN` is set, 5xx errors are
+captured, the OpenTelemetry traces are also exported to Sentry, and Winston logs
+are forwarded to Sentry Logs. A DSN starts the OpenTelemetry pipeline even when
+`OTEL_ENABLED` is false; `OTEL_SAMPLE_RATE` controls sampling for both trace
+destinations.
 
 ## Notification variables
 
