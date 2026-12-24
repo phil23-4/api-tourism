@@ -19,6 +19,7 @@ and an append-only audit trail.
 | [docs/API.md](docs/API.md) | Complete endpoint reference: auth, parameters, payloads, status codes, quirks |
 | [docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md) | Tracked P0 launch gate, P1 product roadmap, and P2/P3 hardening checklist |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Request flow, data model, soft-delete engine, uploads, jobs, extension guide |
+| [docs/adr/0001-production-topology.md](docs/adr/0001-production-topology.md) | The single supported production topology: managed MongoDB, secrets, and digest releases |
 | [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | Every environment variable, defaults, and validation rules |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | Setup, seeding, cron jobs, deployment, runbook, backups |
 | [monitoring/README.md](monitoring/README.md) | Metrics, SLOs, Prometheus alerts, and Grafana dashboard |
@@ -108,7 +109,7 @@ and an append-only audit trail.
   optional Sentry error tracking, trace export, and log forwarding with request IDs.
 - `/health` and `/ready` probes, MongoDB retry/backoff, graceful shutdown, and
   cross-process job locks.
-- Docker, PM2, and GitHub Actions CI; Jest unit + integration suites.
+- Docker and GitHub Actions CI; Jest unit + integration suites.
 
 ## Tech stack
 
@@ -176,7 +177,7 @@ data anywhere real. See [docs/OPERATIONS.md#seed-data](docs/OPERATIONS.md#seed-d
 | Command | Purpose |
 | --- | --- |
 | `yarn dev` | Development server with Nodemon (`NODE_ENV=development`) |
-| `yarn start` | Production server via PM2 (`ecosystem.config.json`) |
+| `yarn start` | Legacy local PM2 supervisor; not a supported production deployment |
 | `yarn test` | Full Jest suite (serial, requires `MONGODB_TEST_URL`) |
 | `yarn test:watch` | Jest watch mode |
 | `yarn coverage` | Coverage report (text, lcov, clover, html) |
@@ -204,27 +205,31 @@ data anywhere real. See [docs/OPERATIONS.md#seed-data](docs/OPERATIONS.md#seed-d
 | `NODE_ENV=production node scripts/reconcile-payments.js` | Poll stale payments and pending refunds (cron) |
 | `NODE_ENV=production node scripts/backfill-created-by.js <adminUserId>` | Assign legacy content ownership |
 | `NODE_ENV=production node scripts/backfill-author-snapshots.js` | Backfill review author snapshots |
-| `yarn docker:dev` / `yarn docker:prod` / `yarn docker:test` | Docker Compose v2 variants (dev mounts source; test exits with Jest status) |
+| `yarn docker:dev` / `yarn docker:test` | Local Compose v2 development/test variants (dev mounts source; test exits with Jest status) |
+| `yarn docker:smoke` | CI-style production-mode smoke with an ephemeral DB; not a deployment path |
 | `yarn restore:drill` | Dump/restore into a throwaway database and compare collection counts |
 | `yarn openapi:generate` / `yarn sdk:generate` | Regenerate `docs/openapi.json` / `sdk/schema.d.ts` |
 | `k6 run loadtest/api.js` | Read/write load test against staging |
 
-Docker commands require Docker Compose v2 (`docker compose`). The base Compose
-file runs the immutable image; the development overlay is the only one that
-mounts the host source tree.
+Docker commands require Docker Compose v2 (`docker compose`). Bundled MongoDB is
+local/test only. The production-mode Compose file has no database; it requires an
+explicit managed `MONGODB_URL` and runtime-injected credentials. It is a smoke
+harness, not the deployment path.
 
-Standalone scripts load `.env` through `src/config/config.js`, so they need an
-explicit `NODE_ENV` (shown above). `yarn dev` sets `development`, Jest sets `test`,
-and PM2 sets `production`. The Compose overlays also set `NODE_ENV`; avoid pinning
-it in `.env`.
+Standalone scripts load `.env` through `src/config/config.js` outside production,
+so they need an explicit `NODE_ENV` (shown above). `yarn dev` sets `development`
+and Jest sets `test`. Production never reads a repository `.env`; use the managed
+secret store (or mounted `SECRETS_DIR` files).
 
 ## Configuration
 
-Configuration is loaded from `.env` at the repository root and validated with Joi
-at startup. Only a few variables are required:
+Local development/test configuration is loaded from `.env` at the repository root;
+production ignores `.env` and instead uses managed-secret-store injection (or
+`SECRETS_DIR` files). Validation with Joi always runs at startup. Only a few
+variables are required:
 
 ```bash
-# NODE_ENV is supplied by the run command (yarn dev, yarn test, PM2)
+# NODE_ENV is supplied by the run command (yarn dev, yarn test, release platform)
 PORT=3000
 MONGODB_URL=mongodb://127.0.0.1:27017/zim_tourism?replicaSet=rs0
 MONGODB_TEST_URL=mongodb://127.0.0.1:27017/zim_tourism_test?replicaSet=rs0
@@ -356,25 +361,32 @@ See [CONTRIBUTING.md#testing](CONTRIBUTING.md#testing) for conventions.
 
 ## Deployment
 
-Supported targets:
+There is **one supported production deployment path**:
 
-- **PM2:** `yarn start` uses `ecosystem.config.json` (readiness handshake, 15 s
-  kill timeout, 512 MB memory restart, merged logs).
-- **Docker:** Docker Compose v2 runs an immutable, non-root Node 26 image with a
-  single-node MongoDB 7 replica set and a `/health` healthcheck. Production does
-  not mount the host source tree; `docker-compose.dev.yml` adds the source mount
-  and MongoDB port for local development. `yarn docker:test` mounts only `tests/`
-  and exits with Jest's status code.
-- **GitHub Actions:** lint, production dependency audit, tests on Node 26 with
-  MongoDB 7, plus the `Container Security` workflow (Compose validation, image
-  build, Trivy scan, and CycloneDX SBOM).
+- **Runtime:** immutable non-root Node 26 image from `Dockerfile`, deployed as
+  stateless replicas behind HTTPS on a managed container platform. The platform
+  injects secrets from its managed secret store. Production does not use `.env`,
+  PM2, a source mount, or the bundled Compose MongoDB.
+- **Database:** managed MongoDB replica set with authentication, TLS, HA, and
+  point-in-time recovery (for example a MongoDB Atlas dedicated cluster).
+- **Release:** after `CI`, CodeQL, and `Container Security` succeed for a
+  `master` commit, dispatch [the Release workflow](.github/workflows/release.yml).
+  A reviewer on the GitHub `production` environment approves promotion of the
+  already-scanned image digest to an immutable version tag; the release records
+  the CycloneDX SBOM and manifest. Deploy that digest; never rebuild a branch or
+  pull `latest`.
+- **Local only:** `docker-compose.dev.yml` / `yarn docker:dev` adds a local
+  source mount and MongoDB 7 port; `yarn docker:test` mounts only `tests/`; the
+  production-mode smoke overlay requires an explicit external database and is
+  not a deployment path.
 
-Before deploying: set production environment variables, back up MongoDB, run
-`NODE_ENV=production yarn migrate:indexes` if upgrading from the legacy schema,
-then `NODE_ENV=production yarn migrate:fin4` when upgrading to FIN-4,
-verify `/ready`, then
-schedule `purge-deleted` and `reconcile-soft-deletes`. The full checklist,
-monitoring guidance, backups, and troubleshooting table are in
+The full decision is in
+[docs/adr/0001-production-topology.md](docs/adr/0001-production-topology.md).
+Before rollout: back up MongoDB, run `NODE_ENV=production yarn migrate:indexes`
+(and `migrate:fin4` when crossing FIN-4) as a one-off task using the release
+digest, verify `/ready`, then schedule `purge-deleted` and
+`reconcile-soft-deletes`. The deployment checklist, rotation runbook,
+monitoring, backups, and troubleshooting are in
 [docs/OPERATIONS.md](docs/OPERATIONS.md).
 
 ## Contributing

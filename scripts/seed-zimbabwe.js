@@ -1,5 +1,4 @@
 /* eslint-disable no-console */
-require('dotenv').config();
 const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
 const slugify = require('slugify');

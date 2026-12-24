@@ -1,12 +1,18 @@
 services:
   node-app:
-    container_name: zim-tourism-app-dev
     build:
       context: .
       target: build
     command: yarn dev -L
+    env_file:
+      - .env
     environment:
       NODE_ENV: development
+      MONGODB_URL: 'mongodb://mongodb:27017/zim_tourism?replicaSet=rs0'
+      MONGODB_TEST_URL: 'mongodb://mongodb:27017/zim_tourism_test?replicaSet=rs0'
+    depends_on:
+      mongodb:
+        condition: service_healthy
     volumes:
       # Source is mounted only in development; production uses the image.
       - .:/usr/src/zim-tourism-app
@@ -14,5 +20,30 @@ services:
       - /usr/src/zim-tourism-app/node_modules
 
   mongodb:
+    # Bundled MongoDB is local/test only. Production never starts this service.
+    image: mongo:7@sha256:2e7d41a1f44c2298ee549ab9be485f1e09fc80864b39d55b2a738d7bd8651208
+    command: ['--replSet', 'rs0', '--bind_ip_all']
+    volumes:
+      - dbdata:/data/db
+    networks:
+      - node-network
+    healthcheck:
+      # Single-node replica set for local/CI. The healthcheck is idempotent:
+      # initiate once, then report healthy only after the node is primary.
+      test:
+        - CMD-SHELL
+        - >-
+          mongosh --quiet --eval "
+          try { rs.status().ok } catch (e) {
+          rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongodb:27017' }] });
+          }
+          db.hello().isWritablePrimary
+          " | grep -q true
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+    stop_grace_period: 10s
     ports:
       - '27017:27017'

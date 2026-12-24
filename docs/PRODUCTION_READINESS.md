@@ -10,9 +10,21 @@ production-readiness review into small, reviewable work items.
   and link the PR in the same change that completes it.
 - Keep PRs focused: one P0 theme per PR where possible.
 
-Last reviewed: 2026-12-17.
+Last reviewed: 2026-12-25 (OPS-1 update). The remaining checklist is due for a
+full reconciliation in `VAL-3`; work-package implementation evidence is tracked
+in [PRODUCTION_READINESS_REMEDIATION_PLAN.md](./PRODUCTION_READINESS_REMEDIATION_PLAN.md).
 
 ## Progress log
+
+- **2026-12-25 — OPS-1:** production topology ADR 0001 (managed MongoDB replica
+  set with auth/TLS/HA/PITR + digest-pinned containers), production Compose no
+  longer includes bundled MongoDB and fails without an explicit `MONGODB_URL`,
+  runtime secret-store file loading, reviewed production template, six-class
+  credential rotation runbook/rehearsal, and a reviewed, check-gated release
+  workflow that promotes the scanned digest with its SBOM. See
+  [OPS_1_IMPLEMENTATION.md](./OPS_1_IMPLEMENTATION.md). Repository settings
+  (GitHub `production` reviewers/branch protection and real secret-store
+  accounts) and staging credential rotation still require operator setup.
 
 - **2026-12-17 — P2 trust/admin hardening:** review reporting plus an admin
   moderation queue with review status (`published`/`flagged`/`hidden`), admin
@@ -153,9 +165,14 @@ until 2027-03-31 and are not on the HTTP request path.
 - [x] Add `TRUST_PROXY` so `req.ip`, rate limits, and logs work behind a
       reverse proxy.
 - [x] Cover config validation with unit tests.
-- [ ] Move secrets to a managed secret store and document rotation.
-- [ ] Add `JWT_ISSUER`/`JWT_AUDIENCE` to the production template and verify
-      them in staging.
+- [~] Move secrets to a managed secret store and document rotation. Runtime
+      loader, reviewed production template, runbook and local configuration
+      rehearsal are implemented in OPS-1; the real production secret-store
+      account/reviewer environment and staging rotation must be configured by
+      the operator.
+- [~] Add `JWT_ISSUER`/`JWT_AUDIENCE` to the production template and verify
+      them in staging. The optional values are now in the reviewed template;
+      staging verification is still pending.
 - [ ] Add an admin MFA and per-account login-lockout design.
 
 **Acceptance:** a production process with a short/default `JWT_SECRET`, an
@@ -229,11 +246,21 @@ the target at `0/0`, not `4.5/0`.
       the `/health` healthcheck.
 - [x] Add a Trivy image scan and CycloneDX SBOM workflow, plus Compose
       configuration validation for all overlays.
+- [x] Record the single production topology in
+      [ADR 0001](./adr/0001-production-topology.md): managed MongoDB replica set
+      (authentication, TLS, HA, PITR) plus digest-pinned stateless containers.
+- [x] Remove bundled MongoDB from the production Compose path and require an
+      explicitly supplied managed `MONGODB_URL`; pin Node/MongoDB images by
+      digest and remove `container_name` from scalable services.
+- [x] Add a reviewer-gated `Release` workflow that verifies CI/CodeQL/container
+      security for the commit, promotes the scanned digest to an immutable tag,
+      and records its SBOM and manifest.
 
-**Acceptance:** `yarn docker:prod` runs the built image with no host source
-mount; `docker compose config` contains no EOL images; a clean host can boot,
-migrate, and pass `/ready`. The `Container Security` workflow validates Compose,
-builds the image, scans it, and publishes the SBOM.
+**Acceptance:** the production image runs with no host source mount, no bundled
+MongoDB, and no repository `.env`; `docker compose config` rejects a missing
+`MONGODB_URL`; `Container Security` scans the image and publishes its digest/SBOM;
+the reviewed `Release` workflow promotes that digest and records the SBOM;
+a clean host can boot, migrate, and pass `/ready`.
 
 ### P0-07 — Observability and performance
 

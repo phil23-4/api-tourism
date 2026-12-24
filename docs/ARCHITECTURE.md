@@ -46,7 +46,7 @@ directory contains historical sample images and is **not** served by Express.
 
 ```mermaid
 flowchart LR
-    client[Client] -->|HTTPS| proxy[Load balancer / PM2 / Docker]
+    client[Client] -->|HTTPS| proxy[Managed HTTPS load balancer]
     proxy --> app[Express app]
     app --> mongo[(MongoDB)]
     app --> cloudinary[(Cloudinary)]
@@ -59,7 +59,8 @@ flowchart LR
     cron --> cloudinary
 ```
 
-- One Node.js process (or PM2-managed process) serves HTTP.
+- One immutable release image runs as stateless containers behind the managed
+  load balancer (see [ADR 0001](./adr/0001-production-topology.md)).
 - MongoDB is the only persistent store; Cloudinary stores images; SMTP sends
   account emails; Stripe and Paynow process money and call back over signed
   webhooks.
@@ -471,8 +472,8 @@ Design points:
 - **HTTP logs**: Morgan logs method, URL (with sensitive query params redacted),
   status, response time, and request ID.
 - **Application logs**: Winston with levels `error`, `warn`, `info`, `http`,
-  `verbose`, `debug`; all levels in development, `info`+ in production. PM2
-  captures stdout/stderr to files.
+  `verbose`, `debug`; all levels in development, `info`+ in production. The
+  managed container platform captures stdout/stderr.
 - **Health probes**: `/health` is process liveness; `/ready` checks Mongo
   connectivity plus `ping`. Docker's `HEALTHCHECK` uses `/health`.
 - **Metrics**: `GET /metrics` is opt-in via `METRICS_ENABLED`; in production it
@@ -499,7 +500,7 @@ Design points:
   `/v1/audit-events`.
 - **Graceful shutdown**: SIGTERM/SIGINT stop accepting connections, close idle
   connections, disconnect Mongo, and force-exit after `SHUTDOWN_TIMEOUT_MS`.
-  PM2 uses `kill_timeout: 15000`.
+  The platform stop grace period must exceed that timeout.
 
 ## API contract artifacts
 
@@ -730,32 +731,32 @@ expiry; a second concurrent run exits with a message. Locks are released in a
 
 ## Deployment topology
 
+The only supported production topology is recorded in
+[ADR 0001](./adr/0001-production-topology.md).
+
 ```mermaid
 flowchart TD
-    lb[Load balancer / reverse proxy] --> pm2[PM2: 1+ instances]
-    pm2 --> api[Express: src/index.js]
-    api --> mongo[(MongoDB replica set or Atlas)]
+    lb[Managed HTTPS load balancer] --> api[Release image: 2+ stateless replicas]
+    api --> mongo[(Managed MongoDB replica set: auth, TLS, HA, PITR)]
     api --> cloud[(Cloudinary)]
     api --> smtp[(SMTP)]
-    cron[Cron: purge, reconcile] --> mongo
+    cron[Platform scheduled tasks: same digest] --> mongo
 ```
 
-Supported runtimes:
-
-- **PM2** — `yarn start` runs `pm2 start ecosystem.config.json --no-daemon` with
-  `wait_ready`, 15 s kill timeout, 512 MB memory restart, merged logs, and one
-  instance (scale out deliberately).
-- **Docker** — `Dockerfile` uses `node:26-alpine`, runs as the non-root `node`
-  user, installs with `HUSKY=0`, exposes 3000, and healthchecks `/health`.
-  `docker-compose.yml` runs the built image with no host source mount and a
-  single-node MongoDB 7 replica set; `docker-compose.dev.yml` adds the source
-  mount and MongoDB port for development only. The bundled replica set is for
-  local/CI use, not production high availability. Scripts require Docker Compose
-  v2 (`docker compose`).
-- **CI** — GitHub Actions (`.github/workflows/ci.yml`): Node 26, MongoDB 7
-  service, `yarn install --frozen-lockfile`, production audit, lint, test.
-  `.github/workflows/security.yml` validates all Compose overlays, builds the
-  image, scans it with Trivy, and uploads a CycloneDX SBOM.
+- **Production** — digest-pinned non-root Node 26 image on a managed container
+  platform, with runtime credentials from the managed secret store and a managed
+  MongoDB replica set. Bundled Mongo (`docker-compose.dev.yml`,
+  `docker-compose.test.yml`, CI-only `docker-compose.smoke.yml`) is local/test
+  only. The production-mode Compose file has no database and requires an explicit
+  managed `MONGODB_URL`; it is a smoke harness, not a deployment path.
+- **Release** — `Container Security` builds, scans, and publishes the candidate
+  digest plus SBOM. The manual `Release` workflow verifies CI/CodeQL/security
+  checks for the commit, waits for the reviewed GitHub `production` environment,
+  promotes that exact digest to an immutable tag, and records the SBOM and
+  manifest. GitHub Actions also runs `CI` (lint, audit, tests, contract drift).
+- **Local** — `docker-compose.dev.yml` adds the source mount and local MongoDB
+  port; `docker-compose.test.yml` mounts only tests. PM2/plain Node remain
+  unsupported legacy local diagnostics.
 
 Startup sequence in `src/index.js`:
 
@@ -765,7 +766,8 @@ Startup sequence in `src/index.js`:
    logs to the active OpenTelemetry trace.
 3. Connect to MongoDB with retries (`MONGODB_CONNECT_RETRIES` × delay).
 4. `model.init()` for every model (indexes ready before traffic).
-5. `app.listen(PORT)` and notify PM2 with `process.send('ready')`.
+5. `app.listen(PORT)` and, when running under the legacy local PM2 supervisor,
+   notify it with `process.send('ready')`.
 6. On fatal errors/signals, shutdown the server, Mongoose, tracing, and Sentry
    with a hard timeout.
 
