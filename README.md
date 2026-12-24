@@ -105,7 +105,7 @@ and an append-only audit trail.
 - Request IDs, structured logging, security headers, sanitization, CORS,
   compression, and production-only rate limiting.
 - Prometheus metrics at a token-protected `/metrics`, OpenTelemetry tracing, and
-  optional Sentry error tracking with request IDs.
+  optional Sentry error tracking, trace export, and log forwarding with request IDs.
 - `/health` and `/ready` probes, MongoDB retry/backoff, graceful shutdown, and
   cross-process job locks.
 - Docker, PM2, and GitHub Actions CI; Jest unit + integration suites.

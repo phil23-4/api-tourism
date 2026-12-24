@@ -428,11 +428,15 @@ Design points:
   requires a bearer `METRICS_TOKEN` and returns `404` when disabled. HTTP counters
   and latency histograms use Express route patterns, not raw IDs, so cardinality
   stays bounded.
-- **Tracing**: OpenTelemetry traces are opt-in via `OTEL_ENABLED`; incoming HTTP
-  and MongoDB calls are instrumented, with health/readiness/metrics probes
-  excluded. The OTLP/HTTP exporter and sampling ratio are configurable.
-- **Errors**: Sentry is opt-in via `SENTRY_DSN`; only 5xx failures are captured,
-  tagged with request ID, method, path, status, and release.
+- **Tracing**: OpenTelemetry traces are opt-in via `OTEL_ENABLED` or a
+  `SENTRY_DSN`; incoming HTTP and MongoDB calls are instrumented, with
+  health/readiness/metrics probes excluded. The OTLP/HTTP exporter and sampling
+  ratio are configurable, and Sentry receives the same spans through its OTLP
+  trace endpoint when a DSN is set.
+- **Errors and logs**: Sentry is opt-in via `SENTRY_DSN`; only 5xx failures are
+  captured, tagged with request ID, method, path, status, and release. The same
+  DSN also links errors to OpenTelemetry traces and forwards Winston logs to
+  Sentry Logs.
 - **Job freshness**: `purge-deleted` and `reconcile-soft-deletes` write a
   `JobHeartbeat` on success or failure. `/metrics` exposes the last-success
   timestamp so Prometheus can alert on stale jobs.
@@ -652,8 +656,9 @@ Supported runtimes:
 Startup sequence in `src/index.js`:
 
 1. Validate env (`config.js` fails fast on invalid config).
-2. Initialize Sentry and OpenTelemetry before Express and Mongoose load, so
-   HTTP and MongoDB instrumentation is active.
+2. Initialize OpenTelemetry, then Sentry, before Express and Mongoose load, so
+   HTTP and MongoDB instrumentation is active and Sentry can link errors and
+   logs to the active OpenTelemetry trace.
 3. Connect to MongoDB with retries (`MONGODB_CONNECT_RETRIES` × delay).
 4. `model.init()` for every model (indexes ready before traffic).
 5. `app.listen(PORT)` and notify PM2 with `process.send('ready')`.
