@@ -4,6 +4,7 @@ const config = require('../config/config');
 const logger = require('../config/logger');
 const ApiError = require('../utils/ApiError');
 const { PRODUCT_TIMEZONE, isDateKeyBeforeToday } = require('../utils/productTime');
+const { hashIdempotencyKey } = require('../utils/idempotencyKey');
 const { withTransaction } = require('../utils/transaction');
 const {
   BOOKING_TRANSITIONS,
@@ -152,8 +153,9 @@ const auditBooking = (booking, action, actor, requestId, metadata = {}) =>
     .catch((error) => logger.warn(`Unable to write booking audit event: ${error.message}`));
 
 const createBooking = async (actor, payload, requestId, idempotencyKey = null) => {
-  if (idempotencyKey) {
-    const existing = await Booking.findOne({ user: actor.id, idempotencyKey });
+  const scopedIdempotencyKey = hashIdempotencyKey(idempotencyKey);
+  if (scopedIdempotencyKey) {
+    const existing = await Booking.findOne({ user: actor.id, idempotencyKey: scopedIdempotencyKey });
     if (existing) return populateBooking(Booking.findById(existing._id));
   }
 
@@ -249,7 +251,7 @@ const createBooking = async (actor, payload, requestId, idempotencyKey = null) =
               refundPercentage: config.booking.refundPercentage,
             },
             notes: payload.notes,
-            idempotencyKey: idempotencyKey || null,
+            idempotencyKey: scopedIdempotencyKey,
           },
         ],
         { session, ordered: true }
@@ -347,8 +349,8 @@ const createBooking = async (actor, payload, requestId, idempotencyKey = null) =
         });
       });
     }
-    if (idempotencyKey && error.code === 11000) {
-      const existing = await Booking.findOne({ user: actor.id, idempotencyKey });
+    if (scopedIdempotencyKey && error.code === 11000) {
+      const existing = await Booking.findOne({ user: actor.id, idempotencyKey: scopedIdempotencyKey });
       if (existing) return populateBooking(Booking.findById(existing._id));
     }
     throw error;

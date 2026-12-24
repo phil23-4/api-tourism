@@ -1,6 +1,7 @@
 // Utils
 const httpStatus = require('http-status');
 const ApiError = require('../utils/ApiError');
+const { hashIdempotencyKey } = require('../utils/idempotencyKey');
 
 // Models
 const { Review, ReviewReport, Tour, Attraction, Booking } = require('../models');
@@ -89,8 +90,9 @@ const ensureEligibleBooking = async ({ tour, attraction, user }) => {
  * @returns { Promise<review> }
  */
 const createReview = async (reviewBody, idempotencyKey = null) => {
-  if (idempotencyKey) {
-    const prior = await Review.findOne({ user: reviewBody.user, idempotencyKey });
+  const scopedIdempotencyKey = hashIdempotencyKey(idempotencyKey);
+  if (scopedIdempotencyKey) {
+    const prior = await Review.findOne({ user: reviewBody.user, idempotencyKey: scopedIdempotencyKey });
     if (prior) return prior;
   }
   // 1) Reject orphan reviews and ambiguous targets before touching the rating cache
@@ -110,10 +112,10 @@ const createReview = async (reviewBody, idempotencyKey = null) => {
   // 4) Create review
   let newReview;
   try {
-    newReview = await Review.create({ ...reviewBody, idempotencyKey: idempotencyKey || null });
+    newReview = await Review.create({ ...reviewBody, idempotencyKey: scopedIdempotencyKey });
   } catch (error) {
-    if (idempotencyKey && error.code === 11000) {
-      const prior = await Review.findOne({ user: reviewBody.user, idempotencyKey });
+    if (scopedIdempotencyKey && error.code === 11000) {
+      const prior = await Review.findOne({ user: reviewBody.user, idempotencyKey: scopedIdempotencyKey });
       if (prior) return prior;
     }
     throw error;

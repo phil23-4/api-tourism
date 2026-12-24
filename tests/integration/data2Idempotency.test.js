@@ -7,6 +7,7 @@ const { Booking, IdempotencyKey, Review, Tour } = require('../../src/models');
 const { userOne, insertUsers } = require('../fixtures/user.fixture');
 const { userOneAccessToken } = require('../fixtures/token.fixture');
 const idempotency = require('../../src/middlewares/idempotency');
+const { publicAccessLimiter } = require('../../src/middlewares/rateLimiter');
 
 setupTestDB();
 
@@ -142,7 +143,7 @@ describe('DATA-2 idempotency completion and domain dedupe', () => {
       req.id = 'data2-204-test';
       next();
     });
-    miniApp.post('/no-content', idempotency, (req, res) => {
+    miniApp.post('/no-content', publicAccessLimiter, idempotency, (req, res) => {
       res.status(httpStatus.NO_CONTENT).send();
     });
     const key = 'data2-204-key';

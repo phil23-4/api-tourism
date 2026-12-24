@@ -3,6 +3,7 @@ const httpStatus = require('http-status');
 const config = require('../config/config');
 const logger = require('../config/logger');
 const ApiError = require('../utils/ApiError');
+const { hashIdempotencyKey } = require('../utils/idempotencyKey');
 const { withTransaction } = require('../utils/transaction');
 const { Booking, PaymentDispute, Payout, PayoutAccount, PayoutAvailability, User } = require('../models');
 const softDeleteService = require('./softDelete.service');
@@ -115,8 +116,9 @@ const createPayout = async (actor, payload, requestId, idempotencyKey) => {
   if (!isAdmin(actor)) {
     throw new ApiError(httpStatus.FORBIDDEN, 'Only an admin can create a payout', true, '', 'FORBIDDEN');
   }
-  if (idempotencyKey) {
-    const prior = await Payout.findOne({ requestedBy: actor.id, idempotencyKey });
+  const scopedIdempotencyKey = hashIdempotencyKey(idempotencyKey);
+  if (scopedIdempotencyKey) {
+    const prior = await Payout.findOne({ requestedBy: actor.id, idempotencyKey: scopedIdempotencyKey });
     if (prior) return getOwnedPayout(actor, prior._id);
   }
 
@@ -226,8 +228,8 @@ const createPayout = async (actor, payload, requestId, idempotencyKey) => {
             referenceNote: payload.reference || null,
             notes: payload.notes || null,
             requestedBy: actor.id,
-            idempotencyKey: idempotencyKey || null,
-            metadata: { idempotencyKey: idempotencyKey || null },
+            idempotencyKey: scopedIdempotencyKey,
+            metadata: { idempotencyKey: scopedIdempotencyKey },
           },
         ],
         { session }
@@ -235,8 +237,8 @@ const createPayout = async (actor, payload, requestId, idempotencyKey) => {
       return created;
     });
   } catch (error) {
-    if (idempotencyKey && error.code === 11000) {
-      const prior = await Payout.findOne({ requestedBy: actor.id, idempotencyKey });
+    if (scopedIdempotencyKey && error.code === 11000) {
+      const prior = await Payout.findOne({ requestedBy: actor.id, idempotencyKey: scopedIdempotencyKey });
       if (prior) return getOwnedPayout(actor, prior._id);
     }
     throw error;
@@ -312,7 +314,7 @@ const createPayout = async (actor, payload, requestId, idempotencyKey) => {
   }
 
   const current = await Payout.findById(payout._id);
-  await audit('payout.created', current, actor, requestId, { idempotencyKey: idempotencyKey || null });
+  await audit('payout.created', current, actor, requestId, { idempotencyKey: scopedIdempotencyKey });
   return getOwnedPayout(actor, payout._id);
 };
 

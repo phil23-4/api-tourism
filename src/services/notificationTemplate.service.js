@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const validator = require('validator');
 const { NotificationTemplate } = require('../models');
 const ApiError = require('../utils/ApiError');
+const { hashIdempotencyKey } = require('../utils/idempotencyKey');
 const { interpolate } = require('./notifications/interpolation');
 const auditService = require('./audit.service');
 const notificationService = require('./notification.service');
@@ -213,7 +214,7 @@ const resendTemplate = async ({ templateId, recipient, payload = {}, actor, requ
     template: template.key,
     payload,
     dedupeKey: idempotencyKey
-      ? `template-resend:${template._id}:${actor.id}:${idempotencyKey}`
+      ? `template-resend:${template._id}:${actor.id}:${hashIdempotencyKey(idempotencyKey)}`
       : `template-resend:${template._id}:${crypto.randomUUID()}`,
     locale: template.locale,
     respectPreferences: false,

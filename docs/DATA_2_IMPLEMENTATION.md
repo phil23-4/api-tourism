@@ -57,10 +57,11 @@ Actor-scoped domain idempotency keys were added for high-impact retryable
 creates/resends:
 
 - `Booking`, `Review`, `Payment`, `Refund`, `Payout`, and `ExportJob` have
-  `idempotencyKey` fields and partial unique indexes scoped to their actor
-  (`user`, `requestedBy`, or `idempotencyActor`). Payment also persists
-  `idempotencyActor` so an admin paying for another customer is scoped to the
-  admin rather than the booking owner.
+  `idempotencyKey` fields (stored as a SHA-256 digest of the supplied key) and
+  partial unique indexes scoped to their actor (`user`, `requestedBy`, or
+  `idempotencyActor`). Payment also persists `idempotencyActor` so an admin
+  paying for another customer is scoped to the admin rather than the booking
+  owner.
 - Services look up the existing resource by that key before creating a new one
   and return it; duplicate-key races are converted to the existing resource
   result. The payment reconciliation path (`requires_reconciliation`) is not

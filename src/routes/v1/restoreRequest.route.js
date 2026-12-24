@@ -1,6 +1,7 @@
 const express = require('express');
 const auth = require('../../middlewares/auth');
 const validate = require('../../middlewares/validate');
+const { authenticatedApiLimiter } = require('../../middlewares/rateLimiter');
 const restoreRequestValidation = require('../../validations/restoreRequest.validation');
 const restoreRequestController = require('../../controllers/restoreRequest.controller');
 
@@ -9,7 +10,7 @@ const router = express.Router();
 router
   .route('/')
   .post(auth(), validate(restoreRequestValidation.create), restoreRequestController.create)
-  .get(auth('manageUsers'), validate(restoreRequestValidation.list), restoreRequestController.list);
+  .get(auth('manageUsers'), authenticatedApiLimiter, validate(restoreRequestValidation.list), restoreRequestController.list);
 
 router.get('/mine', auth(), validate(restoreRequestValidation.mine), restoreRequestController.listMine);
 

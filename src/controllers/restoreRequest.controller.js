@@ -5,6 +5,40 @@ const ApiError = require('../utils/ApiError');
 const { RestoreRequest } = require('../models');
 const { softDeleteService } = require('../services');
 
+const restoreStatus = (value) => {
+  switch (value) {
+    case 'pending':
+      return 'pending';
+    case 'approved':
+      return 'approved';
+    case 'rejected':
+      return 'rejected';
+    case 'cancelled':
+      return 'cancelled';
+    default:
+      return undefined;
+  }
+};
+
+const restoreResourceType = (value) => {
+  switch (value) {
+    case 'user':
+      return 'user';
+    case 'profile':
+      return 'profile';
+    case 'attraction':
+      return 'attraction';
+    case 'tour':
+      return 'tour';
+    case 'destination':
+      return 'destination';
+    case 'review':
+      return 'review';
+    default:
+      return undefined;
+  }
+};
+
 const create = catchAsync(async (req, res) => {
   const request = await softDeleteService.requestRestore({
     type: req.body.resourceType,
@@ -18,8 +52,10 @@ const create = catchAsync(async (req, res) => {
 
 const list = catchAsync(async (req, res) => {
   const filter = {};
-  if (req.query.status) filter.status = req.query.status;
-  if (req.query.resourceType) filter.resourceType = req.query.resourceType;
+  const status = restoreStatus(req.query.status);
+  if (status) filter.status = status;
+  const resourceType = restoreResourceType(req.query.resourceType);
+  if (resourceType) filter.resourceType = resourceType;
 
   const requests = await RestoreRequest.find(filter)
     .sort({ createdAt: -1, _id: -1 })

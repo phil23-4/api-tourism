@@ -5,6 +5,7 @@ const config = require('../config/config');
 const logger = require('../config/logger');
 const ApiError = require('../utils/ApiError');
 const { withTransaction } = require('../utils/transaction');
+const { hashIdempotencyKey } = require('../utils/idempotencyKey');
 const { isAmbiguousProviderError } = require('../utils/providerOutcome');
 const { Booking, DepositSchedule, Payment, Payout, Refund, User } = require('../models');
 const softDeleteService = require('./softDelete.service');
@@ -207,8 +208,9 @@ const completePaymentInitiation = async ({ payment, booking, result, actor, requ
 };
 
 const createPayment = async (actor, payload, requestId, idempotencyKey) => {
-  if (idempotencyKey) {
-    const prior = await Payment.findOne({ idempotencyActor: actor.id, idempotencyKey });
+  const scopedIdempotencyKey = hashIdempotencyKey(idempotencyKey);
+  if (scopedIdempotencyKey) {
+    const prior = await Payment.findOne({ idempotencyActor: actor.id, idempotencyKey: scopedIdempotencyKey });
     if (prior && prior.status !== 'requires_reconciliation') return { payment: prior, clientSecret: null };
   }
 
@@ -294,15 +296,15 @@ const createPayment = async (actor, payload, requestId, idempotencyKey) => {
         purpose,
         schedule: schedule ? schedule._id : null,
         captureMethod: provider === 'stripe' ? config.payments.stripe.captureMethod : 'automatic',
-        idempotencyKey: idempotencyKey || null,
-        idempotencyActor: idempotencyKey ? actor.id : null,
+        idempotencyKey: scopedIdempotencyKey,
+        idempotencyActor: scopedIdempotencyKey ? actor.id : null,
         providerIdempotencyKey: provider === 'stripe' ? `payment-intent:${paymentId}` : null,
         metadata: { returnUrl: payload.returnUrl || null, phone: payload.phone || null },
       });
     } catch (error) {
       if (error.code === 11000) {
-        if (idempotencyKey) {
-          const prior = await Payment.findOne({ idempotencyActor: actor.id, idempotencyKey });
+        if (scopedIdempotencyKey) {
+          const prior = await Payment.findOne({ idempotencyActor: actor.id, idempotencyKey: scopedIdempotencyKey });
           if (prior) return { payment: prior, clientSecret: null };
         }
         throw new ApiError(
@@ -1400,8 +1402,9 @@ const createRefund = async (actor, paymentId, payload, requestId, idempotencyKey
   if (!isAdmin(actor)) {
     throw new ApiError(httpStatus.FORBIDDEN, 'Only an admin can refund a payment', true, '', 'FORBIDDEN');
   }
-  if (idempotencyKey) {
-    const prior = await Refund.findOne({ requestedBy: actor.id, idempotencyKey });
+  const scopedIdempotencyKey = hashIdempotencyKey(idempotencyKey);
+  if (scopedIdempotencyKey) {
+    const prior = await Refund.findOne({ requestedBy: actor.id, idempotencyKey: scopedIdempotencyKey });
     if (prior) return prior;
   }
   const payment = await Payment.findById(paymentId);
@@ -1433,11 +1436,11 @@ const createRefund = async (actor, paymentId, payload, requestId, idempotencyKey
       overridePolicy: Boolean(payload.overridePolicy),
       actor,
       requestId,
-      idempotencyKey,
+      idempotencyKey: scopedIdempotencyKey,
     });
   } catch (error) {
-    if (idempotencyKey && error.code === 11000) {
-      const prior = await Refund.findOne({ requestedBy: actor.id, idempotencyKey });
+    if (scopedIdempotencyKey && error.code === 11000) {
+      const prior = await Refund.findOne({ requestedBy: actor.id, idempotencyKey: scopedIdempotencyKey });
       if (prior) return prior;
     }
     throw error;

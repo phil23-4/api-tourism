@@ -6,6 +6,7 @@ const config = require('../config/config');
 const { ExportJob } = require('../models');
 const ApiError = require('../utils/ApiError');
 const logger = require('../config/logger');
+const { hashIdempotencyKey } = require('../utils/idempotencyKey');
 const auditService = require('./audit.service');
 const roleService = require('./role.service');
 const { requireExporter, getExporter, listExporters } = require('./exports/registry');
@@ -50,8 +51,9 @@ const validateFilters = (exporter, filters) => {
 
 const createExport = async ({ kind, format = 'csv', filters = {}, actor, requestId = null, idempotencyKey = null }) => {
   const requestedBy = actor._id || actor.id;
-  if (idempotencyKey) {
-    const prior = await ExportJob.findOne({ requestedBy, idempotencyKey });
+  const scopedIdempotencyKey = hashIdempotencyKey(idempotencyKey);
+  if (scopedIdempotencyKey) {
+    const prior = await ExportJob.findOne({ requestedBy, idempotencyKey: scopedIdempotencyKey });
     if (prior) return prior;
   }
   const exporter = requireExporter(kind);
@@ -74,11 +76,11 @@ const createExport = async ({ kind, format = 'csv', filters = {}, actor, request
       filters: safeFilters,
       requestedBy,
       requestId,
-      idempotencyKey: idempotencyKey || null,
+      idempotencyKey: scopedIdempotencyKey,
     });
   } catch (error) {
-    if (idempotencyKey && error.code === 11000) {
-      const prior = await ExportJob.findOne({ requestedBy, idempotencyKey });
+    if (scopedIdempotencyKey && error.code === 11000) {
+      const prior = await ExportJob.findOne({ requestedBy, idempotencyKey: scopedIdempotencyKey });
       if (prior) return prior;
     }
     throw error;

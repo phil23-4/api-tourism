@@ -517,7 +517,8 @@ Design points:
   outcomes are never auto-rerun, 204 responses are retained, and a completion
   persistence failure returns `IDEMPOTENCY_COMPLETION_FAILED`. Core creates and
   resends also persist actor-scoped domain keys (booking/review/payment/refund/
-  payout/export unique indexes; template resend stable notification dedupe key).
+  payout/export unique indexes; keys are stored as SHA-256 digests; template
+  resend stable notification dedupe key).
 
 ## Booking lifecycle
 

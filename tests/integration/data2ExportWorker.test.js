@@ -37,7 +37,7 @@ describe('DATA-2 export worker leases and cleanup', () => {
       idempotencyKey: 'data2-export-key-1',
     });
     expect(second._id.toString()).toBe(first._id.toString());
-    expect(await ExportJob.countDocuments({ requestedBy: admin._id, idempotencyKey: 'data2-export-key-1' })).toBe(1);
+    expect(await ExportJob.countDocuments({ requestedBy: admin._id, idempotencyKey: { $type: 'string' } })).toBe(1);
   });
 
   test('a stale processing lease is reclaimed and the previous GridFS file is removed', async () => {
