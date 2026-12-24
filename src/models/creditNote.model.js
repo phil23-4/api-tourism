@@ -13,6 +13,8 @@ const creditNoteSchema = new Schema(
     amountMinor: { type: Number, required: true, min: 1 },
     reason: { type: String, trim: true, maxlength: 500, required: true },
     status: { type: String, enum: ['issued', 'void'], default: 'issued', index: true },
+    source: { type: String, enum: ['manual', 'refund'], default: 'manual', index: true },
+    refund: { type: Schema.Types.ObjectId, ref: 'Refund', default: null },
     issuedAt: { type: Date, default: Date.now },
     voidedAt: { type: Date, default: null },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
@@ -22,6 +24,10 @@ const creditNoteSchema = new Schema(
 
 creditNoteSchema.plugin(toJSON);
 creditNoteSchema.plugin(paginate);
+creditNoteSchema.index(
+  { refund: 1 },
+  { unique: true, partialFilterExpression: { refund: { $type: 'objectId' } }, name: 'credit_note_refund_unique' }
+);
 
 const CreditNote = mongoose.model('CreditNote', creditNoteSchema);
 module.exports = CreditNote;

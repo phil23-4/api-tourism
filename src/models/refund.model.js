@@ -21,6 +21,7 @@ const refundSchema = new Schema(
     reason: { type: String, trim: true, maxlength: 500, default: null },
     overridePolicy: { type: Boolean, default: false },
     manual: { type: Boolean, default: false },
+    evidenceReference: { type: String, trim: true, maxlength: 500, default: null },
     providerRefundId: { type: String, default: null, index: true },
     providerStatus: { type: String, default: null },
     failureCode: { type: String, default: null },

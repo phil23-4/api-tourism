@@ -156,6 +156,7 @@ MongoDB lock, so overlapping runs of those are safe.
 | Index migration | `NODE_ENV=production node scripts/migrate-indexes.js` | Once per schema release (see checklist) |
 | Backfill `createdBy` | `NODE_ENV=production node scripts/backfill-created-by.js <adminUserId>` | One-off after legacy import |
 | Backfill author snapshots | `NODE_ENV=production node scripts/backfill-author-snapshots.js` | One-off after upgrading from a version without snapshots |
+| Backfill refund allocations | `NODE_ENV=production yarn migrate:refunds` | Once before enabling FIN-2 code on a database with existing refunds |
 | Expire booking holds | `NODE_ENV=production node scripts/expire-booking-holds.js` | Every minute (or every 5 minutes) |
 | Check booking capacity invariants | `NODE_ENV=production node scripts/check-booking-capacity.js` | Daily, and after a failed booking transition |
 | Send notification outbox | `NODE_ENV=production node scripts/send-notifications.js` | Every minute, or as a supervised worker |
@@ -278,7 +279,8 @@ set in the environment.
    - Status polling sends an empty POST to the poll URL, as Paynow documents.
 4. Paynow has no refund API. Refunds created for Paynow payments return
    `status: pending`, `manual: true`; settle the customer out of band and call
-   `POST /v1/refunds/<refundId>/complete` so the ledger and booking totals update.
+   `POST /v1/refunds/<refundId>/complete` with an `evidenceReference` so the
+   reservation, ledger, booking totals, and invoice credit update.
 5. Paynow test-mode integration IDs reject an `authemail` value that differs from
    the merchant's registered email address. The API sends the booking user's
    email as `authemail`, so use live credentials for customer traffic or test
@@ -315,6 +317,9 @@ set in the environment.
    indexes, repairs partial tour locations, and builds the current indexes.
    Startup also awaits `model.init()`, but the migration is required to drop
    legacy indexes.
+   Then run `NODE_ENV=production yarn migrate:refunds` if the database contains
+   refunds created before FIN-2 so payment reservations and booking allocations
+   match the existing `refunds` collection.
 6. **Deploy** with PM2 or Docker. Confirm the process reaches "Database indexes
    ready" and "Listening on port". The `Container Security` workflow builds and
    scans the image and publishes a CycloneDX SBOM; review scan findings before
@@ -471,7 +476,7 @@ against production directly.
 | Payment stuck in `requires_action`/`processing` | Webhook missed or customer abandoned checkout | Call `POST /v1/payments/:id/sync`; stale payments are handled by `scripts/reconcile-payments.js` |
 | Payment remains `requires_capture` | Stripe capture is manual and no one captured | Admin calls `POST /v1/payments/:id/capture` or cancel and retry |
 | Webhook returns `400 PAYMENT_WEBHOOK_INVALID_SIGNATURE` | Wrong secret, proxy rewrote the body, or wrong raw-body mount | Verify provider secret and that the raw route is before JSON parsing |
-| Paynow refund stays `pending` | Paynow has no automated refund API | Settle manually, then `POST /v1/refunds/:id/complete` |
+| Paynow refund stays `pending` | Paynow has no automated refund API | Settle manually, then `POST /v1/refunds/:id/complete` with `{ "evidenceReference": "..." }` |
 | Payout returns `409 PAYOUT_INSUFFICIENT_BALANCE` | Ledger balance is committed to charges/refunds/pending payouts | Review `GET /v1/payments/ledger`; settle or reduce the payout |
 | Job says "Another … run is active; skipping" | Lock held by another run | Wait for it to finish or for the 15-minute TTL |
 | Uploads return 400/413/415 | File too large, too many files, or unsupported content | Check 5 MB/9-file limits and allowed formats |

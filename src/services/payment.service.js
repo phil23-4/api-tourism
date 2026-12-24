@@ -4,6 +4,7 @@ const httpStatus = require('http-status');
 const config = require('../config/config');
 const logger = require('../config/logger');
 const ApiError = require('../utils/ApiError');
+const { withTransaction } = require('../utils/transaction');
 const { Booking, DepositSchedule, Payment, Refund, User } = require('../models');
 const softDeleteService = require('./softDelete.service');
 const ledgerService = require('./ledger.service');
@@ -734,124 +735,435 @@ const cancelActivePaymentsForBooking = async (booking, actor, requestId) => {
 
 const refundableAmount = (payment) => {
   const received = payment.receivedAmountMinor || payment.amountMinor;
-  return Math.max(0, received - payment.refundedAmountMinor);
+  return Math.max(0, received - (payment.refundedAmountMinor || 0) - (payment.reservedRefundMinor || 0));
 };
 
-const assertRefundPolicy = async (payment, amountMinor, overridePolicy) => {
-  if (!REFUNDABLE_STATUSES.includes(payment.status)) {
-    throw new ApiError(httpStatus.CONFLICT, 'Payment is not refundable', true, '', 'PAYMENT_NOT_REFUNDABLE');
-  }
-  const remaining = refundableAmount(payment);
-  if (amountMinor < 1 || amountMinor > remaining) {
-    throw new ApiError(
-      httpStatus.CONFLICT,
-      `Refund must be between 1 and ${remaining} minor units`,
-      true,
-      '',
-      'REFUND_EXCEEDS_PAYMENT'
-    );
-  }
-  const booking = await Booking.findById(payment.booking);
-  if (booking && booking.status === 'cancelled' && !overridePolicy) {
-    const policyRemaining = Math.max(0, (booking.refundAmountMinor || 0) - payment.refundedAmountMinor);
-    if (policyRemaining < 1) {
-      throw new ApiError(
-        httpStatus.CONFLICT,
-        'The cancellation policy does not allow a refund for this booking',
-        true,
-        '',
-        'REFUND_NOT_ALLOWED_BY_POLICY'
-      );
-    }
-    if (amountMinor > policyRemaining) {
-      throw new ApiError(
-        httpStatus.CONFLICT,
-        `Refund exceeds the policy amount of ${policyRemaining} minor units`,
-        true,
-        '',
-        'REFUND_EXCEEDS_POLICY'
-      );
-    }
-  }
-};
-
-const completeRefund = async (refund, details, actor, requestId) => {
-  const updated = await Refund.findOneAndUpdate(
-    { _id: refund._id, status: { $ne: 'succeeded' } },
+const refreshBookingRefundState = async ({ bookingId, session }) => {
+  const booking = await Booking.findById(bookingId).session(session);
+  if (!booking) return null;
+  const paymentTotals = await Payment.aggregate([
     {
-      $set: {
-        status: 'succeeded',
-        providerRefundId: (details && details.providerRefundId) || refund.providerRefundId,
-        providerStatus: (details && details.providerStatus) || 'succeeded',
-        processedAt: new Date(),
-        failureCode: null,
-        failureMessage: null,
+      $match: {
+        booking: bookingId,
+        status: { $in: ['succeeded', 'partially_refunded', 'refunded'] },
       },
     },
-    { returnDocument: 'after' }
-  );
-  if (!updated) return Refund.findById(refund._id);
+    {
+      $group: {
+        _id: null,
+        received: { $sum: { $ifNull: ['$receivedAmountMinor', '$amountMinor'] } },
+      },
+    },
+  ]).session(session);
+  const refunds = await Refund.find({ booking: bookingId }).select('amountMinor status').session(session).lean();
+  const pendingRefund = refunds
+    .filter((refund) => refund.status === 'pending')
+    .reduce((sum, refund) => sum + refund.amountMinor, 0);
+  const succeededRefund = refunds
+    .filter((refund) => refund.status === 'succeeded')
+    .reduce((sum, refund) => sum + refund.amountMinor, 0);
+  const hasFailedRefund = refunds.some((refund) => refund.status === 'failed');
+  const paymentTotal = paymentTotals[0] || { received: 0 };
+  const { received: totalReceived } = paymentTotal;
 
-  // Increment atomically so two partial refunds completing at the same time
-  // cannot overwrite each other's totals.
-  const payment = await Payment.findByIdAndUpdate(
-    updated.payment,
-    { $inc: { refundedAmountMinor: updated.amountMinor } },
-    { returnDocument: 'after' }
-  );
-  if (!payment) return updated;
+  let { paymentStatus } = booking;
+  if (totalReceived > 0) {
+    if (succeededRefund >= totalReceived) {
+      paymentStatus = 'refunded';
+    } else if (succeededRefund > 0) {
+      paymentStatus = 'partially_refunded';
+    } else {
+      const dueMinor = bookingAmountDue(booking);
+      const hasSchedule = await DepositSchedule.exists({
+        booking: booking._id,
+        status: { $in: ['pending_deposit', 'deposit_paid', 'completed'] },
+      }).session(session);
+      if (totalReceived >= dueMinor) paymentStatus = 'paid';
+      else if (hasSchedule && totalReceived > 0) paymentStatus = 'deposit_paid';
+      else if (totalReceived > 0) paymentStatus = 'requires_payment';
+    }
+  }
 
-  const fullyRefunded = payment.refundedAmountMinor >= (payment.receivedAmountMinor || payment.amountMinor);
-  payment.status = fullyRefunded ? 'refunded' : 'partially_refunded';
-  payment.active = false;
-  if (fullyRefunded) payment.refundedAt = new Date();
-  await payment.save();
+  let refundStatus = 'none';
+  if (pendingRefund > 0) {
+    refundStatus = 'pending';
+  } else if (['cancelled', 'no-show'].includes(booking.status) && (booking.refundAmountMinor || 0) > 0) {
+    if (succeededRefund >= booking.refundAmountMinor) refundStatus = 'refunded';
+    else if (hasFailedRefund) refundStatus = 'failed';
+    else refundStatus = 'pending';
+  } else if (succeededRefund > 0) {
+    refundStatus = 'refunded';
+  } else if (hasFailedRefund) {
+    refundStatus = 'failed';
+  }
 
-  await ledgerService.recordRefund(updated, actor);
-  await audit('payment.refunded', 'payment', payment._id, actor, requestId, {
-    refund: updated._id,
-    amountMinor: updated.amountMinor,
-    fullyRefunded,
-  });
-  await audit('refund.completed', 'refund', updated._id, actor, requestId, {
-    payment: payment._id,
-    amountMinor: updated.amountMinor,
-  });
-
-  const refundedFields = {
-    paymentStatus: fullyRefunded ? 'refunded' : 'partially_refunded',
-    refundStatus: fullyRefunded ? 'refunded' : 'pending',
-    ...(fullyRefunded && { refundedAt: new Date() }),
+  const update = {
+    paymentStatus,
+    refundStatus,
+    refundAllocatedMinor: pendingRefund + succeededRefund,
   };
-  await Booking.updateOne({ _id: updated.booking }, { $set: refundedFields });
+  if (refundStatus === 'refunded' && !booking.refundedAt) update.refundedAt = new Date();
+  return Booking.findOneAndUpdate({ _id: bookingId }, { $set: update }, { session, returnDocument: 'after' });
+};
+
+const reserveRefundForPayment = async ({
+  paymentId,
+  amountMinor,
+  reason,
+  trigger = 'operator',
+  overridePolicy = false,
+  actor = null,
+  requestId = null,
+  extra = {},
+}) => {
+  if (!Number.isInteger(amountMinor) || amountMinor < 1) {
+    throw new ApiError(httpStatus.CONFLICT, 'Refund amount must be a positive integer', true, '', 'REFUND_INVALID_AMOUNT');
+  }
+
+  return withTransaction(async (session) => {
+    const payment = await Payment.findById(paymentId).session(session);
+    if (!payment) throw new ApiError(httpStatus.NOT_FOUND, 'Payment not found', true, '', 'PAYMENT_NOT_FOUND');
+    if (!REFUNDABLE_STATUSES.includes(payment.status)) {
+      throw new ApiError(httpStatus.CONFLICT, 'Payment is not refundable', true, '', 'PAYMENT_NOT_REFUNDABLE');
+    }
+    const available = refundableAmount(payment);
+    if (amountMinor > available) {
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        `Refund must be between 1 and ${available} minor units`,
+        true,
+        '',
+        'REFUND_EXCEEDS_PAYMENT'
+      );
+    }
+
+    const booking = await Booking.findById(payment.booking).session(session);
+    if (booking && booking.status === 'cancelled' && !overridePolicy) {
+      const policyRemaining = Math.max(0, (booking.refundAmountMinor || 0) - (booking.refundAllocatedMinor || 0));
+      if (policyRemaining < 1) {
+        throw new ApiError(
+          httpStatus.CONFLICT,
+          'The cancellation policy does not allow a refund for this booking',
+          true,
+          '',
+          'REFUND_NOT_ALLOWED_BY_POLICY'
+        );
+      }
+      if (amountMinor > policyRemaining) {
+        throw new ApiError(
+          httpStatus.CONFLICT,
+          `Refund exceeds the policy amount of ${policyRemaining} minor units`,
+          true,
+          '',
+          'REFUND_EXCEEDS_POLICY'
+        );
+      }
+    }
+
+    const reservedPayment = await Payment.findOneAndUpdate(
+      {
+        _id: payment._id,
+        status: { $in: REFUNDABLE_STATUSES },
+        $expr: {
+          $gte: [
+            {
+              $subtract: [
+                { $ifNull: ['$receivedAmountMinor', '$amountMinor'] },
+                { $add: [{ $ifNull: ['$refundedAmountMinor', 0] }, { $ifNull: ['$reservedRefundMinor', 0] }] },
+              ],
+            },
+            amountMinor,
+          ],
+        },
+      },
+      { $inc: { reservedRefundMinor: amountMinor } },
+      { session, returnDocument: 'after' }
+    );
+    if (!reservedPayment) {
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        'Refund exceeds the remaining refundable amount',
+        true,
+        '',
+        'REFUND_EXCEEDS_PAYMENT'
+      );
+    }
+
+    if (booking) {
+      if (booking.status === 'cancelled' && !overridePolicy) {
+        const allocated = await Booking.findOneAndUpdate(
+          {
+            _id: booking._id,
+            $expr: {
+              $gte: [
+                {
+                  $subtract: [{ $ifNull: ['$refundAmountMinor', 0] }, { $ifNull: ['$refundAllocatedMinor', 0] }],
+                },
+                amountMinor,
+              ],
+            },
+          },
+          { $inc: { refundAllocatedMinor: amountMinor } },
+          { session, returnDocument: 'after' }
+        );
+        if (!allocated) {
+          throw new ApiError(
+            httpStatus.CONFLICT,
+            'Refund exceeds the remaining cancellation-policy amount',
+            true,
+            '',
+            'REFUND_EXCEEDS_POLICY'
+          );
+        }
+      } else {
+        const allocated = await Booking.updateOne(
+          { _id: booking._id },
+          { $inc: { refundAllocatedMinor: amountMinor } },
+          { session }
+        );
+        if (!allocated.matchedCount) throw new Error(`Booking ${booking._id} not found while reserving refund`);
+      }
+    }
+
+    const refundId = new mongoose.Types.ObjectId();
+    const [refund] = await Refund.create(
+      [
+        {
+          _id: refundId,
+          reference: `REF-${refundId.toHexString().slice(-12).toUpperCase()}`,
+          payment: payment._id,
+          booking: payment.booking,
+          user: payment.user,
+          provider: payment.provider,
+          currency: payment.currency,
+          amountMinor,
+          status: 'pending',
+          trigger,
+          reason: reason || null,
+          overridePolicy,
+          requestedBy: actor ? actor._id || actor.id : null,
+          metadata: requestId ? { requestId } : {},
+          ...extra,
+        },
+      ],
+      { session }
+    );
+
+    await refreshBookingRefundState({ bookingId: payment.booking, session });
+    return refund;
+  });
+};
+
+const completeRefund = async (refund, details = {}, actor, requestId, options = {}) => {
+  const providerVerified = Boolean(options.providerVerified);
+  const evidenceReference = options.evidenceReference ? String(options.evidenceReference).trim() : null;
+
+  const outcome = await withTransaction(async (session) => {
+    const current = await Refund.findById(refund._id).session(session);
+    if (!current) throw new ApiError(httpStatus.NOT_FOUND, 'Refund not found', true, '', 'REFUND_NOT_FOUND');
+    if (current.status === 'succeeded') return { refund: current, alreadyCompleted: true };
+
+    if (!providerVerified) {
+      if (!current.manual || current.provider === 'stripe') {
+        throw new ApiError(
+          httpStatus.CONFLICT,
+          'Only pending manual or Paynow refunds can be completed by an operator',
+          true,
+          '',
+          'REFUND_MANUAL_ONLY'
+        );
+      }
+      if (!evidenceReference) {
+        throw new ApiError(
+          httpStatus.BAD_REQUEST,
+          'A payment or bank evidence reference is required to complete a manual refund',
+          true,
+          '',
+          'REFUND_EVIDENCE_REQUIRED'
+        );
+      }
+      if (current.status !== 'pending') {
+        throw new ApiError(
+          httpStatus.CONFLICT,
+          `Refund cannot be completed from ${current.status}`,
+          true,
+          '',
+          'REFUND_INVALID_TRANSITION'
+        );
+      }
+    } else if (!['pending', 'failed'].includes(current.status)) {
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        `Refund cannot be completed from ${current.status}`,
+        true,
+        '',
+        'REFUND_INVALID_TRANSITION'
+      );
+    }
+
+    const allowedStatuses = providerVerified ? ['pending', 'failed'] : ['pending'];
+    const completionFields = {
+      status: 'succeeded',
+      providerStatus: (details && details.providerStatus) || 'succeeded',
+      processedAt: new Date(),
+      failureCode: null,
+      failureMessage: null,
+    };
+    if (details && details.providerRefundId) completionFields.providerRefundId = details.providerRefundId;
+    if (evidenceReference) completionFields.evidenceReference = evidenceReference;
+
+    const updated = await Refund.findOneAndUpdate(
+      { _id: current._id, status: { $in: allowedStatuses } },
+      { $set: completionFields },
+      { session, returnDocument: 'after' }
+    );
+    if (!updated) {
+      const latest = await Refund.findById(current._id).session(session);
+      if (latest && latest.status === 'succeeded') return { refund: latest, alreadyCompleted: true };
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        `Refund cannot be completed from ${current.status}`,
+        true,
+        '',
+        'REFUND_INVALID_TRANSITION'
+      );
+    }
+
+    let payment = await Payment.findOneAndUpdate(
+      {
+        _id: updated.payment,
+        status: { $in: REFUNDABLE_STATUSES },
+        reservedRefundMinor: { $gte: updated.amountMinor },
+        $expr: {
+          $lte: [
+            { $add: [{ $ifNull: ['$refundedAmountMinor', 0] }, updated.amountMinor] },
+            { $ifNull: ['$receivedAmountMinor', '$amountMinor'] },
+          ],
+        },
+      },
+      {
+        $inc: { refundedAmountMinor: updated.amountMinor, reservedRefundMinor: -updated.amountMinor },
+      },
+      { session, returnDocument: 'after' }
+    );
+    if (!payment) {
+      // Legacy refunds created before reservation tracking, or a verified late
+      // success after a failed attempt, may not hold a reservation. Still allow
+      // completion only when total refunded + reserved + this amount fits.
+      payment = await Payment.findOneAndUpdate(
+        {
+          _id: updated.payment,
+          status: { $in: REFUNDABLE_STATUSES },
+          $expr: {
+            $lte: [
+              {
+                $add: [
+                  { $ifNull: ['$refundedAmountMinor', 0] },
+                  { $ifNull: ['$reservedRefundMinor', 0] },
+                  updated.amountMinor,
+                ],
+              },
+              { $ifNull: ['$receivedAmountMinor', '$amountMinor'] },
+            ],
+          },
+        },
+        { $inc: { refundedAmountMinor: updated.amountMinor } },
+        { session, returnDocument: 'after' }
+      );
+    }
+    if (!payment) {
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        'Refund cannot be claimed against the payment reservation',
+        true,
+        '',
+        'REFUND_RESERVATION_INVALID'
+      );
+    }
+
+    const received = payment.receivedAmountMinor || payment.amountMinor;
+    const fullyRefunded = payment.refundedAmountMinor >= received;
+    payment.status = fullyRefunded ? 'refunded' : 'partially_refunded';
+    payment.active = false;
+    if (fullyRefunded) payment.refundedAt = payment.refundedAt || new Date();
+    await payment.save({ session });
+
+    await refreshBookingRefundState({ bookingId: payment.booking, session });
+    const creditNote = await invoiceService.applyCompletedRefund({ refund: updated, actor, session });
+    return { refund: updated, payment, creditNote, fullyRefunded, alreadyCompleted: false };
+  });
+
+  if (outcome.alreadyCompleted) return outcome.refund;
+
+  await ledgerService.recordRefund(outcome.refund, actor);
+  await audit('payment.refunded', 'payment', outcome.payment._id, actor, requestId, {
+    refund: outcome.refund._id,
+    amountMinor: outcome.refund.amountMinor,
+    fullyRefunded: outcome.fullyRefunded,
+  });
+  await audit('refund.completed', 'refund', outcome.refund._id, actor, requestId, {
+    payment: outcome.payment._id,
+    amountMinor: outcome.refund.amountMinor,
+  });
+  if (outcome.creditNote) {
+    await audit('credit_note.issued', 'credit_note', outcome.creditNote._id, actor, requestId, {
+      creditNoteNumber: outcome.creditNote.creditNoteNumber,
+      invoice: outcome.creditNote.invoice,
+      amountMinor: outcome.creditNote.amountMinor,
+      currency: outcome.creditNote.currency,
+      source: 'refund',
+      refund: outcome.refund._id,
+    });
+  }
   await notificationService
-    .enqueueRefundNotification(updated._id)
+    .enqueueRefundNotification(outcome.refund._id)
     .catch((error) => logger.warn(`Unable to enqueue refund notification: ${error.message}`));
 
-  return updated;
+  return outcome.refund;
 };
 
-const failRefund = async (refund, details, actor, requestId) => {
-  const updated = await Refund.findOneAndUpdate(
-    { _id: refund._id, status: 'pending' },
-    {
-      $set: {
-        status: 'failed',
-        providerStatus: (details && details.providerStatus) || 'failed',
-        failureCode: (details && details.failureCode) || 'REFUND_FAILED',
-        failureMessage: (details && details.failureMessage) || 'The refund could not be processed',
-        processedAt: new Date(),
+const failRefund = async (refund, details = {}, actor, requestId) => {
+  const outcome = await withTransaction(async (session) => {
+    const current = await Refund.findById(refund._id).session(session);
+    if (!current) throw new ApiError(httpStatus.NOT_FOUND, 'Refund not found', true, '', 'REFUND_NOT_FOUND');
+    if (['failed', 'succeeded'].includes(current.status)) return { refund: current, changed: false };
+
+    const updated = await Refund.findOneAndUpdate(
+      { _id: refund._id, status: 'pending' },
+      {
+        $set: {
+          status: 'failed',
+          providerStatus: (details && details.providerStatus) || 'failed',
+          failureCode: (details && details.failureCode) || 'REFUND_FAILED',
+          failureMessage: (details && details.failureMessage) || 'The refund could not be processed',
+          processedAt: new Date(),
+        },
       },
-    },
-    { returnDocument: 'after' }
-  );
-  if (!updated) return Refund.findById(refund._id);
-  await audit('refund.failed', 'refund', updated._id, actor, requestId, {
-    payment: updated.payment,
-    amountMinor: updated.amountMinor,
+      { session, returnDocument: 'after' }
+    );
+    if (!updated) {
+      return { refund: await Refund.findById(refund._id).session(session), changed: false };
+    }
+
+    const reserved = await Payment.findOneAndUpdate(
+      { _id: updated.payment, reservedRefundMinor: { $gte: updated.amountMinor } },
+      { $inc: { reservedRefundMinor: -updated.amountMinor } },
+      { session, returnDocument: 'after' }
+    );
+    if (!reserved) {
+      logger.warn(`No refund reservation found to release for refund ${updated.reference}`);
+    }
+    await refreshBookingRefundState({ bookingId: updated.booking, session });
+    return { refund: updated, changed: true };
   });
-  await Booking.updateOne({ _id: updated.booking }, { $set: { refundStatus: 'failed' } });
-  return updated;
+
+  if (outcome.changed) {
+    await audit('refund.failed', 'refund', outcome.refund._id, actor, requestId, {
+      payment: outcome.refund.payment,
+      amountMinor: outcome.refund.amountMinor,
+    });
+  }
+  return outcome.refund;
 };
 
 const executeRefund = async (refund, payment, actor, requestId) => {
@@ -863,7 +1175,7 @@ const executeRefund = async (refund, payment, actor, requestId) => {
         amountMinor: refund.amountMinor,
       });
       if (result.status === 'succeeded') {
-        return completeRefund(refund, result, actor, requestId);
+        return completeRefund(refund, result, actor, requestId, { providerVerified: true });
       }
       if (result.status === 'failed') {
         await failRefund(refund, result, actor, requestId);
@@ -901,22 +1213,14 @@ const executeRefund = async (refund, payment, actor, requestId) => {
 const createRefundForPayment = async (payment, options) => {
   const { amountMinor, reason, trigger = 'operator', overridePolicy = false, actor = null, requestId = null } = options;
 
-  const refundId = new mongoose.Types.ObjectId();
-  const refund = await Refund.create({
-    _id: refundId,
-    reference: `REF-${refundId.toHexString().slice(-12).toUpperCase()}`,
-    payment: payment._id,
-    booking: payment.booking,
-    user: payment.user,
-    provider: payment.provider,
-    currency: payment.currency,
+  const refund = await reserveRefundForPayment({
+    paymentId: payment._id,
     amountMinor,
-    status: 'pending',
+    reason,
     trigger,
-    reason: reason || null,
     overridePolicy,
-    requestedBy: actor ? actor.id : null,
-    metadata: {},
+    actor,
+    requestId,
   });
 
   await audit('refund.created', 'refund', refund._id, actor, requestId, {
@@ -925,7 +1229,8 @@ const createRefundForPayment = async (payment, options) => {
     trigger,
   });
 
-  return executeRefund(refund, payment, actor, requestId);
+  const freshPayment = await Payment.findById(refund.payment);
+  return executeRefund(refund, freshPayment, actor, requestId);
 };
 
 const createRefund = async (actor, paymentId, payload, requestId) => {
@@ -939,7 +1244,7 @@ const createRefund = async (actor, paymentId, payload, requestId) => {
   if (!payload.amountMinor && !payload.overridePolicy) {
     const booking = await Booking.findById(payment.booking);
     if (booking && booking.status === 'cancelled') {
-      const policyRemaining = Math.max(0, (booking.refundAmountMinor || 0) - payment.refundedAmountMinor);
+      const policyRemaining = Math.max(0, (booking.refundAmountMinor || 0) - (booking.refundAllocatedMinor || 0));
       amountMinor = Math.min(amountMinor, policyRemaining);
     }
   }
@@ -952,7 +1257,6 @@ const createRefund = async (actor, paymentId, payload, requestId) => {
       'REFUND_NOT_ALLOWED_BY_POLICY'
     );
   }
-  await assertRefundPolicy(payment, amountMinor, Boolean(payload.overridePolicy));
 
   return createRefundForPayment(payment, {
     amountMinor,
@@ -973,8 +1277,8 @@ const refundForCancellation = async (booking, actor, requestId) => {
     booking: booking._id,
     status: { $in: ['pending', 'succeeded'] },
   });
-  const alreadyAllocated = existingRefunds.reduce((sum, refund) => sum + refund.amountMinor, 0);
-  let remaining = Math.max(0, (booking.refundAmountMinor || 0) - alreadyAllocated);
+  const currentBooking = await Booking.findById(booking._id).select('refundAmountMinor refundAllocatedMinor').lean();
+  let remaining = Math.max(0, (currentBooking.refundAmountMinor || 0) - (currentBooking.refundAllocatedMinor || 0));
   if (remaining < 1) {
     return existingRefunds.find((refund) => refund.trigger === 'cancellation') || existingRefunds[0] || null;
   }
@@ -989,7 +1293,7 @@ const refundForCancellation = async (booking, actor, requestId) => {
           amountMinor,
           reason: booking.cancellationReason || 'Booking cancelled',
           trigger: 'cancellation',
-          overridePolicy: true,
+          overridePolicy: false,
           actor,
           requestId,
         });
@@ -1012,7 +1316,7 @@ const recordExternalRefund = async (payment, details, requestId) => {
     const existing = await Refund.findOne({ provider: payment.provider, providerRefundId });
     if (existing) {
       if (existing.status !== 'succeeded') {
-        return completeRefund(existing, { providerRefundId, providerStatus }, null, requestId);
+        return completeRefund(existing, { providerRefundId, providerStatus }, null, requestId, { providerVerified: true });
       }
       return existing;
     }
@@ -1021,43 +1325,37 @@ const recordExternalRefund = async (payment, details, requestId) => {
   const delta = Math.max(0, (amountMinor || payment.refundedAmountMinor) - payment.refundedAmountMinor);
   if (delta < 1) return null;
 
-  const refundId = new mongoose.Types.ObjectId();
-  const refund = await Refund.create({
-    _id: refundId,
-    reference: `REF-${refundId.toHexString().slice(-12).toUpperCase()}`,
-    payment: payment._id,
-    booking: payment.booking,
-    user: payment.user,
-    provider: payment.provider,
-    currency: payment.currency,
+  const refund = await reserveRefundForPayment({
+    paymentId: payment._id,
     amountMinor: delta,
-    status: 'pending',
-    trigger: 'chargeback',
     reason: reason || 'Refund reported by the payment provider',
-    providerRefundId,
-    providerStatus,
-    manual: false,
+    trigger: 'chargeback',
+    overridePolicy: true,
+    extra: { providerRefundId, providerStatus, manual: false },
   });
-  return completeRefund(refund, { providerRefundId, providerStatus }, null, requestId);
+  return completeRefund(refund, { providerRefundId, providerStatus }, null, requestId, { providerVerified: true });
 };
 
-const markRefundCompleted = async (actor, refundId, requestId) => {
+const markRefundCompleted = async (actor, refundId, requestId, evidenceReference = null) => {
   if (!isAdmin(actor)) {
     throw new ApiError(httpStatus.FORBIDDEN, 'Only an admin can complete a refund', true, '', 'FORBIDDEN');
   }
   const refund = await Refund.findById(refundId);
   if (!refund) throw new ApiError(httpStatus.NOT_FOUND, 'Refund not found', true, '', 'REFUND_NOT_FOUND');
   if (refund.status === 'succeeded') return refund;
-  if (refund.status !== 'pending') {
+  if (!evidenceReference || !String(evidenceReference).trim()) {
     throw new ApiError(
-      httpStatus.CONFLICT,
-      `Refund cannot be completed from ${refund.status}`,
+      httpStatus.BAD_REQUEST,
+      'A payment or bank evidence reference is required to complete a manual refund',
       true,
       '',
-      'REFUND_INVALID_TRANSITION'
+      'REFUND_EVIDENCE_REQUIRED'
     );
   }
-  return completeRefund(refund, { providerStatus: 'completed_manually' }, actor, requestId);
+  return completeRefund(refund, { providerStatus: 'completed_manually' }, actor, requestId, {
+    providerVerified: false,
+    evidenceReference,
+  });
 };
 
 const listRefunds = async (actor, paymentId, filter, options) => {
@@ -1102,7 +1400,7 @@ const reconcilePayments = async () => {
     try {
       const result = await providers.getProvider('stripe').retrieveRefund(refund);
       if (result.status === 'succeeded') {
-        await completeRefund(refund, result, null, 'job:reconcile-payments');
+        await completeRefund(refund, result, null, 'job:reconcile-payments', { providerVerified: true });
         stats.refunds += 1;
       } else if (result.status === 'failed') {
         await failRefund(refund, result, null, 'job:reconcile-payments');

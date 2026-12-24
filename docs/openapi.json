@@ -3467,7 +3467,7 @@
     "/refunds/{refundId}/complete": {
       "post": {
         "summary": "Mark a pending manual refund complete (admin only)",
-        "description": "Used for Paynow and local rails where no automated refund API exists.",
+        "description": "Used for Paynow and local rails where no automated refund API exists.\nRequires an evidence reference. Completion moves the reserved amount\ninto the refunded total, recomputes booking status, issues a refund-linked\ncredit note, and refreshes the invoice.\n",
         "tags": [
           "Payments"
         ],
@@ -3486,6 +3486,27 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "evidenceReference"
+                ],
+                "properties": {
+                  "evidenceReference": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500,
+                    "description": "Bank or payment-provider reference proving the refund was paid"
+                  }
+                }
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Completed refund"
@@ -3494,7 +3515,7 @@
             "description": "Admin right required"
           },
           "409": {
-            "description": "The refund is not pending"
+            "description": "The refund is not pending, is not a manual/Paynow refund, or its reservation is invalid"
           }
         }
       }
@@ -12393,6 +12414,10 @@
           "refundedAmountMinor": {
             "type": "integer"
           },
+          "reservedRefundMinor": {
+            "type": "integer",
+            "description": "Amount reserved for pending refunds and unavailable to future refund requests"
+          },
           "capturedAmountMinor": {
             "type": "integer"
           },
@@ -12573,6 +12598,11 @@
           },
           "manual": {
             "type": "boolean"
+          },
+          "evidenceReference": {
+            "type": "string",
+            "nullable": true,
+            "description": "Bank or payment-provider reference supplied when an operator completes a manual refund"
           },
           "providerRefundId": {
             "type": "string",
@@ -14589,8 +14619,17 @@
             "enum": [
               "none",
               "pending",
-              "refunded"
+              "refunded",
+              "failed"
             ]
+          },
+          "refundAmountMinor": {
+            "type": "integer",
+            "description": "Refund amount due under the snapshotted cancellation policy"
+          },
+          "refundAllocatedMinor": {
+            "type": "integer",
+            "description": "Sum of pending and succeeded refunds allocated against this booking"
           },
           "holdExpiresAt": {
             "type": "string",

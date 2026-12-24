@@ -64,7 +64,7 @@ const listRefunds = catchAsync(async (req, res) => {
 });
 
 const completeRefund = catchAsync(async (req, res) => {
-  const refund = await paymentService.markRefundCompleted(req.user, req.params.refundId, req.id);
+  const refund = await paymentService.markRefundCompleted(req.user, req.params.refundId, req.id, req.body.evidenceReference);
   res.status(httpStatus.OK).json({ status: 'success', refund });
 });
 

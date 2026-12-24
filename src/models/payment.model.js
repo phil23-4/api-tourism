@@ -20,6 +20,7 @@ const paymentSchema = new Schema(
     amountMinor: { type: Number, required: true, min: 1 },
     receivedAmountMinor: { type: Number, default: 0, min: 0 },
     refundedAmountMinor: { type: Number, default: 0, min: 0 },
+    reservedRefundMinor: { type: Number, default: 0, min: 0 },
     capturedAmountMinor: { type: Number, default: 0, min: 0 },
     status: {
       type: String,

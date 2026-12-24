@@ -582,9 +582,13 @@ describe('Payment routes', () => {
     const completed = await request(app)
       .post(`/v1/refunds/${refund.body.refund.id}/complete`)
       .set('Authorization', `Bearer ${adminAccessToken}`)
+      .send({ evidenceReference: 'BANK-REF-123' })
       .expect(httpStatus.OK);
 
-    expect(completed.body.refund.status).toBe('succeeded');
+    expect(completed.body.refund).toMatchObject({
+      status: 'succeeded',
+      evidenceReference: 'BANK-REF-123',
+    });
     expect((await Payment.findById(payment._id)).status).toBe('refunded');
     expect(await LedgerEntry.countDocuments({ type: 'refund', payment: payment._id })).toBe(1);
   });
