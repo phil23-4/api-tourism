@@ -1,5 +1,6 @@
 // Utils
 const httpStatus = require('http-status');
+const mongoose = require('mongoose');
 const ApiError = require('../utils/ApiError');
 const { hashIdempotencyKey } = require('../utils/idempotencyKey');
 
@@ -91,8 +92,12 @@ const ensureEligibleBooking = async ({ tour, attraction, user }) => {
  */
 const createReview = async (reviewBody, idempotencyKey = null) => {
   const scopedIdempotencyKey = hashIdempotencyKey(idempotencyKey);
+  if (!mongoose.isValidObjectId(reviewBody.user)) {
+    throw new ApiError(httpStatus.BAD_REQUEST, 'Invalid user identifier', true, '', 'INVALID_ID');
+  }
+  const reviewerId = new mongoose.Types.ObjectId(String(reviewBody.user));
   if (scopedIdempotencyKey) {
-    const prior = await Review.findOne({ user: reviewBody.user, idempotencyKey: scopedIdempotencyKey });
+    const prior = await Review.findOne({ user: reviewerId, idempotencyKey: scopedIdempotencyKey });
     if (prior) return prior;
   }
   // 1) Reject orphan reviews and ambiguous targets before touching the rating cache
@@ -102,7 +107,7 @@ const createReview = async (reviewBody, idempotencyKey = null) => {
   await ensureEligibleBooking(reviewBody);
 
   const target = reviewBody.tour ? { tour: reviewBody.tour } : { attraction: reviewBody.attraction };
-  const existingReview = await Review.findOne({ user: reviewBody.user, ...target });
+  const existingReview = await Review.findOne({ user: reviewerId, ...target });
 
   // 3) One review per user per tour/attraction
   if (existingReview) {
@@ -112,10 +117,10 @@ const createReview = async (reviewBody, idempotencyKey = null) => {
   // 4) Create review
   let newReview;
   try {
-    newReview = await Review.create({ ...reviewBody, idempotencyKey: scopedIdempotencyKey });
+    newReview = await Review.create({ ...reviewBody, user: reviewerId, idempotencyKey: scopedIdempotencyKey });
   } catch (error) {
     if (scopedIdempotencyKey && error.code === 11000) {
-      const prior = await Review.findOne({ user: reviewBody.user, idempotencyKey: scopedIdempotencyKey });
+      const prior = await Review.findOne({ user: reviewerId, idempotencyKey: scopedIdempotencyKey });
       if (prior) return prior;
     }
     throw error;
