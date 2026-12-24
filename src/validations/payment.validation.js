@@ -95,7 +95,8 @@ const ledger = {
       'gift_card_purchase',
       'gift_card_reversal',
       'gift_card_redeem',
-      'gift_card_void'
+      'gift_card_void',
+      'gift_card_refund'
     ),
     currency: Joi.string().valid('USD', 'ZiG'),
     direction: Joi.string().valid('in', 'out'),

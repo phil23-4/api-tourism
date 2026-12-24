@@ -13,6 +13,7 @@ const ledgerTypes = [
   'gift_card_reversal',
   'gift_card_redeem',
   'gift_card_void',
+  'gift_card_refund',
 ];
 
 registerExporter({

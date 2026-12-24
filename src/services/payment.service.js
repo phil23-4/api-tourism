@@ -837,6 +837,8 @@ const refreshBookingRefundState = async ({ bookingId, session }) => {
     .filter((refund) => refund.status === 'succeeded')
     .reduce((sum, refund) => sum + refund.amountMinor, 0);
   const hasFailedRefund = refunds.some((refund) => refund.status === 'failed');
+  const giftCardRefundedMinor = booking.giftCardRefundedMinor || 0;
+  const totalRefunded = succeededRefund + giftCardRefundedMinor;
   const paymentTotal = paymentTotals[0] || { received: 0 };
   const { received: totalReceived } = paymentTotal;
 
@@ -862,7 +864,7 @@ const refreshBookingRefundState = async ({ bookingId, session }) => {
   if (pendingRefund > 0) {
     refundStatus = 'pending';
   } else if (['cancelled', 'no-show'].includes(booking.status) && (booking.refundAmountMinor || 0) > 0) {
-    if (succeededRefund >= booking.refundAmountMinor) refundStatus = 'refunded';
+    if (totalRefunded >= booking.refundAmountMinor) refundStatus = 'refunded';
     else if (hasFailedRefund) refundStatus = 'failed';
     else refundStatus = 'pending';
   } else if (succeededRefund > 0) {
@@ -874,7 +876,7 @@ const refreshBookingRefundState = async ({ bookingId, session }) => {
   const update = {
     paymentStatus,
     refundStatus,
-    refundAllocatedMinor: pendingRefund + succeededRefund,
+    refundAllocatedMinor: pendingRefund + succeededRefund + giftCardRefundedMinor,
   };
   if (refundStatus === 'refunded' && !booking.refundedAt) update.refundedAt = new Date();
   return Booking.findOneAndUpdate({ _id: bookingId }, { $set: update }, { session, returnDocument: 'after' });
@@ -1618,6 +1620,7 @@ module.exports = {
   createRefund,
   createRefundForPayment,
   refundForCancellation,
+  refreshBookingRefundState,
   completeRefund,
   failRefund,
   markRefundCompleted,

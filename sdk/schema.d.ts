@@ -113,9 +113,9 @@ export interface Payout {
 export interface LedgerEntry {
   id?: string;
   dedupeKey?: string;
-  type?: "charge" | "refund" | "payout" | "adjustment";
+  type?: "charge" | "refund" | "payout" | "adjustment" | "promo_discount" | "gift_card_issue" | "gift_card_purchase" | "gift_card_reversal" | "gift_card_redeem" | "gift_card_refund" | "gift_card_void";
   direction?: "in" | "out";
-  account?: "platform_cash" | "operator_payable" | "customer_refund" | "operator_payout";
+  account?: "platform_cash" | "operator_payable" | "customer_refund" | "operator_payout" | "gift_card_liability" | "promo_discount";
   amountMinor?: number;
   currency?: "USD" | "ZiG";
   payment?: string | null;
@@ -628,6 +628,10 @@ export interface Booking {
   subtotalMinor?: number;
   promoDiscountMinor?: number;
   giftCardCreditMinor?: number;
+  /** Gift-card value restored or due back under the cancellation policy */
+  giftCardRefundDueMinor?: number;
+  /** Gift-card credit already restored after cancellation */
+  giftCardRefundedMinor?: number;
   amountDueMinor?: number;
   paidAmountMinor?: number;
   fullyPaidAt?: string;

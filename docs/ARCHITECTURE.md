@@ -518,15 +518,32 @@ Design points:
    idempotency key. The job holds a `JobLock` and writes a `JobHeartbeat`, so
    re-runs are safe.
 8. Refunds are capped by the payment amount and, for cancellations, by the
-   snapshotted policy. Stripe refunds execute through the provider; Paynow/local
-   rails record a pending manual refund that an operator completes.
+   snapshotted policy applied to combined cash and gift-card tender. Gift-card
+   credit is restored to the original card(s) with a `gift_card_refund` ledger
+   entry; only the remaining policy amount is refunded against external
+   payments. Stripe refunds execute through the provider; Paynow/local rails
+   record a pending manual refund that an operator completes.
 9. Stripe dispute events are idempotent by provider dispute id. An open dispute
    holds `Booking.disputeHoldMinor` and blocks payouts for that booking; funds
    withdrawn are debited to the ledger and won/reinstated funds are credited.
    Partial transfer reversals record `Payout.reversedAmountMinor` and restore
    only the newly reversed portion.
-10. Payouts pay guides/operators from the ledger balance. Stripe Connect transfers
-    execute immediately; manual/Paynow payouts stay pending until settled.
+10. Gift-card redemption debits the versioned card, creates the card transaction
+    and ledger entry, and updates a guarded booking credit in one transaction.
+    The route idempotency key is stored as the redemption operation key. A card
+    void conditionally claims the version it read, so it cannot overwrite a
+    concurrent redemption.
+11. Credit-note increments and invoice status claims are conditional, so two
+    credit notes cannot exceed the invoice total. Gift-card reversal amounts
+    reserve capacity on the order before card debit; the card debit, ledger
+    entries, and reversal completion are transactional and resumable.
+12. Payouts reserve funds in the creation transaction through a per-currency
+    conflict lock, and settlement re-checks availability excluding the payout's
+    own reservation. Availability includes provider fees, pending refunds,
+    pre-withdrawal dispute holds, gift-card purchase cash, outstanding active
+    gift-card balances, and pending/processing payouts. Stripe Connect always
+    resolves the recipient's own active, payouts-enabled account and ignores
+    any client-supplied `providerAccountId` shortcut.
 
 ## Notification outbox
 

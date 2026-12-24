@@ -1,7 +1,7 @@
 # Production Readiness Remediation Plan
 
-Status: **Phase 0 (`BASE-1`), `FIN-1`, `FIN-2`, and `FIN-3` implemented on
-2026-12-24; cross-domain transaction coverage noted under FIN-1 remains
+Status: **Phase 0 (`BASE-1`), `FIN-1`, `FIN-2`, `FIN-3`, and `FIN-4` implemented
+on 2026-12-24; cross-domain transaction coverage noted under FIN-1 remains
 partial; later work packages not started; overall launch verdict remains no-go.**
 
 Baseline: `4413da4` (merged into `origin/master` by PR #51), assessed
@@ -223,32 +223,35 @@ silently overwritten.
 
 ### FIN-4 — Gift-card, payout, and reversal invariants
 
+Status: **Implemented** — see
+[FIN_4_IMPLEMENTATION.md](./FIN_4_IMPLEMENTATION.md).
+
 Current failures: concurrent gift-card redemptions debit cards twice but credit
 the booking once; payout affordability is checked before the payout row exists;
 gift-card reversal caps are check-then-insert.
 
-- [ ] Put the card debit, booking credit, gift-card transaction, and ledger
+- [x] Put the card debit, booking credit, gift-card transaction, and ledger
       entry in one transaction. Use the resulting guarded booking state to
       derive status, paid amount, and confirmation.
-- [ ] Add a retryable redemption operation key so an API retry cannot consume a
+- [x] Add a retryable redemption operation key so an API retry cannot consume a
       second card or apply a second credit.
-- [ ] Make card void conditional on the version/status read; do not let a
+- [x] Make card void conditional on the version/status read; do not let a
       whole-document save overwrite a concurrent redemption.
-- [ ] Handle cancellation of gift-card-funded bookings by restoring credited
+- [x] Handle cancellation of gift-card-funded bookings by restoring credited
       value according to policy (or issuing an explicit credit), rather than
       reporting a zero refund.
-- [ ] Reserve payout funds atomically at creation and re-check available funds
+- [x] Reserve payout funds atomically at creation and re-check available funds
       before settlement. Include provider fees, refunds, disputes, and
       gift-card liabilities in the availability calculation.
-- [ ] Remove the `providerAccountId` bypass: always resolve a recipient's
+- [x] Remove the `providerAccountId` bypass: always resolve a recipient's
       connected account and require onboarding complete, payouts enabled, and
       active status.
-- [ ] Make credit-note and invoice-void state changes conditional increments /
+- [x] Make credit-note and invoice-void state changes conditional increments /
       conditional status claims. Reject concurrent credit-total overflow.
-- [ ] Reserve gift-card reversal amounts atomically on the order (including for
+- [x] Reserve gift-card reversal amounts atomically on the order (including for
       a resumed pending reversal), and apply card debit and ledger entries
       through a recoverable idempotent operation.
-- [ ] Add the gift-card redemption, payout, credit-note, and reversal race tests
+- [x] Add the gift-card redemption, payout, credit-note, and reversal race tests
       as well as a failure-between-writes test for each.
 
 **Exit:** customer credit is conserved across all concurrent redemption and
@@ -632,3 +635,15 @@ payment/refund retries through reconciliation, failed/cancelled/unknown
 lookback, automatic excess refunds on late success, idempotent Stripe dispute
 accounting and booking payout holds, provider-refund-ID partial refund
 processing, and partial transfer reversals.
+
+### 2026-12-24 — FIN-4 gift-card, payout, and reversal invariants
+
+Detailed implementation notes and verification results are in
+[FIN_4_IMPLEMENTATION.md](./FIN_4_IMPLEMENTATION.md).
+
+Implemented transactional, version-guarded gift-card redemption and cancellation
+credit restoration; a domain redemption operation key; atomic payout reservation
+and settlement re-checks using an expanded availability calculation; removal of
+the providerAccountId bypass; and transactional, cap-reserving gift-card
+reversals. Credit-note and invoice-void races were already conditional from
+FIN-2 and now have overflow and interleaving regression coverage.

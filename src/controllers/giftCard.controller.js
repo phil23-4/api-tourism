@@ -53,6 +53,7 @@ const redeem = catchAsync(async (req, res) => {
     code: req.body.code,
     actor: req.user,
     requestId: req.id,
+    operationKey: req.get('Idempotency-Key') || null,
   });
   res.status(httpStatus.OK).json({ status: 'success', ...result });
 });

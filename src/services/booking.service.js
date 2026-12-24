@@ -100,19 +100,42 @@ const releaseCapacity = async (booking, session) => {
 const cancellationRefundFields = (booking, now) => {
   const hoursUntilDeparture = (new Date(booking.departureDate).getTime() - now.getTime()) / (60 * 60 * 1000);
   const eligible = hoursUntilDeparture >= booking.cancellationPolicy.freeCancellationHours;
-  if (!['paid', 'deposit_paid', 'partially_refunded'].includes(booking.paymentStatus)) {
-    return { refundStatus: 'none', refundAmountMinor: 0 };
+  const giftCardCreditMinor = booking.giftCardCreditMinor || 0;
+  if (!['paid', 'deposit_paid', 'partially_refunded'].includes(booking.paymentStatus) && giftCardCreditMinor < 1) {
+    return { refundStatus: 'none', refundAmountMinor: 0, giftCardRefundDueMinor: 0 };
   }
   let { paidAmountMinor } = booking;
   if (paidAmountMinor === null || paidAmountMinor === undefined) {
     paidAmountMinor = ['paid', 'partially_refunded'].includes(booking.paymentStatus) ? booking.totalPriceMinor : 0;
   }
+  if (!eligible) {
+    return { refundStatus: 'none', refundAmountMinor: 0, giftCardRefundDueMinor: 0 };
+  }
+  const totalTenderMinor = paidAmountMinor + giftCardCreditMinor;
+  const refundAmountMinor = Math.min(
+    totalTenderMinor,
+    Math.round((booking.totalPriceMinor * booking.cancellationPolicy.refundPercentage) / 100)
+  );
   return {
-    refundStatus: eligible ? 'pending' : 'none',
-    refundAmountMinor: eligible
-      ? Math.min(paidAmountMinor, Math.round((booking.totalPriceMinor * booking.cancellationPolicy.refundPercentage) / 100))
-      : 0,
+    refundStatus: 'pending',
+    refundAmountMinor,
+    giftCardRefundDueMinor: Math.min(giftCardCreditMinor, refundAmountMinor),
   };
+};
+
+const restoreGiftCardCreditAfterCancellation = async ({ booking, actor, requestId, session }) => {
+  if (!booking.giftCardRefundDueMinor) return booking;
+  const { restoredMinor } = await giftCardService.restoreGiftCardCreditForCancellation({
+    booking,
+    dueMinor: booking.giftCardRefundDueMinor,
+    actor,
+    requestId,
+    session,
+  });
+  if (restoredMinor > 0) {
+    await Booking.updateOne({ _id: booking._id }, { $inc: { giftCardRefundedMinor: restoredMinor } }, { session });
+  }
+  return paymentService.refreshBookingRefundState({ bookingId: booking._id, session });
 };
 
 const auditBooking = (booking, action, actor, requestId, metadata = {}) =>
@@ -340,7 +363,7 @@ const cancelBooking = async (actor, bookingId, reason, requestId) => {
       );
     }
 
-    const claimed = await Booking.findOneAndUpdate(
+    let claimed = await Booking.findOneAndUpdate(
       {
         _id: bookingId,
         status: { $in: statusesLeadingTo('cancelled') },
@@ -368,6 +391,7 @@ const cancelBooking = async (actor, bookingId, reason, requestId) => {
       );
     }
     await releaseCapacity(claimed, session);
+    claimed = await restoreGiftCardCreditAfterCancellation({ booking: claimed, actor, requestId, session });
     return claimed;
   });
 
@@ -527,7 +551,9 @@ const expireHolds = async (limit = 100) => {
         }).session(session);
         if (settledPayment) return null;
 
-        const claimed = await Booking.findOneAndUpdate(
+        const current = await Booking.findById(candidate._id).session(session);
+        if (!current) return null;
+        let claimed = await Booking.findOneAndUpdate(
           {
             _id: candidate._id,
             status: 'pending',
@@ -542,6 +568,7 @@ const expireHolds = async (limit = 100) => {
               cancellationReason: 'Hold expired before confirmation',
               holdExpiresAt: null,
               capacityReleasedAt: now,
+              ...cancellationRefundFields(current, now),
             },
           },
           { session, returnDocument: 'after' }
@@ -549,6 +576,12 @@ const expireHolds = async (limit = 100) => {
         if (!claimed) return null;
 
         await releaseCapacity(claimed, session);
+        claimed = await restoreGiftCardCreditAfterCancellation({
+          booking: claimed,
+          actor: null,
+          requestId: 'job:expire-booking-holds',
+          session,
+        });
         return claimed;
       });
     } catch (error) {

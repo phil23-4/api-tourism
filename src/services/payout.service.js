@@ -4,7 +4,7 @@ const config = require('../config/config');
 const logger = require('../config/logger');
 const ApiError = require('../utils/ApiError');
 const { withTransaction } = require('../utils/transaction');
-const { Booking, PaymentDispute, Payout, PayoutAccount, User } = require('../models');
+const { Booking, PaymentDispute, Payout, PayoutAccount, PayoutAvailability, User } = require('../models');
 const softDeleteService = require('./softDelete.service');
 const ledgerService = require('./ledger.service');
 const providers = require('./payments');
@@ -41,22 +41,58 @@ const getOwnedPayout = async (actor, payoutId) => {
   return payout;
 };
 
-const assertBalance = async (currency, amountMinor) => {
-  const balance = await ledgerService.getBalance(currency);
-  const reserved = await Payout.aggregate([
-    { $match: { currency, status: { $in: ['pending', 'processing'] } } },
-    { $group: { _id: null, total: { $sum: '$amountMinor' } } },
-  ]);
-  const reservedMinor = reserved.length ? reserved[0].total : 0;
-  if (amountMinor + reservedMinor > balance) {
+const ensurePayoutCurrency = async (currency) => {
+  try {
+    await PayoutAvailability.updateOne({ currency }, { $setOnInsert: { currency } }, { upsert: true });
+  } catch (error) {
+    if (error.code !== 11000) throw error;
+  }
+};
+
+const lockPayoutCurrency = async (currency, session) => {
+  await PayoutAvailability.findOneAndUpdate({ currency }, { $inc: { revision: 1 } }, { session, returnDocument: 'after' });
+};
+
+const assertSettlementFundsInSession = async (payout, session) => {
+  await lockPayoutCurrency(payout.currency, session);
+  const availability = await ledgerService.getPayoutAvailability(payout.currency, {
+    session,
+    excludePayoutId: payout._id,
+  });
+  if (availability.availableMinor < payout.amountMinor) {
     throw new ApiError(
       httpStatus.CONFLICT,
-      `Payout exceeds the available ${currency} balance of ${balance - reservedMinor} minor units`,
+      `Payout cannot be settled: only ${Math.max(0, availability.availableMinor)} settled, unreserved ${
+        payout.currency
+      } minor units are available`,
       true,
       '',
       'PAYOUT_INSUFFICIENT_BALANCE'
     );
   }
+  return availability;
+};
+
+const assertPayoutSettlementFunds = async (payoutId) => {
+  const found = await Payout.findById(payoutId).select('currency').lean();
+  if (!found) throw new ApiError(httpStatus.NOT_FOUND, 'Payout not found', true, '', 'PAYOUT_NOT_FOUND');
+  await ensurePayoutCurrency(found.currency);
+  return withTransaction(async (session) => {
+    const payout = await Payout.findById(payoutId).session(session);
+    if (!payout) throw new ApiError(httpStatus.NOT_FOUND, 'Payout not found', true, '', 'PAYOUT_NOT_FOUND');
+    if (payout.status === 'paid') return payout;
+    if (!['pending', 'processing'].includes(payout.status)) {
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        `Payout cannot be settled from ${payout.status}`,
+        true,
+        '',
+        'PAYOUT_INVALID_TRANSITION'
+      );
+    }
+    await assertSettlementFundsInSession(payout, session);
+    return payout;
+  });
 };
 
 const createPayout = async (actor, payload, requestId, idempotencyKey) => {
@@ -82,9 +118,7 @@ const createPayout = async (actor, payload, requestId, idempotencyKey) => {
     }
   }
 
-  await assertBalance(payload.currency, payload.amountMinor);
-
-  let providerAccountId = payload.providerAccountId || null;
+  let providerAccountId = null;
   if (payload.provider === 'stripe_connect') {
     if (!config.payments.stripe.supportedCurrencies.includes(payload.currency)) {
       throw new ApiError(
@@ -104,83 +138,151 @@ const createPayout = async (actor, payload, requestId, idempotencyKey) => {
         'PAYMENT_PROVIDER_NOT_CONFIGURED'
       );
     }
-    if (!providerAccountId) {
-      const payoutAccount = await PayoutAccount.findOne({
-        user: recipient._id,
-        provider: 'stripe_connect',
-      });
-      if (!payoutAccount) {
-        throw new ApiError(
-          httpStatus.BAD_REQUEST,
-          'providerAccountId is required for Stripe Connect payouts',
-          true,
-          '',
-          'PAYOUT_ACCOUNT_REQUIRED'
-        );
-      }
-      if (!payoutAccount.onboardingComplete || !payoutAccount.payoutsEnabled || payoutAccount.status !== 'active') {
-        throw new ApiError(
-          httpStatus.CONFLICT,
-          'The recipient must complete Stripe Connect onboarding before payouts',
-          true,
-          '',
-          'PAYOUT_ACCOUNT_NOT_READY'
-        );
-      }
-      providerAccountId = payoutAccount.providerAccountId;
+    const payoutAccount = await PayoutAccount.findOne({
+      user: recipient._id,
+      provider: 'stripe_connect',
+    });
+    if (!payoutAccount) {
+      throw new ApiError(
+        httpStatus.BAD_REQUEST,
+        'The recipient must have a Stripe Connect account before payouts',
+        true,
+        '',
+        'PAYOUT_ACCOUNT_REQUIRED'
+      );
     }
+    if (!payoutAccount.onboardingComplete || !payoutAccount.payoutsEnabled || payoutAccount.status !== 'active') {
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        'The recipient must complete Stripe Connect onboarding before payouts',
+        true,
+        '',
+        'PAYOUT_ACCOUNT_NOT_READY'
+      );
+    }
+    if (payload.providerAccountId && payload.providerAccountId !== payoutAccount.providerAccountId) {
+      throw new ApiError(
+        httpStatus.BAD_REQUEST,
+        'providerAccountId does not match the recipient connected account',
+        true,
+        '',
+        'PAYOUT_ACCOUNT_MISMATCH'
+      );
+    }
+    providerAccountId = payoutAccount.providerAccountId;
   }
 
+  await ensurePayoutCurrency(payload.currency);
   const payoutId = new mongoose.Types.ObjectId();
-  const payout = await Payout.create({
-    _id: payoutId,
-    reference: `PO-${payoutId.toHexString().slice(-12).toUpperCase()}`,
-    recipient: recipient._id,
-    booking: payload.booking || null,
-    amountMinor: payload.amountMinor,
-    currency: payload.currency,
-    provider: payload.provider,
-    providerAccountId,
-    status: 'pending',
-    referenceNote: payload.reference || null,
-    notes: payload.notes || null,
-    requestedBy: actor.id,
-    metadata: { idempotencyKey: idempotencyKey || null },
+  const payout = await withTransaction(async (session) => {
+    await lockPayoutCurrency(payload.currency, session);
+    const availability = await ledgerService.getPayoutAvailability(payload.currency, { session });
+    if (payload.amountMinor > availability.availableMinor) {
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        `Payout exceeds the available ${payload.currency} balance of ${Math.max(
+          0,
+          availability.availableMinor
+        )} minor units`,
+        true,
+        '',
+        'PAYOUT_INSUFFICIENT_BALANCE'
+      );
+    }
+    const [created] = await Payout.create(
+      [
+        {
+          _id: payoutId,
+          reference: `PO-${payoutId.toHexString().slice(-12).toUpperCase()}`,
+          recipient: recipient._id,
+          booking: payload.booking || null,
+          amountMinor: payload.amountMinor,
+          currency: payload.currency,
+          provider: payload.provider,
+          providerAccountId,
+          status: 'pending',
+          referenceNote: payload.reference || null,
+          notes: payload.notes || null,
+          requestedBy: actor.id,
+          metadata: { idempotencyKey: idempotencyKey || null },
+        },
+      ],
+      { session }
+    );
+    return created;
   });
 
   if (payload.provider === 'stripe_connect') {
     try {
+      await assertPayoutSettlementFunds(payout._id);
       const result = await providers.getProvider('stripe').createTransfer({
         payout,
         providerAccountId,
       });
-      payout.providerTransferId = result.providerTransferId || null;
-      if (result.status === 'failed') {
-        payout.status = 'failed';
-        payout.failureReason = 'Stripe rejected the transfer';
-      } else if (result.status === 'paid') {
-        payout.status = 'paid';
-        payout.processedAt = new Date();
+      const providerTransferId = result.providerTransferId || null;
+      if (result.status === 'paid') {
+        const settled = await withTransaction(async (session) => {
+          const updated = await Payout.findOneAndUpdate(
+            { _id: payout._id, status: { $in: ['pending', 'processing'] } },
+            {
+              $set: {
+                providerTransferId,
+                status: 'paid',
+                processedAt: new Date(),
+              },
+            },
+            { session, returnDocument: 'after' }
+          );
+          if (!updated) return null;
+          await ledgerService.recordPayout(updated, actor, session);
+          return updated;
+        });
+        if (settled) {
+          await audit('payout.paid', settled, actor, requestId, { providerTransferId });
+        }
+      } else if (result.status === 'failed') {
+        const failed = await Payout.findOneAndUpdate(
+          { _id: payout._id, status: { $in: ['pending', 'processing'] } },
+          {
+            $set: {
+              providerTransferId,
+              status: 'failed',
+              failureReason: 'Stripe rejected the transfer',
+            },
+          },
+          { returnDocument: 'after' }
+        );
+        if (failed) {
+          await audit('payout.failed', failed, actor, requestId, { reason: 'provider_rejected', providerTransferId });
+        }
       } else {
-        payout.status = 'processing';
-      }
-      await payout.save();
-      if (payout.status === 'paid') {
-        await ledgerService.recordPayout(payout, actor);
-        await audit('payout.paid', payout, actor, requestId, { providerTransferId: payout.providerTransferId });
+        await Payout.findOneAndUpdate(
+          { _id: payout._id, status: 'pending' },
+          { $set: { providerTransferId, status: 'processing' } }
+        );
       }
     } catch (error) {
-      payout.status = 'failed';
-      payout.failureReason = String(error.message || 'Transfer failed').slice(0, 500);
-      await payout.save();
-      await audit('payout.failed', payout, actor, requestId, { reason: 'provider_error' });
+      const failed = await Payout.findOneAndUpdate(
+        { _id: payout._id, status: { $in: ['pending', 'processing'] } },
+        {
+          $set: {
+            status: 'failed',
+            failureReason: String(error.message || 'Transfer failed').slice(0, 500),
+          },
+        },
+        { returnDocument: 'after' }
+      );
+      if (failed) {
+        await audit('payout.failed', failed, actor, requestId, { reason: 'provider_error' });
+      }
       if (error instanceof ApiError) throw error;
-      logger.warn(`Stripe Connect transfer failed for ${payout.reference}: ${error.message}`);
+      logger.warn(`Stripe Connect transfer failed for payout ${payout.reference}: ${error.message}`);
       throw new ApiError(httpStatus.BAD_GATEWAY, 'Unable to send the payout', true, '', 'PAYMENT_PROVIDER_ERROR');
     }
   }
 
-  await audit('payout.created', payout, actor, requestId, { idempotencyKey: idempotencyKey || null });
+  const current = await Payout.findById(payout._id);
+  await audit('payout.created', current, actor, requestId, { idempotencyKey: idempotencyKey || null });
   return getOwnedPayout(actor, payout._id);
 };
 
@@ -196,47 +298,71 @@ const markPayoutPaid = async (actor, payoutId, payload, requestId) => {
   if (!isAdmin(actor)) {
     throw new ApiError(httpStatus.FORBIDDEN, 'Only an admin can settle a payout', true, '', 'FORBIDDEN');
   }
-  const payout = await Payout.findById(payoutId);
-  if (!payout) throw new ApiError(httpStatus.NOT_FOUND, 'Payout not found', true, '', 'PAYOUT_NOT_FOUND');
-  if (payout.status === 'paid') return getOwnedPayout(actor, payout._id);
-  if (!['pending', 'processing'].includes(payout.status)) {
-    throw new ApiError(
-      httpStatus.CONFLICT,
-      `Payout cannot be paid from ${payout.status}`,
-      true,
-      '',
-      'PAYOUT_INVALID_TRANSITION'
+  const found = await Payout.findById(payoutId).select('currency').lean();
+  if (!found) throw new ApiError(httpStatus.NOT_FOUND, 'Payout not found', true, '', 'PAYOUT_NOT_FOUND');
+  await ensurePayoutCurrency(found.currency);
+  const outcome = await withTransaction(async (session) => {
+    const payout = await Payout.findById(payoutId).session(session);
+    if (!payout) throw new ApiError(httpStatus.NOT_FOUND, 'Payout not found', true, '', 'PAYOUT_NOT_FOUND');
+    if (payout.status === 'paid') return { payout, changed: false };
+    if (!['pending', 'processing'].includes(payout.status)) {
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        `Payout cannot be paid from ${payout.status}`,
+        true,
+        '',
+        'PAYOUT_INVALID_TRANSITION'
+      );
+    }
+    await assertSettlementFundsInSession(payout, session);
+    const set = { status: 'paid', processedAt: new Date() };
+    if (payload && payload.reference) set.referenceNote = payload.reference;
+    const updated = await Payout.findOneAndUpdate(
+      { _id: payout._id, status: { $in: ['pending', 'processing'] } },
+      { $set: set },
+      { session, returnDocument: 'after' }
     );
+    if (!updated) {
+      const current = await Payout.findById(payout._id).session(session);
+      if (current && current.status === 'paid') return { payout: current, changed: false };
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        'Payout changed while it was being settled',
+        true,
+        '',
+        'PAYOUT_INVALID_TRANSITION'
+      );
+    }
+    await ledgerService.recordPayout(updated, actor, session);
+    return { payout: updated, changed: true };
+  });
+  if (outcome.changed) {
+    await audit('payout.paid', outcome.payout, actor, requestId, { settledBy: 'operator' });
   }
-
-  payout.status = 'paid';
-  payout.processedAt = new Date();
-  if (payload && payload.reference) payout.referenceNote = payload.reference;
-  await payout.save();
-  await ledgerService.recordPayout(payout, actor);
-  await audit('payout.paid', payout, actor, requestId, { settledBy: 'operator' });
-  return getOwnedPayout(actor, payout._id);
+  return getOwnedPayout(actor, payoutId);
 };
 
 const failPayout = async (actor, payoutId, payload, requestId) => {
   if (!isAdmin(actor)) {
     throw new ApiError(httpStatus.FORBIDDEN, 'Only an admin can fail a payout', true, '', 'FORBIDDEN');
   }
-  const payout = await Payout.findById(payoutId);
-  if (!payout) throw new ApiError(httpStatus.NOT_FOUND, 'Payout not found', true, '', 'PAYOUT_NOT_FOUND');
-  if (payout.status === 'failed') return getOwnedPayout(actor, payout._id);
-  if (!['pending', 'processing'].includes(payout.status)) {
+  const payout = await Payout.findOneAndUpdate(
+    { _id: payoutId, status: { $in: ['pending', 'processing'] } },
+    { $set: { status: 'failed', failureReason: (payload && payload.reason) || 'Marked failed by an operator' } },
+    { returnDocument: 'after' }
+  );
+  if (!payout) {
+    const current = await Payout.findById(payoutId);
+    if (!current) throw new ApiError(httpStatus.NOT_FOUND, 'Payout not found', true, '', 'PAYOUT_NOT_FOUND');
+    if (current.status === 'failed') return getOwnedPayout(actor, current._id);
     throw new ApiError(
       httpStatus.CONFLICT,
-      `Payout cannot be failed from ${payout.status}`,
+      `Payout cannot be failed from ${current.status}`,
       true,
       '',
       'PAYOUT_INVALID_TRANSITION'
     );
   }
-  payout.status = 'failed';
-  payout.failureReason = (payload && payload.reason) || 'Marked failed by an operator';
-  await payout.save();
   await audit('payout.failed', payout, actor, requestId, { reason: payout.failureReason });
   return getOwnedPayout(actor, payout._id);
 };

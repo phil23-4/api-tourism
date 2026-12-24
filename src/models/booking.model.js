@@ -51,6 +51,8 @@ const bookingSchema = new Schema(
     subtotalMinor: { type: Number, default: null, min: 0 },
     promoDiscountMinor: { type: Number, default: 0, min: 0 },
     giftCardCreditMinor: { type: Number, default: 0, min: 0 },
+    giftCardRefundDueMinor: { type: Number, default: 0, min: 0 },
+    giftCardRefundedMinor: { type: Number, default: 0, min: 0 },
     // Stored explicitly on new bookings. Older bookings leave these unset and
     // are treated as having no promo/gift-card adjustment.
     amountDueMinor: { type: Number, default: null, min: 0 },

@@ -4,7 +4,17 @@ const stripe = require('stripe');
 const app = require('../../src/app');
 const config = require('../../src/config/config');
 const setupTestDB = require('../utils/setupTestDB');
-const { Booking, LedgerEntry, Payment, Payout, Refund, Tour, TourDeparture, WebhookEvent } = require('../../src/models');
+const {
+  Booking,
+  LedgerEntry,
+  Payment,
+  Payout,
+  PayoutAccount,
+  Refund,
+  Tour,
+  TourDeparture,
+  WebhookEvent,
+} = require('../../src/models');
 const { userOne, userTwo, admin, insertUsers } = require('../fixtures/user.fixture');
 const { userOneAccessToken, userTwoAccessToken, adminAccessToken } = require('../fixtures/token.fixture');
 const { mockProvider, paynowProvider } = require('../../src/services/payments');
@@ -690,6 +700,16 @@ describe('Payment routes', () => {
 
   test('reverses the ledger when a Stripe Connect transfer later fails', async () => {
     await insertUsers([userOne, admin]);
+    await PayoutAccount.create({
+      user: userOne._id,
+      provider: 'stripe_connect',
+      providerAccountId: 'acct_test_123',
+      status: 'active',
+      onboardingComplete: true,
+      payoutsEnabled: true,
+      chargesEnabled: true,
+      detailsSubmitted: true,
+    });
     const tour = await createTour();
     await payBooking(userOneAccessToken, tour);
 

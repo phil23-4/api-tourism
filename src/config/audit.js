@@ -166,6 +166,7 @@ const auditActions = [
   'promo_code.deactivated',
   'gift_card.issued',
   'gift_card.updated',
+  'gift_card.credit_restored',
   'gift_card.voided',
   'gift_card.order_created',
   'gift_card.order_failed',

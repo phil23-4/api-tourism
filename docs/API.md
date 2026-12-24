@@ -1423,11 +1423,13 @@ adjustment totals, and `netMinor` per currency. Ledger rows keep `createdAt` so
 operators can reconcile against provider settlement reports.
 
 The ledger also records `promo_discount`, `gift_card_issue`, `gift_card_purchase`,
-`gift_card_redeem`, and `gift_card_void` entries with the `promo_discount` and
-`gift_card_liability` accounts. `gift_card_purchase` is cash received for a
-public order and is kept separate from operating cash; the existing `netMinor`
-payout-availability summary continues to use only `charge`, `refund`, `payout`,
-and `adjustment`. The additive `ledger.summary` report shows all categories
+`gift_card_redeem`, `gift_card_refund`, and `gift_card_void` entries with the
+`promo_discount` and `gift_card_liability` accounts. `gift_card_purchase` is
+cash received for a public order and is kept separate from operating cash; the
+legacy `netMinor` summary uses only `charge`, `refund`, `payout`, and
+`adjustment`, while payout availability additionally accounts for gift-card
+cash/liability, provider fees, pending refunds, and open disputes. The additive
+`ledger.summary` report shows all categories
 separately.
 
 ## Refund endpoints
@@ -1472,9 +1474,13 @@ status `credited`, not `paid`.
 ## Payout endpoints
 
 Payouts pay guides/operators from the platform ledger. The available balance per
-currency is charges plus adjustments minus refunds and paid payouts, with pending
-payouts reserved. `stripe_connect` transfers execute through Stripe Connect;
-`manual` and `paynow` payouts stay pending until an operator settles them.
+currency is charges plus adjustments minus refunds and paid payouts, plus
+gift-card purchase cash minus outstanding active gift-card balances, minus
+imported provider fees, pending refunds, and not-yet-withdrawn dispute holds,
+with pending/processing payouts reserved. `stripe_connect` transfers execute
+through Stripe Connect; `manual` and `paynow` payouts stay pending until an
+operator settles them. Payout funds are reserved atomically in the creation
+transaction and re-checked before settlement.
 Open Stripe payment disputes hold the booking's `disputeHoldMinor`, block payouts
 for that booking, and post dispute debit/reinstatement adjustments. Partial
 transfer reversals set `status: "partially_reversed"` and
@@ -1490,14 +1496,14 @@ Admin (`managePayments`). Body:
 | `amountMinor` | integer | Required, ≥ 1 |
 | `currency` | string | `USD` or `ZiG` |
 | `provider` | string | `stripe_connect`, `paynow`, or `manual` |
-| `providerAccountId` | string | Required for `stripe_connect` unless the recipient has an active onboarded payout account, which is used automatically |
+| `providerAccountId` | string | Optional assertion only. The server always resolves the recipient's own Stripe Connect account and requires onboarding complete, payouts enabled, and active status; a different supplied id is rejected |
 | `booking` | ObjectId | Optional booking this payout relates to |
 | `reference` / `notes` | string | Optional operator notes |
 
 Send an `Idempotency-Key` to make retries safe. Returns
 `201 { status, payout }`. Errors: `409 PAYOUT_INSUFFICIENT_BALANCE`,
 `400 PAYOUT_ACCOUNT_REQUIRED`, `409 PAYOUT_ACCOUNT_NOT_READY`,
-`503 PAYMENT_PROVIDER_NOT_CONFIGURED`.
+`400 PAYOUT_ACCOUNT_MISMATCH`, `503 PAYMENT_PROVIDER_NOT_CONFIGURED`.
 
 ### `GET /v1/payouts` and `GET /v1/payouts/:payoutId`
 
@@ -1507,7 +1513,10 @@ Recipients see their own payouts; admins see all. Filters: `status`, `provider`,
 ### `POST /v1/payouts/:payoutId/mark-paid`
 
 Admin. Settles a pending/processing manual or Paynow payout, records the `payout`
-ledger entry, and accepts an optional `reference` note.
+ledger entry, and accepts an optional `reference` note. Settlement re-checks
+available funds excluding this payout's own reservation and returns
+`409 PAYOUT_INSUFFICIENT_BALANCE` without changing the payout if other refunds,
+fees, disputes, or payouts have consumed the funds.
 
 ### `POST /v1/payouts/:payoutId/fail`
 
@@ -2164,9 +2173,18 @@ booking is cancelled/expired. A successful payment marks it `applied`.
 Gift-card codes are bearer instruments. A redemption reduces the card balance,
 creates a `GiftCardTransaction`, records a `gift_card_redeem` ledger entry, and
 reduces `amountDueMinor`. If a deposit schedule exists, its total/deposit/balance
-amounts are recalculated; fully covering the amount marks the booking paid. Gift
-card credit is a tender and is not returned by the cancellation-policy refund
-flow.
+amounts are recalculated; fully covering the amount marks the booking paid. The
+card debit, card transaction, ledger entry, and guarded booking credit commit in
+one transaction. The route's `Idempotency-Key` is stored as the redemption
+operation key, so a retry after a committed-but-lost response cannot debit a
+second card or add a second booking credit.
+
+Cancelling a gift-card-funded booking applies the same cancellation policy to
+the combined cash and gift-card tender. `giftCardRefundDueMinor` records the
+restorable card share and `giftCardRefundedMinor` the amount already restored to
+the original card(s). The restored value increases the card balance and records
+a `gift_card_refund` ledger entry; any remaining policy amount is refunded
+against external payments.
 
 ### Public gift-card purchase and balance
 
@@ -2349,8 +2367,8 @@ reduces the invoice's net paid amount, so a fully refunded invoice reports
 `credited` rather than `paid`. Voiding is permitted only before payments or credits.
 
 The `promo_discount`, `gift_card_issue`, `gift_card_purchase`,
-`gift_card_redeem`, `gift_card_void`, and `gift_card_reversal` ledger types are
-available to accounting exports. The legacy
+`gift_card_redeem`, `gift_card_refund`, `gift_card_void`, and
+`gift_card_reversal` ledger types are available to accounting exports. The legacy
 revenue analytics endpoint is unchanged; `ledger.summary` reports these
 movements separately without adding them to net operating cash.
 
@@ -2551,8 +2569,9 @@ currency and by period, with `points` (only periods with activity) and
   `netOperatingCashMinor`.
 - `giftCards`: `purchasesMinor` (cash received for public orders),
   `issuedMinor`, `redeemedMinor`, `voidedMinor`, `reversedMinor` (unspent
-  liability removed by refund/chargeback), `cashReversalsMinor` (cash returned
-  to the purchaser), and `netLiabilityMovementMinor = issued - redeemed -
+  liability removed by refund/chargeback), `restoredMinor` (liability restored
+  to cards on cancelled bookings), `cashReversalsMinor` (cash returned to the
+  purchaser), and `netLiabilityMovementMinor = issued + restored - redeemed -
   voided - reversed`. Purchase cash and reversal cash are reported separately
   and are never added to operating cash. A redemption is a stored-value tender
   movement, not new cash or revenue, and is never added to charges.

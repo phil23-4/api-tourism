@@ -8,6 +8,7 @@ const giftCardSchema = new Schema(
     code: { type: String, required: true, unique: true, uppercase: true, trim: true, index: true },
     initialAmountMinor: { type: Number, required: true, min: 1 },
     balanceMinor: { type: Number, required: true, min: 0 },
+    version: { type: Number, default: 0, min: 0 },
     currency: { type: String, enum: ['USD', 'ZiG'], required: true },
     status: { type: String, enum: ['active', 'depleted', 'void', 'expired'], default: 'active', index: true },
     recipientName: { type: String, trim: true, maxlength: 200, default: null },

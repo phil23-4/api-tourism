@@ -11,6 +11,7 @@ module.exports.Refund = require('./refund.model');
 module.exports.PaymentDispute = require('./paymentDispute.model');
 module.exports.Payout = require('./payout.model');
 module.exports.PayoutAccount = require('./payoutAccount.model');
+module.exports.PayoutAvailability = require('./payoutAvailability.model');
 module.exports.LedgerEntry = require('./ledgerEntry.model');
 module.exports.WebhookEvent = require('./webhookEvent.model');
 module.exports.Review = require('./review.model');
