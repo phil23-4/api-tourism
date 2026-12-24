@@ -210,6 +210,9 @@ Behavior to expect:
   recent failed-refund lookback), and writes a `reconcile-payments` heartbeat.
   It is safe to run more often than the 15-minute staleness window; the lock
   prevents overlap.
+- A request `Idempotency-Key` that receives a 5xx/408 is retained as
+  `retryable` rather than deleted. An operator or client should retry the same
+  path and body with that key; a different body is still rejected.
 - Each job logs `Another purge run is active; skipping` or
   `Another reconciliation run is active; skipping` when its lock is held — that is
   normal, not an error.
