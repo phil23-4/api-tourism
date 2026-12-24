@@ -453,17 +453,15 @@ const findPaymentChargeLedgerIssues = async ({ currency = null, limit = 100 } = 
     {
       $addFields: {
         hasIssue: {
-          $expr: {
-            $or: [
-              { $ne: ['$ledgerCount', 1] },
-              { $ne: ['$ledgerEntry.dedupeKey', '$expectedKey'] },
-              { $ne: ['$ledgerEntry.type', 'charge'] },
-              { $ne: ['$ledgerEntry.amountMinor', '$expectedReceived'] },
-              { $ne: ['$ledgerEntry.currency', '$currency'] },
-              { $ne: ['$ledgerEntry.payment', '$_id'] },
-              { $ne: ['$ledgerEntry.booking', '$booking'] },
-            ],
-          },
+          $or: [
+            { $ne: ['$ledgerCount', 1] },
+            { $ne: ['$ledgerEntry.dedupeKey', '$expectedKey'] },
+            { $ne: ['$ledgerEntry.type', 'charge'] },
+            { $ne: ['$ledgerEntry.amountMinor', '$expectedReceived'] },
+            { $ne: ['$ledgerEntry.currency', '$currency'] },
+            { $ne: ['$ledgerEntry.payment', '$_id'] },
+            { $ne: ['$ledgerEntry.booking', '$booking'] },
+          ],
         },
       },
     },
@@ -523,18 +521,16 @@ const findRefundLedgerIssues = async ({ currency = null, limit = 100 } = {}) => 
     {
       $addFields: {
         hasIssue: {
-          $expr: {
-            $or: [
-              { $ne: ['$ledgerCount', 1] },
-              { $ne: ['$ledgerEntry.dedupeKey', '$expectedKey'] },
-              { $ne: ['$ledgerEntry.type', 'refund'] },
-              { $ne: ['$ledgerEntry.amountMinor', '$amountMinor'] },
-              { $ne: ['$ledgerEntry.currency', '$currency'] },
-              { $ne: ['$ledgerEntry.payment', '$payment'] },
-              { $ne: ['$ledgerEntry.booking', '$booking'] },
-              { $ne: ['$ledgerEntry.refund', '$_id'] },
-            ],
-          },
+          $or: [
+            { $ne: ['$ledgerCount', 1] },
+            { $ne: ['$ledgerEntry.dedupeKey', '$expectedKey'] },
+            { $ne: ['$ledgerEntry.type', 'refund'] },
+            { $ne: ['$ledgerEntry.amountMinor', '$amountMinor'] },
+            { $ne: ['$ledgerEntry.currency', '$currency'] },
+            { $ne: ['$ledgerEntry.payment', '$payment'] },
+            { $ne: ['$ledgerEntry.booking', '$booking'] },
+            { $ne: ['$ledgerEntry.refund', '$_id'] },
+          ],
         },
       },
     },
@@ -587,17 +583,15 @@ const findPayoutLedgerIssues = async ({ currency = null, limit = 100 } = {}) => 
     {
       $addFields: {
         hasIssue: {
-          $expr: {
-            $or: [
-              { $ne: ['$ledgerCount', 1] },
-              { $ne: ['$ledgerEntry.dedupeKey', '$expectedKey'] },
-              { $ne: ['$ledgerEntry.type', 'payout'] },
-              { $ne: ['$ledgerEntry.amountMinor', '$amountMinor'] },
-              { $ne: ['$ledgerEntry.currency', '$currency'] },
-              { $ne: ['$ledgerEntry.booking', '$booking'] },
-              { $ne: ['$ledgerEntry.payout', '$_id'] },
-            ],
-          },
+          $or: [
+            { $ne: ['$ledgerCount', 1] },
+            { $ne: ['$ledgerEntry.dedupeKey', '$expectedKey'] },
+            { $ne: ['$ledgerEntry.type', 'payout'] },
+            { $ne: ['$ledgerEntry.amountMinor', '$amountMinor'] },
+            { $ne: ['$ledgerEntry.currency', '$currency'] },
+            { $ne: ['$ledgerEntry.booking', '$booking'] },
+            { $ne: ['$ledgerEntry.payout', '$_id'] },
+          ],
         },
       },
     },
@@ -640,15 +634,13 @@ const findGiftCardPurchaseLedgerIssues = async ({ currency = null, limit = 100 }
     {
       $addFields: {
         hasIssue: {
-          $expr: {
-            $or: [
-              { $ne: ['$ledgerCount', 1] },
-              { $ne: ['$ledgerEntry.dedupeKey', '$expectedKey'] },
-              { $ne: ['$ledgerEntry.type', 'gift_card_purchase'] },
-              { $ne: ['$ledgerEntry.amountMinor', '$amountMinor'] },
-              { $ne: ['$ledgerEntry.currency', '$currency'] },
-            ],
-          },
+          $or: [
+            { $ne: ['$ledgerCount', 1] },
+            { $ne: ['$ledgerEntry.dedupeKey', '$expectedKey'] },
+            { $ne: ['$ledgerEntry.type', 'gift_card_purchase'] },
+            { $ne: ['$ledgerEntry.amountMinor', '$amountMinor'] },
+            { $ne: ['$ledgerEntry.currency', '$currency'] },
+          ],
         },
       },
     },
@@ -701,21 +693,16 @@ const findGiftCardTransactionLedgerIssues = async ({ currency = null, limit = 10
     {
       $addFields: {
         hasIssue: {
-          $expr: {
-            $or: [
-              { $ne: ['$ledgerCount', 1] },
-              { $ne: ['$ledgerEntry.dedupeKey', '$expectedKey'] },
-              {
-                $ne: [
-                  '$ledgerEntry.type',
-                  { $cond: [{ $eq: ['$type', 'redeem'] }, 'gift_card_redeem', 'gift_card_refund'] },
-                ],
-              },
-              { $ne: ['$ledgerEntry.amountMinor', '$amountMinor'] },
-              { $ne: ['$ledgerEntry.currency', '$currency'] },
-              { $ne: ['$ledgerEntry.booking', '$booking'] },
-            ],
-          },
+          $or: [
+            { $ne: ['$ledgerCount', 1] },
+            { $ne: ['$ledgerEntry.dedupeKey', '$expectedKey'] },
+            {
+              $ne: ['$ledgerEntry.type', { $cond: [{ $eq: ['$type', 'redeem'] }, 'gift_card_redeem', 'gift_card_refund'] }],
+            },
+            { $ne: ['$ledgerEntry.amountMinor', '$amountMinor'] },
+            { $ne: ['$ledgerEntry.currency', '$currency'] },
+            { $ne: ['$ledgerEntry.booking', '$booking'] },
+          ],
         },
       },
     },
@@ -758,15 +745,13 @@ const findGiftCardIssueLedgerIssues = async ({ currency = null, limit = 100 } = 
     {
       $addFields: {
         hasIssue: {
-          $expr: {
-            $or: [
-              { $ne: ['$ledgerCount', 1] },
-              { $ne: ['$ledgerEntry.dedupeKey', '$expectedKey'] },
-              { $ne: ['$ledgerEntry.type', 'gift_card_issue'] },
-              { $ne: ['$ledgerEntry.amountMinor', '$initialAmountMinor'] },
-              { $ne: ['$ledgerEntry.currency', '$currency'] },
-            ],
-          },
+          $or: [
+            { $ne: ['$ledgerCount', 1] },
+            { $ne: ['$ledgerEntry.dedupeKey', '$expectedKey'] },
+            { $ne: ['$ledgerEntry.type', 'gift_card_issue'] },
+            { $ne: ['$ledgerEntry.amountMinor', '$initialAmountMinor'] },
+            { $ne: ['$ledgerEntry.currency', '$currency'] },
+          ],
         },
       },
     },
