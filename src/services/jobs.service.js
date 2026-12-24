@@ -4,6 +4,7 @@ const ApiError = require('../utils/ApiError');
 
 const JOB_SCHEDULES = {
   'notifications:send': { intervalSeconds: 60, description: 'Send queued notifications' },
+  'expire-booking-holds': { intervalSeconds: 60, description: 'Expire unpaid booking holds and release capacity' },
   'notifications:schedule': { intervalSeconds: 600, description: 'Enqueue booking reminders and review requests' },
   'purge-deleted': { intervalSeconds: 86400, description: 'Purge records past the deletion retention window' },
   'reconcile-soft-deletes': { intervalSeconds: 900, description: 'Retry failed or stale deletion batches' },

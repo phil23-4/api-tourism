@@ -530,14 +530,13 @@ const markNoShow = async (actor, bookingId, requestId) => {
   return populateBooking(Booking.findById(booking._id));
 };
 
-const expireHolds = async (limit = 100) => {
-  const now = new Date();
+const expireHoldsDetailed = async (limit = 100, now = new Date()) => {
   const expired = await Booking.find({
     status: 'pending',
     holdExpiresAt: { $lte: now },
     capacityReleasedAt: null,
   }).limit(limit);
-  let cancelled = 0;
+  const stats = { checked: expired.length, expired: 0, succeeded: 0, failed: 0, stale: 0 };
 
   for (const candidate of expired) {
     let expiredBooking;
@@ -575,6 +574,9 @@ const expireHolds = async (limit = 100) => {
         );
         if (!claimed) return null;
 
+        // Expiry, capacity release, and gift-card credit return share this
+        // transaction. A failure rolls all three back, leaving the booking
+        // pending and retryable rather than marking capacity as released.
         await releaseCapacity(claimed, session);
         claimed = await restoreGiftCardCreditAfterCancellation({
           booking: claimed,
@@ -585,26 +587,45 @@ const expireHolds = async (limit = 100) => {
         return claimed;
       });
     } catch (error) {
+      stats.failed += 1;
       logger.warn(`Unable to expire booking ${candidate._id}: ${error.message}`);
       continue;
     }
-    if (!expiredBooking) continue;
+    if (!expiredBooking) {
+      stats.stale += 1;
+      continue;
+    }
 
-    cancelled += 1;
-    await depositScheduleService
-      .cancelForBooking({ bookingId: expiredBooking._id, requestId: 'job:expire-booking-holds' })
-      .catch(() => {});
-    await promoCodeService.releasePromoForBooking(expiredBooking).catch(() => {});
-    await paymentService
-      .cancelActivePaymentsForBooking(expiredBooking, null, 'job:expire-booking-holds')
-      .catch((error) => logger.warn(`Unable to cancel active payments for expired booking: ${error.message}`));
-    await auditBooking(expiredBooking, 'booking.expired', null, 'job:expire-booking-holds');
-    await notificationService
-      .enqueueBookingNotification(expiredBooking._id, 'booking.cancelled', { holdExpired: true })
-      .catch((error) => logger.warn(`Unable to enqueue hold-expiry notification: ${error.message}`));
+    stats.expired += 1;
+    let cleanupFailed = false;
+    const cleanup = async (label, operation) => {
+      try {
+        await operation();
+      } catch (error) {
+        cleanupFailed = true;
+        logger.warn(`Unable to ${label} for expired booking ${expiredBooking._id}: ${error.message}`);
+      }
+    };
+
+    await cleanup('cancel deposit schedule', () =>
+      depositScheduleService.cancelForBooking({ bookingId: expiredBooking._id, requestId: 'job:expire-booking-holds' })
+    );
+    await cleanup('release promo', () => promoCodeService.releasePromoForBooking(expiredBooking));
+    await cleanup('cancel active payments', () =>
+      paymentService.cancelActivePaymentsForBooking(expiredBooking, null, 'job:expire-booking-holds')
+    );
+    await cleanup('audit expiry', () => auditBooking(expiredBooking, 'booking.expired', null, 'job:expire-booking-holds'));
+    await cleanup('enqueue hold-expiry notification', () =>
+      notificationService.enqueueBookingNotification(expiredBooking._id, 'booking.cancelled', { holdExpired: true })
+    );
+
+    if (cleanupFailed) stats.failed += 1;
+    else stats.succeeded += 1;
   }
-  return cancelled;
+  return stats;
 };
+
+const expireHolds = async (limit = 100) => (await expireHoldsDetailed(limit)).expired;
 
 const checkCapacityInvariants = async () => {
   const [departures, reservations] = await Promise.all([
@@ -683,6 +704,7 @@ module.exports = {
   completeBooking,
   markNoShow,
   expireHolds,
+  expireHoldsDetailed,
   getAvailability,
   checkCapacityInvariants,
 };

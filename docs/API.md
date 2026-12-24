@@ -370,8 +370,12 @@ an `X-Deletion-Batch-Id` header. Restore is admin-approved and whole-batch. See
 [ARCHITECTURE.md#soft-delete-and-restore](./ARCHITECTURE.md#soft-delete-and-restore)
 for the full lifecycle.
 
-Uniqueness keys (email, username, review target, destination name, …) remain
-reserved while a record is soft-deleted.
+Uniqueness keys such as email, username, destination and attraction names remain
+reserved while a record is soft-deleted. Review uniqueness is deliberately scoped
+to active reviews (`deletedAt: null`): after a review is soft-deleted, its author
+may create a new review for the same target. Restoring the old review while a
+newer active one exists returns `409 REVIEW_RESTORE_CONFLICT` and leaves the old
+review deleted.
 
 ### Idempotency
 
@@ -1762,6 +1766,8 @@ Rules:
   `REVIEW_ACTIVITY_NOT_COMPLETED` (the booking exists but the activity has not
   ended).
 - Users can review both a tour and an attraction; the uniqueness keys are separate.
+  Only active reviews count toward uniqueness; restoring a review that would
+  duplicate an active one returns `409 REVIEW_RESTORE_CONFLICT`.
 - Deleting a tour or attraction cascades to its reviews. Reviews whose **author**
   is deleted remain readable; the author falls back to
   `authorSnapshot.username`, then `"Deleted user"`.
@@ -1878,7 +1884,7 @@ any record).
 | `reason` | string | Required, 5–500 chars |
 
 `201 { status, request }`. Errors: `404` (not a deleted record), `403` (not the
-owner), `409` (already pending, or the record was purged).
+owner), `409` (already pending, purged, or an active purge claim is in progress).
 
 ### `GET /v1/restore-requests`
 
@@ -1899,15 +1905,18 @@ Admin (`manageUsers`). Approve or reject a pending request.
 | `status` | string | Required: `approved` or `rejected` |
 | `decisionReason` | string | Optional, ≤ 500 chars |
 
-`200 { status, request }`. `403` if an admin tries to approve their own request
-(four-eyes rule); `409` if the request is not pending or a parent resource is
-still deleted (for example, restore the destination before its attraction).
+`200 { status, request }`. The pending→decided transition is conditional, so
+when two reviewers race exactly one succeeds and the other gets `409`. `403` if
+an admin tries to approve their own request (four-eyes rule); `409` if the
+request is not pending, a parent resource is still deleted (for example, restore
+the destination before its attraction), the review would duplicate an active
+review (`REVIEW_RESTORE_CONFLICT`), or a purge claim is active.
 
 ### `DELETE /v1/restore-requests/:requestId`
 
 Authenticated. Cancels a pending request; allowed for the requester or an admin.
 `200 { status, request }`; `403` for anyone else; `409` if the request is not
-pending.
+pending (the transition is conditional, so it cannot race an approval/rejection).
 
 ### `GET /v1/restore-requests/deleted`
 
@@ -1923,9 +1932,12 @@ deleted or does not exist.
 
 Admin (`manageUsers`). Permanently purges a record **after**
 `DELETED_RETENTION_DAYS` and only when no restore request is pending. Removes
-Cloudinary assets. `200 { status, ...result }`; `409` when retention has not
-elapsed or a pending request blocks purging. A user with reviews is anonymized
-and their reviews are kept; a user without reviews is purged completely.
+Cloudinary assets. Purge first atomically claims the record and its batch with a
+short lease, then re-checks for pending restore requests before any hard delete.
+`200 { status, ...result }`; `409` when retention has not elapsed, a pending
+request blocks purging, another purge already holds the claim, or the claim was
+lost to a restore. A user with reviews is anonymized and their reviews are kept;
+a user without reviews is purged completely.
 
 ## Audit event endpoints
 

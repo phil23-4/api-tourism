@@ -16,19 +16,22 @@ const actorDetails = (actor) => {
  * @param {Object} event
  * @returns {Promise<AuditEvent>}
  */
-const recordAudit = async ({
-  action,
-  resourceType,
-  resourceId,
-  actor = null,
-  requestId = null,
-  batchId = null,
-  parentResourceId = null,
-  reason = null,
-  metadata = {},
-}) => {
+const recordAudit = async (
+  {
+    action,
+    resourceType,
+    resourceId,
+    actor = null,
+    requestId = null,
+    batchId = null,
+    parentResourceId = null,
+    reason = null,
+    metadata = {},
+  },
+  { session = null } = {}
+) => {
   const policy = await securityPolicyService.getPolicy();
-  return AuditEvent.create({
+  const event = {
     action,
     resourceType,
     resourceId,
@@ -39,7 +42,12 @@ const recordAudit = async ({
     reason,
     metadata,
     expireAt: new Date(Date.now() + policy.audit.retentionDays * 24 * 60 * 60 * 1000),
-  });
+  };
+  if (session) {
+    const [created] = await AuditEvent.create([event], { session });
+    return created;
+  }
+  return AuditEvent.create(event);
 };
 
 /**

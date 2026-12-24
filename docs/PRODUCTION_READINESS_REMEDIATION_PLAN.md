@@ -1,9 +1,10 @@
 # Production Readiness Remediation Plan
 
-Status: **Phase 0 (`BASE-1`), `FIN-1` through `FIN-5`, and `AUTH-1` through
-`AUTH-4` implemented on 2026-12-24; FIN-5 staging/synthetic validation and
-cross-domain transaction coverage noted under FIN-1 remain pending; later work
-packages not started; overall launch verdict remains no-go.**
+Status: **Phase 0 (`BASE-1`), `FIN-1` through `FIN-5`, `AUTH-1` through
+`AUTH-4`, and `DATA-1` implemented on 2026-12-24; FIN-5 staging/synthetic
+validation and cross-domain transaction coverage noted under FIN-1 remain
+pending; later work packages not started; overall launch verdict remains
+no-go.**
 
 Baseline: `4413da4` (merged into `origin/master` by PR #51), assessed
 2026-12-24. See [PRODUCTION_READINESS.md](./PRODUCTION_READINESS.md) for the
@@ -391,19 +392,21 @@ be lost through key rotation, and the last administrator cannot be removed.
 
 ### DATA-1 — Soft-delete, purge, and restore safety
 
-- [ ] Claim a record for purge atomically before deleting it; condition every
+Status: **Implemented** — see [DATA_1_IMPLEMENTATION.md](./DATA_1_IMPLEMENTATION.md).
+
+- [x] Claim a record for purge atomically before deleting it; condition every
       hard delete on it still being deleted and not restored. Re-check pending
       restore requests after claiming. Restore approval/rejection must be a
       single conditional pending→decided transition.
-- [ ] Ensure restore and purge cannot both win. Add tests for concurrent
+- [x] Ensure restore and purge cannot both win. Add tests for concurrent
       restore/purge, two restore reviewers, and a second purge worker.
-- [ ] Fix, and cover with tests, the missing-heartbeat/failure path for the
+- [x] Fix, and cover with tests, the missing-heartbeat/failure path for the
       hold-expiry job. Make expiry and capacity release a single recoverable
       transition, with a lock and item-failure accounting.
-- [ ] Include soft-deleted/secret tours in booking cascade collection while
+- [x] Include soft-deleted/secret tours in booking cascade collection while
       still filtering by `deletedAt`; test attraction deletion with normal and
       secret tours.
-- [ ] Change review uniqueness to apply only to active reviews (`deletedAt:
+- [x] Change review uniqueness to apply only to active reviews (`deletedAt:
       null`) through a reviewed index migration. Handle the restore-conflict
       case explicitly instead of returning a raw duplicate-key error.
 
@@ -727,3 +730,16 @@ outbox processing through the notification worker, versioned MFA keyring and
 rotation script, production admin MFA default, bcrypt cost/72-byte boundary and
 dummy compare for unknown accounts, plus one lock-based last-role-manager guard
 across role changes, deactivation, soft deletion and custom-role updates.
+
+### 2026-12-24 — DATA-1 soft-delete, purge, and restore safety
+
+Detailed implementation notes and verification results are in
+[DATA_1_IMPLEMENTATION.md](./DATA_1_IMPLEMENTATION.md).
+
+Added a lease-based atomic purge claim for the whole deletion batch with a
+post-claim pending-restore recheck and claim-fenced hard deletes; transactional,
+conditionally decided restore approval/rejection with purge-claim and active
+review conflict fencing; active-only review uniqueness with a reviewed index
+migration; secret-tour coverage in the delete/reconcile cascade; and a locked
+hold-expiry job with transactional expiry/capacity release and item-failure
+heartbeat accounting.
