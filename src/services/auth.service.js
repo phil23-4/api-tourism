@@ -1,6 +1,4 @@
 const httpStatus = require('http-status');
-const jwt = require('jsonwebtoken');
-const config = require('../config/config');
 const tokenService = require('./token.service');
 const userService = require('./user.service');
 const auditService = require('./audit.service');
@@ -38,61 +36,72 @@ const logout = async (refreshToken) => {
   return refreshTokenDoc;
 };
 
-const refreshVerifyOptions = () => {
-  const options = { algorithms: ['HS256'] };
-  if (config.jwt.issuer) options.issuer = config.jwt.issuer;
-  if (config.jwt.audience) options.audience = config.jwt.audience;
-  return options;
-};
-
 /**
- * A signed refresh token that no longer resolves to a stored session can mean
- * the token was rotated or revoked. If it carries a session id it is safe to
- * treat the reuse as suspicious and revoke the user's remaining sessions.
+ * A failed refresh that matches a recently rotated token is a simultaneous
+ * rotation losing its claim inside the bounded grace window. It is not replay
+ * and must not revoke the winning session. A token outside that window is
+ * treated as reuse and revokes only its own session family.
  */
-const revokeOnRefreshReuse = async (refreshToken, requestId) => {
-  let payload;
-  try {
-    payload = jwt.verify(refreshToken, config.jwt.secret, refreshVerifyOptions());
-  } catch (error) {
-    return;
-  }
-  if (payload.type !== tokenTypes.REFRESH || !payload.sub || !payload.sid) return;
-  const user = await User.findById(payload.sub);
-  if (!user) return;
-  const result = await Token.deleteMany({ user: user._id, type: tokenTypes.REFRESH });
-  await auditService.recordAuditSafe({
-    action: 'auth.refresh_token_reuse_detected',
-    resourceType: 'user',
-    resourceId: user._id,
-    actor: user,
-    requestId,
-    metadata: { sessionsRevoked: result.deletedCount || 0, sessionId: payload.sid },
+const handleRefreshFailure = async (refreshToken, payload, user, requestId) => {
+  const rotation = await tokenService.findRotatedRefreshSession(refreshToken, payload);
+  if (!rotation || tokenService.isWithinRefreshRotationGrace(rotation.rotatedAt)) return false;
+  const result = await Token.deleteOne({
+    _id: rotation.sessionId,
+    user: payload.sub,
+    type: tokenTypes.REFRESH,
   });
+  if (user) {
+    await auditService.recordAuditSafe({
+      action: 'auth.refresh_token_reuse_detected',
+      resourceType: 'user',
+      resourceId: user._id,
+      actor: user,
+      requestId,
+      metadata: { sessionsRevoked: result.deletedCount || 0, sessionId: String(rotation.sessionId) },
+    });
+  }
+  return true;
 };
 
 /**
- * Refresh auth tokens
+ * Refresh auth tokens. The session row must already exist (created at login or
+ * MFA completion); rotation claims that row atomically and never upserts.
  * @param {string} refreshToken
  * @returns {Promise<Object>}
  */
 const refreshAuth = async (refreshToken, context = {}) => {
-  let refreshTokenDoc;
+  let payload;
   try {
-    refreshTokenDoc = await tokenService.verifyToken(refreshToken, tokenTypes.REFRESH);
+    payload = tokenService.verifyRefreshToken(refreshToken);
   } catch (error) {
-    await revokeOnRefreshReuse(refreshToken, context.requestId).catch(() => {});
     throw new ApiError(httpStatus.UNAUTHORIZED, 'Please authenticate');
   }
-  const user = await User.findById(refreshTokenDoc.user);
-  if (!user || !tokenService.isTokenPasswordCurrent(refreshToken, user)) {
-    await refreshTokenDoc.deleteOne();
+  const user = await User.findById(payload.sub);
+  if (!user) {
+    throw new ApiError(httpStatus.UNAUTHORIZED, 'Please authenticate');
+  }
+  if (!tokenService.isTokenPasswordCurrent(refreshToken, user)) {
+    await Token.deleteOne({ token: refreshToken, user: user._id, type: tokenTypes.REFRESH });
+    throw new ApiError(httpStatus.UNAUTHORIZED, 'Please authenticate');
+  }
+
+  const sessionFilter = {
+    token: refreshToken,
+    user: user._id,
+    type: tokenTypes.REFRESH,
+    blacklisted: false,
+    expires: { $gt: new Date() },
+  };
+  if (payload.sid) sessionFilter._id = payload.sid;
+  const session = await Token.findOne(sessionFilter);
+  if (!session) {
+    await handleRefreshFailure(refreshToken, payload, user, context.requestId).catch(() => {});
     throw new ApiError(httpStatus.UNAUTHORIZED, 'Please authenticate');
   }
 
   const policy = await securityPolicyService.getPolicy();
-  if (sessionService.isIdleExpired(refreshTokenDoc, policy.session.idleTimeoutMinutes)) {
-    await refreshTokenDoc.deleteOne();
+  if (sessionService.isIdleExpired(session, policy.session.idleTimeoutMinutes)) {
+    await Token.deleteOne({ _id: session._id, token: refreshToken, user: user._id, type: tokenTypes.REFRESH });
     throw new ApiError(httpStatus.UNAUTHORIZED, 'Session expired due to inactivity', true, '', 'SESSION_IDLE_TIMEOUT');
   }
   if (!securityPolicyService.isIpAllowedByPolicy(policy, user.role, context.ipAddress)) {
@@ -105,11 +114,12 @@ const refreshAuth = async (refreshToken, context = {}) => {
     );
   }
 
-  const tokens = await tokenService.generateAuthTokens(user, {
-    ...context,
-    sessionId: refreshTokenDoc._id,
-  });
-  return { tokens, user, sessionId: refreshTokenDoc._id };
+  const tokens = await tokenService.rotateAuthTokens(user, refreshToken, session, context);
+  if (!tokens) {
+    await handleRefreshFailure(refreshToken, payload, user, context.requestId).catch(() => {});
+    throw new ApiError(httpStatus.UNAUTHORIZED, 'Please authenticate');
+  }
+  return { tokens, user, sessionId: session._id };
 };
 
 /**

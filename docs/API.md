@@ -85,18 +85,27 @@ are set, both claims are required and validated.
 
 3. Before the access token expires, exchange the refresh token at
    `POST /v1/auth/refresh-tokens` for a new access/refresh pair. Refresh tokens are
-   stored in MongoDB and rotated; the used token is deleted.
+   stored in MongoDB and rotated by atomically claiming the existing session row
+   with the presented token plus user/type/expiry predicates; rotation never
+   creates or upserts a session row.
 4. `POST /v1/auth/logout` deletes the supplied refresh token.
 5. Changing or resetting a password deletes the user's refresh tokens. Access
    tokens issued before the change are rejected because every token carries a
    `pwdAt` claim compared with `passwordChangedAt`.
 
-Each login creates a refresh-token-backed **session**. Access and refresh tokens
-carry the same `sid` claim, so revoking a session invalidates its access token
-immediately. `GET /v1/auth/sessions` lists the caller's active sessions with
-device/user-agent metadata, and `DELETE /v1/auth/sessions/:sessionId` revokes one.
-Refreshing rotates the token within the same session. Reusing a rotated refresh
-token is treated as token theft and revokes the remaining sessions for that user.
+Each login or completed MFA challenge creates a refresh-token-backed **session**;
+those are the only paths that create a session row. Access and refresh tokens
+carry the same `sid` claim, and the access token is checked against that live
+session row, so revoking a session invalidates its access token immediately.
+`GET /v1/auth/sessions` lists the caller's active sessions with device/user-agent
+metadata, and `DELETE /v1/auth/sessions/:sessionId` revokes one. Refreshing rotates
+the token within the same session. Two simultaneous refreshes of the same token
+race for one atomic claim: one succeeds and the other receives `401` without
+revoking a session. Session rows keep a bounded hash history of recently rotated
+tokens for `JWT_REFRESH_ROTATION_GRACE_SECONDS` (default `10`), which is how a
+legitimate simultaneous refresh is distinguished from replay. After that window,
+reusing an old token is treated as token theft and revokes only that session
+family; unrelated active sessions remain valid.
 
 Default lifetimes: access token 30 minutes (`JWT_ACCESS_EXPIRATION_MINUTES`),
 refresh token 30 days (`JWT_REFRESH_EXPIRATION_DAYS`). Expired token documents are
@@ -712,14 +721,19 @@ Public. Invalidates one refresh token.
 
 ### `POST /v1/auth/refresh-tokens`
 
-Public. Rotates a refresh token.
+Public. Rotates a refresh token within its existing session.
 
 | Body field | Type | Rules |
 | --- | --- | --- |
-| `refreshToken` | string | Required, not blacklisted, not expired |
+| `refreshToken` | string | Required, not blacklisted, not expired, and must still be the session's current token |
 
-Response `200` with a new `{ access, refresh }` pair. `401` for an invalid or
-expired token.
+Response `200` with a new `{ access, refresh }` pair. The claim is one atomic
+condition on the presented token plus user, refresh type, expiry, and
+non-blacklisted state; the row is never upserted. `401` for an invalid, expired,
+or already-rotated token. Of two simultaneous refreshes, at most one wins; a
+loser inside the bounded history/grace window gets `401` without session
+revocation. Replaying an old token after the grace window revokes its own session
+family only.
 
 ### `POST /v1/auth/forgot-password`
 

@@ -4,6 +4,14 @@ const { Schema } = mongoose;
 const { toJSON } = require('./plugins');
 const { tokenTypes } = require('../config/tokens');
 
+const rotatedTokenSchema = Schema(
+  {
+    tokenHash: { type: String, required: true },
+    rotatedAt: { type: Date, required: true },
+  },
+  { _id: false }
+);
+
 const tokenSchema = Schema(
   {
     token: {
@@ -35,6 +43,9 @@ const tokenSchema = Schema(
     userAgent: { type: String, default: null },
     ipAddress: { type: String, default: null },
     lastUsedAt: { type: Date, default: null },
+    // Bounded history of replaced refresh-token hashes. A loser of a
+    // simultaneous refresh can be distinguished from reuse after this window.
+    rotatedTokens: { type: [rotatedTokenSchema], default: [] },
   },
   {
     timestamps: true,
@@ -46,6 +57,7 @@ tokenSchema.plugin(toJSON);
 
 // MongoDB TTL monitor removes refresh/reset/verify tokens after they expire.
 tokenSchema.index({ expires: 1 }, { expireAfterSeconds: 0 });
+tokenSchema.index({ 'rotatedTokens.tokenHash': 1 });
 
 /**
  * @typedef Token
