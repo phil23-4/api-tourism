@@ -121,6 +121,7 @@ const emptyLedgerSummary = () => ({
     payoutsMinor: 0,
     adjustmentsInMinor: 0,
     adjustmentsOutMinor: 0,
+    providerFeesMinor: 0,
     netOperatingCashMinor: 0,
   },
   promotions: { discountMinor: 0, count: 0 },
@@ -143,6 +144,7 @@ const applyLedgerSummaryRow = (totals, row) => {
   if (type === 'payout') totals.cash.payoutsMinor += row.amountMinor;
   if (type === 'adjustment' && direction === 'in') totals.cash.adjustmentsInMinor += row.amountMinor;
   if (type === 'adjustment' && direction === 'out') totals.cash.adjustmentsOutMinor += row.amountMinor;
+  if (type === 'provider_fee' && direction === 'out') totals.cash.providerFeesMinor += row.amountMinor;
   if (type === 'promo_discount') {
     totals.promotions.discountMinor += row.amountMinor;
     totals.promotions.count += row.count;
@@ -169,7 +171,8 @@ const finalizeLedgerSummary = (totals) => ({
       totals.cash.adjustmentsInMinor -
       totals.cash.refundsMinor -
       totals.cash.payoutsMinor -
-      totals.cash.adjustmentsOutMinor,
+      totals.cash.adjustmentsOutMinor -
+      totals.cash.providerFeesMinor,
   },
   giftCards: {
     ...totals.giftCards,
@@ -188,6 +191,7 @@ const addLedgerSummaryTotals = (target, source) => {
   target.cash.payoutsMinor += source.cash.payoutsMinor;
   target.cash.adjustmentsInMinor += source.cash.adjustmentsInMinor;
   target.cash.adjustmentsOutMinor += source.cash.adjustmentsOutMinor;
+  target.cash.providerFeesMinor += source.cash.providerFeesMinor;
   target.promotions.discountMinor += source.promotions.discountMinor;
   target.promotions.count += source.promotions.count;
   target.giftCards.purchasesMinor += source.giftCards.purchasesMinor;
@@ -211,6 +215,7 @@ const ledgerSummary = async ({ from, to, currency, timezone = 'UTC', granularity
     'refund',
     'payout',
     'adjustment',
+    'provider_fee',
     'promo_discount',
     'gift_card_issue',
     'gift_card_purchase',

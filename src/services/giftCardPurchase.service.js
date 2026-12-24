@@ -1,7 +1,14 @@
-/* eslint-disable no-await-in-loop, no-param-reassign, no-restricted-syntax, no-use-before-define */
+/* eslint-disable no-await-in-loop, no-continue, no-param-reassign, no-restricted-syntax, no-use-before-define */
 const httpStatus = require('http-status');
 const mongoose = require('mongoose');
-const { GiftCard, GiftCardOrder, GiftCardOrderException, GiftCardOrderReversal } = require('../models');
+const {
+  GiftCard,
+  GiftCardOrder,
+  GiftCardOrderException,
+  GiftCardOrderReversal,
+  GiftCardTransaction,
+  Notification,
+} = require('../models');
 const ApiError = require('../utils/ApiError');
 const { createOpaqueToken, hashOpaqueToken } = require('../utils/opaqueToken');
 const { hashCanonical } = require('../utils/canonical');
@@ -9,6 +16,7 @@ const { withTransaction } = require('../utils/transaction');
 const auditService = require('./audit.service');
 const giftCardService = require('./giftCard.service');
 const ledgerService = require('./ledger.service');
+const financialIntegrityService = require('./financialIntegrity.service');
 const notificationService = require('./notification.service');
 const logger = require('../config/logger');
 const providers = require('./payments');
@@ -365,7 +373,7 @@ const issuePurchasedGiftCard = async (order, now) => {
 
 const deliverGiftCard = async (order, giftCard) => {
   try {
-    await notificationService.enqueueGenericNotification({
+    return await notificationService.enqueueGenericNotification({
       type: 'gift_card.purchased',
       channel: 'email',
       recipient: order.recipientEmail || order.purchaserEmail,
@@ -382,6 +390,7 @@ const deliverGiftCard = async (order, giftCard) => {
     });
   } catch (error) {
     logger.warn(`Unable to queue gift-card delivery for ${order._id}: ${error.message}`);
+    return null;
   }
 };
 
@@ -560,7 +569,17 @@ const synchronizeOrder = async ({ order, requestId = null }) => {
 
 const reconcilePendingOrders = async ({ olderThanMinutes = 5, limit = 25 } = {}) => {
   const cutoff = new Date(Date.now() - olderThanMinutes * 60 * 1000);
-  const stats = { orders: 0, fulfilled: 0, errors: 0 };
+  const stats = {
+    orders: 0,
+    fulfilled: 0,
+    errors: 0,
+    checked: 0,
+    succeeded: 0,
+    failed: 0,
+    stale: 0,
+    deliveriesRepaired: 0,
+    ledgerRepairs: 0,
+  };
   const orders = await GiftCardOrder.find({
     $or: [
       { status: 'pending_payment', providerPaymentId: { $ne: null } },
@@ -570,7 +589,9 @@ const reconcilePendingOrders = async ({ olderThanMinutes = 5, limit = 25 } = {})
   })
     .sort({ createdAt: 1 })
     .limit(limit);
+
   for (const order of orders) {
+    stats.checked += 1;
     try {
       let updated;
       if (order.status === 'paid' && !order.giftCard) {
@@ -584,12 +605,130 @@ const reconcilePendingOrders = async ({ olderThanMinutes = 5, limit = 25 } = {})
         updated = await synchronizeOrder({ order, requestId: 'job:reconcile-payments' });
       }
       stats.orders += 1;
+      stats.succeeded += 1;
       if (updated && updated.status === 'fulfilled') stats.fulfilled += 1;
+      if (updated && ['pending_payment', 'paid'].includes(updated.status)) stats.stale += 1;
     } catch (error) {
       stats.errors += 1;
+      stats.failed += 1;
       logger.warn(`Gift-card order reconciliation failed for ${order.reference}: ${error.message}`);
     }
   }
+
+  // A fulfilled order whose receipt notification was never queued is a missing
+  // delivery side effect even though the card itself exists.
+  const missingDelivery = await GiftCardOrder.aggregate([
+    { $match: { status: { $in: ['paid', 'fulfilled', 'reversed'] }, giftCard: { $ne: null } } },
+    {
+      $lookup: {
+        from: Notification.collection.name,
+        let: { dedupeKey: { $concat: ['gift_card_order:', { $toString: '$_id' }, ':recipient'] } },
+        pipeline: [{ $match: { $expr: { $eq: ['$dedupeKey', '$$dedupeKey'] } } }, { $limit: 1 }],
+        as: 'delivery',
+      },
+    },
+    { $match: { $expr: { $eq: [{ $size: '$delivery' }, 0] } } },
+    { $limit: limit },
+  ]);
+  for (const order of missingDelivery) {
+    stats.checked += 1;
+    try {
+      const card = await GiftCard.findById(order.giftCard);
+      if (!card) throw new Error('Gift card for the order is missing');
+      if (order.status === 'paid') {
+        await GiftCardOrder.updateOne(
+          { _id: order._id, status: 'paid', giftCard: order.giftCard },
+          { $set: { status: 'fulfilled', fulfilledAt: order.fulfilledAt || new Date() } }
+        );
+      }
+      const notification = await deliverGiftCard(order, card);
+      if (!notification || !notification._id) throw new Error('Gift-card delivery notification was not queued');
+      stats.deliveriesRepaired += 1;
+      stats.succeeded += 1;
+    } catch (error) {
+      stats.errors += 1;
+      stats.failed += 1;
+      logger.warn(`Gift-card delivery repair failed for order ${order.reference}: ${error.message}`);
+    }
+  }
+
+  const purchaseIssues = await financialIntegrityService.findGiftCardPurchaseLedgerIssues({ limit });
+  for (const issue of purchaseIssues.issues) {
+    stats.checked += 1;
+    try {
+      if (issue.reason !== 'missing_ledger_entry') {
+        stats.errors += 1;
+        stats.failed += 1;
+        stats.stale += 1;
+        logger.warn(`Gift-card purchase ledger mismatch for order ${issue.resourceId}: ${issue.reason}`);
+        continue;
+      }
+      const order = await GiftCardOrder.findById(issue.resourceId);
+      if (!order) throw new Error('Gift-card order not found');
+      await ledgerService.recordGiftCardPurchase(order, null);
+      stats.ledgerRepairs += 1;
+      stats.succeeded += 1;
+    } catch (error) {
+      stats.errors += 1;
+      stats.failed += 1;
+      logger.warn(`Gift-card purchase ledger repair failed for order ${issue.resourceId}: ${error.message}`);
+    }
+  }
+
+  const issueIssues = await financialIntegrityService.findGiftCardIssueLedgerIssues({ limit });
+  for (const issue of issueIssues.issues) {
+    stats.checked += 1;
+    try {
+      if (issue.reason !== 'missing_ledger_entry') {
+        stats.errors += 1;
+        stats.failed += 1;
+        stats.stale += 1;
+        logger.warn(`Gift-card issue ledger mismatch for card ${issue.resourceId}: ${issue.reason}`);
+        continue;
+      }
+      const card = await GiftCard.findById(issue.resourceId);
+      if (!card) throw new Error('Gift card not found');
+      await ledgerService.recordGiftCardIssue(card, null);
+      stats.ledgerRepairs += 1;
+      stats.succeeded += 1;
+    } catch (error) {
+      stats.errors += 1;
+      stats.failed += 1;
+      logger.warn(`Gift-card issue ledger repair failed for card ${issue.resourceId}: ${error.message}`);
+    }
+  }
+
+  const transactionIssues = await financialIntegrityService.findGiftCardTransactionLedgerIssues({ limit });
+  for (const issue of transactionIssues.issues) {
+    stats.checked += 1;
+    try {
+      if (issue.reason !== 'missing_ledger_entry') {
+        stats.errors += 1;
+        stats.failed += 1;
+        stats.stale += 1;
+        logger.warn(`Gift-card transaction ledger mismatch for transaction ${issue.resourceId}: ${issue.reason}`);
+        continue;
+      }
+      const transaction = await GiftCardTransaction.findById(issue.resourceId);
+      if (!transaction) throw new Error('Gift-card transaction not found');
+      const card = await GiftCard.findById(transaction.giftCard);
+      if (!card) throw new Error('Gift card not found');
+      if (transaction.type === 'redeem') {
+        await ledgerService.recordGiftCardRedemption(card, { _id: transaction.booking }, transaction, null);
+      } else if (transaction.type === 'refund') {
+        await ledgerService.recordGiftCardRefund(card, null, transaction, null);
+      } else {
+        throw new Error('Unsupported gift-card transaction ledger repair');
+      }
+      stats.ledgerRepairs += 1;
+      stats.succeeded += 1;
+    } catch (error) {
+      stats.errors += 1;
+      stats.failed += 1;
+      logger.warn(`Gift-card transaction ledger repair failed for transaction ${issue.resourceId}: ${error.message}`);
+    }
+  }
+
   return stats;
 };
 
@@ -921,6 +1060,7 @@ module.exports = {
   synchronizeOrder,
   reconcilePendingOrders,
   recordProviderReversal,
+  deliverGiftCard,
   listReversalExceptions,
   resolveReversalException,
   _internal: { orderView, giftCardView, checkoutView, providerPaymentObject },

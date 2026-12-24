@@ -1,8 +1,9 @@
 # Production Readiness Remediation Plan
 
-Status: **Phase 0 (`BASE-1`), `FIN-1`, `FIN-2`, `FIN-3`, and `FIN-4` implemented
-on 2026-12-24; cross-domain transaction coverage noted under FIN-1 remains
-partial; later work packages not started; overall launch verdict remains no-go.**
+Status: **Phase 0 (`BASE-1`) and `FIN-1` through `FIN-5` implemented on
+2026-12-24; FIN-5 staging/synthetic validation and cross-domain transaction
+coverage noted under FIN-1 remain pending; later work packages not started;
+overall launch verdict remains no-go.**
 
 Baseline: `4413da4` (merged into `origin/master` by PR #51), assessed
 2026-12-24. See [PRODUCTION_READINESS.md](./PRODUCTION_READINESS.md) for the
@@ -260,17 +261,21 @@ can be credited beyond its total.
 
 ### FIN-5 — Financial invariants, reconciliation, and closure checks
 
-- [ ] Add a read-only financial-integrity report that checks:
+Status: **Code implemented** — see
+[FIN_5_IMPLEMENTATION.md](./FIN_5_IMPLEMENTATION.md). The restored-staging and
+synthetic high-concurrency validation remains a release-owner operational gate.
+
+- [x] Add a read-only financial-integrity report that checks:
       payment received/refunded totals, booking paid/due/gift-card credit,
       gift-card balance and transactions, invoice totals and credit notes,
       ledger dedupe keys, and payout availability.
-- [ ] Add reconciliation queries based on missing or mismatched ledger keys, not
+- [x] Add reconciliation queries based on missing or mismatched ledger keys, not
       only on recent statuses. Cover succeeded payments older than 24 hours,
       paid gift-card orders without a delivery side effect, and interrupted
       refunds.
-- [ ] Record item-level success/failure counts and stale work count for every
+- [x] Record item-level success/failure counts and stale work count for every
       financial job. A run with failed items must not report a clean success.
-- [ ] Post provider fees and dispute adjustments to the ledger; document the
+- [x] Post provider fees and dispute adjustments to the ledger; document the
       definition of cash, liability, and available-to-payout.
 - [ ] Run the invariant report against a restored staging snapshot and a
       synthetic high-concurrency dataset before launch.
@@ -647,3 +652,16 @@ and settlement re-checks using an expanded availability calculation; removal of
 the providerAccountId bypass; and transactional, cap-reserving gift-card
 reversals. Credit-note and invoice-void races were already conditional from
 FIN-2 and now have overflow and interleaving regression coverage.
+
+### 2026-12-24 — FIN-5 financial invariants, reconciliation, and closure checks
+
+Detailed implementation notes and verification results are in
+[FIN_5_IMPLEMENTATION.md](./FIN_5_IMPLEMENTATION.md).
+
+Added the read-only financial-integrity report and admin/CLI entry points,
+ledger-key-driven reconciliation across payment/refund/payout and gift-card
+artifacts, provider-fee ledger posting, durable per-run item and stale-work
+counts on financial job heartbeats, and synthetic regression coverage. The
+legacy net operating cash definition now includes posted provider fees. The
+restored-staging snapshot and high-concurrency release validation remains an
+operational gate.

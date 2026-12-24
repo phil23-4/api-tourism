@@ -158,6 +158,7 @@ MongoDB lock, so overlapping runs of those are safe.
 | Backfill author snapshots | `NODE_ENV=production node scripts/backfill-author-snapshots.js` | One-off after upgrading from a version without snapshots |
 | Backfill refund allocations | `NODE_ENV=production yarn migrate:refunds` | Once before enabling FIN-2 code on a database with existing refunds |
 | Backfill FIN-4 financial fields | `NODE_ENV=production yarn migrate:fin4` | Once before enabling FIN-4 code; supports `--dry-run` |
+| Check financial integrity | `NODE_ENV=production yarn check:financial-integrity` | Every 6 hours, before release, and after a restore or high-concurrency run |
 | Expire booking holds | `NODE_ENV=production node scripts/expire-booking-holds.js` | Every minute (or every 5 minutes) |
 | Check booking capacity invariants | `NODE_ENV=production node scripts/check-booking-capacity.js` | Daily, and after a failed booking transition |
 | Send notification outbox | `NODE_ENV=production node scripts/send-notifications.js` | Every minute, or as a supervised worker |
@@ -185,6 +186,8 @@ Example crontab:
 * * * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/process-announcements.js >> /var/log/api-tourism-announcements.log 2>&1
 # every 5 minutes (after payments are enabled)
 */5 * * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/reconcile-payments.js >> /var/log/api-tourism-payments.log 2>&1
+# every 6 hours; exits non-zero and prints issue samples when checks fail
+0 */6 * * * cd /srv/api-tourism && NODE_ENV=production /usr/bin/env node scripts/check-financial-integrity.js >> /var/log/api-tourism-financial-integrity.log 2>&1
 ```
 
 Behavior to expect:
@@ -208,19 +211,38 @@ Behavior to expect:
   `requires_reconciliation` payments (Stripe PaymentIntents and Paynow poll
   URLs), retries unknown Stripe operations with their persisted provider
   idempotency keys, resolves pending/unknown Stripe refunds (including the
-  recent failed-refund lookback), and writes a `reconcile-payments` heartbeat.
-  It is safe to run more often than the 15-minute staleness window; the lock
-  prevents overlap.
+  recent failed-refund lookback), repairs missing/mismatched charge, refund,
+  payout, gift-card, and provider-fee ledger keys, and restores missing
+  gift-card delivery notifications. It writes a `reconcile-payments` heartbeat
+  with `itemsChecked`, `itemsSucceeded`, `itemsFailed`, and `staleWorkCount`;
+  any failed item marks the run failed and leaves the job degraded. It is safe
+  to run more often than the 15-minute staleness window; the lock prevents
+  overlap.
+- **Financial integrity report** (`yarn check:financial-integrity`, also
+  `GET /v1/admin/accounting/integrity`) is read-only. It verifies payment
+  received/refunded totals, booking paid/due/gift-card credit, gift-card
+  balances and transactions, invoice totals and credit notes, ledger dedupe
+  keys, and payout availability. It exits non-zero and records a failed
+  `financial:integrity` heartbeat when any check has issues.
 - A request `Idempotency-Key` that receives a 5xx/408 is retained as
   `retryable` rather than deleted. An operator or client should retry the same
   path and body with that key; a different body is still rejected.
 - **Payout availability** includes pending refunds, pre-withdrawal dispute
-  holds, imported provider settlement fees, gift-card purchase cash net of
-  outstanding active card balances, and pending/processing payouts. A pending
-  payout reserves its amount; `mark-paid` re-checks funds excluding its own
-  reservation. A Stripe Connect recipient must have an active, fully onboarded
-  account with payouts enabled; a supplied `providerAccountId` cannot bypass
-  that check.
+  holds, unposted provider settlement fees, gift-card purchase cash net of
+  outstanding active card balances, and pending/processing payouts. Posted
+  `provider_fee` entries are already in ledger cash and are not deducted twice.
+  A pending payout reserves its amount; `mark-paid` re-checks funds excluding
+  its own reservation. A Stripe Connect recipient must have an active, fully
+  onboarded account with payouts enabled; a supplied `providerAccountId` cannot
+  bypass that check.
+- **Financial definitions:** ledger cash is charge receipts plus in-adjustments
+  minus refunds, payouts, out-adjustments, and posted provider fees. Gift-card
+  liability is the sum of active, unexpired card balances; purchase cash less
+  that liability (and reversal cash) contributes to availability. Available to
+  payout is that cash plus gift-card cash less the remaining liability, unposted
+  fees, pending refunds, pre-withdrawal dispute holds, and already-reserved
+  pending/processing payouts. Imported settlement fees are posted once as
+  `provider_fee` entries deduplicated by provider transaction.
 - Each job logs `Another purge run is active; skipping` or
   `Another reconciliation run is active; skipping` when its lock is held — that is
   normal, not an error.

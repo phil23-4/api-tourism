@@ -8,6 +8,13 @@ const jobHeartbeatSchema = new Schema(
     lastSuccessAt: { type: Date, default: null },
     lastErrorAt: { type: Date, default: null },
     lastError: { type: String, default: null },
+    lastRunAt: { type: Date, default: null },
+    lastRunStatus: { type: String, default: null },
+    itemsChecked: { type: Number, default: 0, min: 0 },
+    itemsSucceeded: { type: Number, default: 0, min: 0 },
+    itemsFailed: { type: Number, default: 0, min: 0 },
+    staleWorkCount: { type: Number, default: 0, min: 0 },
+    lastRunSummary: { type: Schema.Types.Mixed, default: null },
   },
   { timestamps: true }
 );

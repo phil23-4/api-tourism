@@ -545,6 +545,34 @@ Design points:
     resolves the recipient's own active, payouts-enabled account and ignores
     any client-supplied `providerAccountId` shortcut.
 
+## Financial integrity and reconciliation
+
+The payment reconciliation job is ledger-key-driven as well as status-driven.
+It looks for succeeded payments whose `charge:<paymentId>` entry is missing or
+mismatched (regardless of payment age), succeeded refunds missing their
+`refund:<refundId>` entry, paid payouts missing `payout:<payoutId>`, gift-card
+orders missing `gift_card_purchase:<orderId>`, cards missing
+`gift_card_issue:<giftCardId>`, and gift-card transactions missing their redeem
+or refund ledger key. It also restores an unqueued gift-card delivery
+notification. Missing entries are safe idempotent upserts; mismatches are
+reported and counted as failed work rather than silently overwritten.
+
+Imported `SettlementEntry.feeMinor` rows are posted once as `provider_fee`
+ledger entries, deduplicated by provider transaction. `ledger.summary` reports
+posted provider fees in operating cash and `getPayoutAvailability` deducts
+only not-yet-posted imported fees, avoiding double counting. Dispute events
+already post idempotent ledger adjustments through the same ledger.
+
+The read-only `financialIntegrityService` (CLI `yarn check:financial-integrity`
+and `GET /v1/admin/accounting/integrity`) verifies payment received/refunded
+totals, booking paid/due/gift-card credit, gift-card balances and transaction
+history, invoice totals/credit notes, ledger dedupe keys, and payout
+availability. It returns per-check issue counts and bounded samples; `ok` is
+false on any difference. The `financial:integrity` job records the check and
+issue counts in the heartbeat. Financial job heartbeats store checked,
+succeeded, failed, and stale-work counts; any failed item marks the run failed
+and prevents a clean success timestamp.
+
 ## Notification outbox
 
 Booking and payment services enqueue notification records after successful state

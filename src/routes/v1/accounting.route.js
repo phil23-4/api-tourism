@@ -5,10 +5,19 @@ const idempotency = require('../../middlewares/idempotency');
 const validate = require('../../middlewares/validate');
 const { expensiveOperationLimiter, idempotencyRequestLimiter } = require('../../middlewares/rateLimiter');
 const exportValidation = require('../../validations/export.validation');
+const financialIntegrityValidation = require('../../validations/financialIntegrity.validation');
 const accountingController = require('../../controllers/accounting.controller');
 
 const router = express.Router();
 
+router.get(
+  '/integrity',
+  auth(),
+  authorize('accounting.read'),
+  expensiveOperationLimiter,
+  validate(financialIntegrityValidation.report),
+  accountingController.integrity
+);
 router.get('/exporters', auth(), authorize('accounting.read'), accountingController.exporters);
 router.get(
   '/exports',

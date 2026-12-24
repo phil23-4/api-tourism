@@ -75,3 +75,14 @@ groups:
         annotations:
           summary: 'Payment reconciliation has not succeeded in 45 minutes'
           description: 'Check the reconcile-payments cron job and the payment provider status.'
+
+      - alert: ZimTourismFinancialIntegrityJobStale
+        expr: |
+          (time() - zim_tourism_job_last_success_timestamp_seconds{job="financial:integrity"} > 50400)
+          or absent(zim_tourism_job_last_success_timestamp_seconds{job="financial:integrity"})
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Financial integrity report has not succeeded in 14 hours'
+          description: 'Run the financial:integrity job and inspect the report for remaining issues.'

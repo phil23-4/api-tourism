@@ -7,7 +7,8 @@ const JOB_SCHEDULES = {
   'notifications:schedule': { intervalSeconds: 600, description: 'Enqueue booking reminders and review requests' },
   'purge-deleted': { intervalSeconds: 86400, description: 'Purge records past the deletion retention window' },
   'reconcile-soft-deletes': { intervalSeconds: 900, description: 'Retry failed or stale deletion batches' },
-  'reconcile-payments': { intervalSeconds: 300, description: 'Reconcile stale payments and pending refunds' },
+  'reconcile-payments': { intervalSeconds: 300, description: 'Reconcile stale payments, refunds, and ledger keys' },
+  'financial:integrity': { intervalSeconds: 21600, description: 'Run the read-only financial integrity report' },
   'operations:process': { intervalSeconds: 60, description: 'Process bulk operations and expire approvals' },
   'exports:process': { intervalSeconds: 60, description: 'Generate export files and clean expired exports' },
   'announcements:process': { intervalSeconds: 60, description: 'Queue and send due announcements' },
@@ -45,6 +46,13 @@ const buildJob = ({ name, heartbeat, lock, now }) => {
     lastError: heartbeat ? heartbeat.lastError || null : null,
     nextExpectedAt,
     overdue: status === 'stale',
+    lastRunAt: heartbeat ? heartbeat.lastRunAt || null : null,
+    lastRunStatus: heartbeat ? heartbeat.lastRunStatus || null : null,
+    itemsChecked: heartbeat ? heartbeat.itemsChecked || 0 : 0,
+    itemsSucceeded: heartbeat ? heartbeat.itemsSucceeded || 0 : 0,
+    itemsFailed: heartbeat ? heartbeat.itemsFailed || 0 : 0,
+    staleWorkCount: heartbeat ? heartbeat.staleWorkCount || 0 : 0,
+    lastRunSummary: heartbeat ? heartbeat.lastRunSummary || null : null,
     lock: lock
       ? {
           owner: lock.owner,

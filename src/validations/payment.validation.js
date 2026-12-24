@@ -90,6 +90,7 @@ const ledger = {
       'refund',
       'payout',
       'adjustment',
+      'provider_fee',
       'promo_discount',
       'gift_card_issue',
       'gift_card_purchase',

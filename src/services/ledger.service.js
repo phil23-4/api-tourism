@@ -246,6 +246,7 @@ const summarize = async (filter = {}, session = null) => {
         payoutsMinor: 0,
         adjustmentsInMinor: 0,
         adjustmentsOutMinor: 0,
+        providerFeesMinor: 0,
         netMinor: 0,
       });
     }
@@ -255,12 +256,14 @@ const summarize = async (filter = {}, session = null) => {
     if (type === 'payout') totals.payoutsMinor += row.totalMinor;
     if (type === 'adjustment' && direction === 'in') totals.adjustmentsInMinor += row.totalMinor;
     if (type === 'adjustment' && direction === 'out') totals.adjustmentsOutMinor += row.totalMinor;
+    if (type === 'provider_fee' && direction === 'out') totals.providerFeesMinor += row.totalMinor;
     totals.netMinor =
       totals.chargesMinor +
       totals.adjustmentsInMinor -
       totals.refundsMinor -
       totals.payoutsMinor -
-      totals.adjustmentsOutMinor;
+      totals.adjustmentsOutMinor -
+      totals.providerFeesMinor;
   });
 
   return [...byCurrency.values()].sort((a, b) => a.currency.localeCompare(b.currency));
@@ -269,6 +272,79 @@ const summarize = async (filter = {}, session = null) => {
 const getBalance = async (currency) => {
   const totals = await summarize({ currency });
   return totals.length ? totals[0].netMinor : 0;
+};
+
+const providerFeeDedupeKey = (group) => `provider_fee:${group.provider}:${group.type}:${group.providerTransactionId}`;
+
+/**
+ * Post imported provider fees once per provider transaction. Settlement reports
+ * can be re-imported, so the dedupe key is independent of report/row id.
+ */
+const postProviderFees = async ({ actor = null } = {}) => {
+  const groups = await SettlementEntry.aggregate([
+    { $match: { feeMinor: { $gt: 0 } } },
+    { $sort: { occurredAt: 1, _id: 1 } },
+    {
+      $group: {
+        _id: { provider: '$provider', type: '$type', providerTransactionId: '$providerTransactionId' },
+        feeMinor: { $max: '$feeMinor' },
+        currency: { $first: '$currency' },
+        entry: { $first: '$$ROOT' },
+      },
+    },
+  ]);
+  const keys = groups.map((group) => providerFeeDedupeKey(group._id));
+  const existing = await LedgerEntry.find({ dedupeKey: { $in: keys } })
+    .select('dedupeKey amountMinor currency')
+    .lean();
+  const existingByKey = new Map(existing.map((entry) => [entry.dedupeKey, entry]));
+  let created = 0;
+  let errors = 0;
+  let mismatched = 0;
+
+  await Promise.all(
+    groups.map(async (group) => {
+      const identity = group._id;
+      const dedupeKey = providerFeeDedupeKey(identity);
+      const current = existingByKey.get(dedupeKey);
+      if (current) {
+        if (current.amountMinor !== group.feeMinor || current.currency !== group.currency) mismatched += 1;
+        return;
+      }
+      try {
+        await createEntry({
+          dedupeKey,
+          type: 'provider_fee',
+          direction: 'out',
+          account: 'platform_cash',
+          amountMinor: group.feeMinor,
+          currency: group.currency,
+          description: `Provider ${identity.provider} fee (${identity.type} ${identity.providerTransactionId})`,
+          createdBy: actor && (actor.id || actor._id),
+          metadata: {
+            provider: identity.provider,
+            providerTransactionId: identity.providerTransactionId,
+            providerTransactionType: identity.type,
+            settlementEntry: group.entry._id,
+            settlementReport: group.entry.report,
+          },
+        });
+        created += 1;
+      } catch (error) {
+        errors += 1;
+      }
+    })
+  );
+
+  return {
+    checked: groups.length,
+    created,
+    existing: groups.length - created - errors,
+    mismatched,
+    errors,
+    failed: errors + mismatched,
+    stale: mismatched + errors,
+  };
 };
 
 const getPayoutAvailability = async (currency, { session = null, excludePayoutId = null } = {}) => {
@@ -324,7 +400,10 @@ const getPayoutAvailability = async (currency, { session = null, excludePayoutId
   ]);
   if (session) feeAggregate = feeAggregate.session(session);
   const feeRows = await feeAggregate;
-  const providerFeesMinor = feeRows.length ? feeRows[0].totalMinor : 0;
+  const importedFeesMinor = feeRows.length ? feeRows[0].totalMinor : 0;
+  const postedProviderFeesMinor = totals.length ? totals[0].providerFeesMinor || 0 : 0;
+  const unpostedProviderFeesMinor = Math.max(0, importedFeesMinor - postedProviderFeesMinor);
+  const providerFeesMinor = postedProviderFeesMinor + unpostedProviderFeesMinor;
 
   // Pending/unknown refunds have no ledger entry yet but are committed
   // obligations. Once completed, the reservation disappears and the refund
@@ -369,11 +448,14 @@ const getPayoutAvailability = async (currency, { session = null, excludePayoutId
   const payoutRows = await payoutAggregate;
   const reservedPayoutsMinor = payoutRows.length ? payoutRows[0].totalMinor : 0;
 
+  // Posted provider fees are already in ledgerNetMinor. Only fees from imported
+  // settlement reports that have not yet been posted are deducted here, so the
+  // same fee is never counted twice.
   const availableMinor =
     ledgerNetMinor +
     giftCardCashMinor -
     giftCardLiabilityMinor -
-    providerFeesMinor -
+    unpostedProviderFeesMinor -
     pendingRefundsMinor -
     disputeHoldMinor -
     reservedPayoutsMinor;
@@ -384,6 +466,8 @@ const getPayoutAvailability = async (currency, { session = null, excludePayoutId
     giftCardCashMinor,
     giftCardLiabilityMinor,
     providerFeesMinor,
+    postedProviderFeesMinor,
+    unpostedProviderFeesMinor,
     pendingRefundsMinor,
     disputeHoldMinor,
     reservedPayoutsMinor,
@@ -409,6 +493,7 @@ module.exports = {
   recordGiftCardVoid,
   summarize,
   getBalance,
+  postProviderFees,
   getPayoutAvailability,
   list,
 };
