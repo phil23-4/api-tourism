@@ -80,28 +80,19 @@ const refreshAuth = async (refreshToken, context = {}) => {
   if (!user) {
     throw new ApiError(httpStatus.UNAUTHORIZED, 'Please authenticate');
   }
-  if (!tokenService.isTokenPasswordCurrent(refreshToken, user)) {
-    await Token.deleteOne({ token: refreshToken, user: user._id, type: tokenTypes.REFRESH });
-    throw new ApiError(httpStatus.UNAUTHORIZED, 'Please authenticate');
-  }
-
-  const sessionFilter = {
-    token: refreshToken,
-    user: user._id,
-    type: tokenTypes.REFRESH,
-    blacklisted: false,
-    expires: { $gt: new Date() },
-  };
-  if (payload.sid) sessionFilter._id = payload.sid;
-  const session = await Token.findOne(sessionFilter);
+  const session = await tokenService.findRefreshSession(payload, refreshToken);
   if (!session) {
     await handleRefreshFailure(refreshToken, payload, user, context.requestId).catch(() => {});
+    throw new ApiError(httpStatus.UNAUTHORIZED, 'Please authenticate');
+  }
+  if (!tokenService.isTokenPasswordCurrent(refreshToken, user)) {
+    await Token.deleteOne({ _id: session._id, token: session.token, user: user._id, type: tokenTypes.REFRESH });
     throw new ApiError(httpStatus.UNAUTHORIZED, 'Please authenticate');
   }
 
   const policy = await securityPolicyService.getPolicy();
   if (sessionService.isIdleExpired(session, policy.session.idleTimeoutMinutes)) {
-    await Token.deleteOne({ _id: session._id, token: refreshToken, user: user._id, type: tokenTypes.REFRESH });
+    await Token.deleteOne({ _id: session._id, token: session.token, user: user._id, type: tokenTypes.REFRESH });
     throw new ApiError(httpStatus.UNAUTHORIZED, 'Session expired due to inactivity', true, '', 'SESSION_IDLE_TIMEOUT');
   }
   if (!securityPolicyService.isIpAllowedByPolicy(policy, user.role, context.ipAddress)) {
@@ -114,7 +105,7 @@ const refreshAuth = async (refreshToken, context = {}) => {
     );
   }
 
-  const tokens = await tokenService.rotateAuthTokens(user, refreshToken, session, context);
+  const tokens = await tokenService.rotateAuthTokens(user, session, context);
   if (!tokens) {
     await handleRefreshFailure(refreshToken, payload, user, context.requestId).catch(() => {});
     throw new ApiError(httpStatus.UNAUTHORIZED, 'Please authenticate');
