@@ -1,4 +1,5 @@
-const { LedgerEntry } = require('../models');
+const mongoose = require('mongoose');
+const { GiftCard, LedgerEntry, PaymentDispute, Payout, Refund, SettlementEntry } = require('../models');
 
 const createEntry = async (entry, session = null) => {
   try {
@@ -98,18 +99,21 @@ const recordPromoDiscount = (booking, actor) =>
     metadata: { promoCode: booking.promoCode || null, redemption: booking.promoRedemption || null },
   });
 
-const recordGiftCardIssue = (giftCard, actor) =>
-  createEntry({
-    dedupeKey: `gift_card_issue:${giftCard._id}`,
-    type: 'gift_card_issue',
-    direction: 'in',
-    account: 'gift_card_liability',
-    amountMinor: giftCard.initialAmountMinor,
-    currency: giftCard.currency,
-    description: `Gift card ${giftCard.code} issued`,
-    createdBy: actor && actor.id,
-    metadata: { giftCard: giftCard._id },
-  });
+const recordGiftCardIssue = (giftCard, actor, session = null) =>
+  createEntry(
+    {
+      dedupeKey: `gift_card_issue:${giftCard._id}`,
+      type: 'gift_card_issue',
+      direction: 'in',
+      account: 'gift_card_liability',
+      amountMinor: giftCard.initialAmountMinor,
+      currency: giftCard.currency,
+      description: `Gift card ${giftCard.code} issued`,
+      createdBy: actor && actor.id,
+      metadata: { giftCard: giftCard._id },
+    },
+    session
+  );
 
 const recordGiftCardPurchase = (order, actor) =>
   createEntry({
@@ -124,9 +128,9 @@ const recordGiftCardPurchase = (order, actor) =>
     metadata: { giftCardOrder: order._id, provider: order.provider, providerPaymentId: order.providerPaymentId || null },
   });
 
-const recordGiftCardReversal = (reversal, actor) => {
+const recordGiftCardReversal = (reversal, actor, session = null) => {
   const entries = [
-    createEntry({
+    {
       dedupeKey: `gift_card_reversal_cash:${reversal._id}`,
       type: 'gift_card_reversal',
       direction: 'out',
@@ -143,60 +147,82 @@ const recordGiftCardReversal = (reversal, actor) => {
         appliedMinor: reversal.appliedMinor,
         shortfallMinor: reversal.shortfallMinor,
       },
-    }),
+    },
   ];
   if (reversal.appliedMinor > 0) {
-    entries.push(
-      createEntry({
-        dedupeKey: `gift_card_reversal_liability:${reversal._id}`,
-        type: 'gift_card_reversal',
-        direction: 'out',
-        account: 'gift_card_liability',
-        amountMinor: reversal.appliedMinor,
-        currency: reversal.currency,
-        description: `Gift-card liability reversed for order ${reversal.order}`,
-        createdBy: actor && (actor._id || actor.id),
-        metadata: {
-          giftCardOrder: reversal.order,
-          giftCard: reversal.giftCard,
-          providerReversalId: reversal.providerReversalId,
-          kind: reversal.kind,
-        },
-      })
-    );
+    entries.push({
+      dedupeKey: `gift_card_reversal_liability:${reversal._id}`,
+      type: 'gift_card_reversal',
+      direction: 'out',
+      account: 'gift_card_liability',
+      amountMinor: reversal.appliedMinor,
+      currency: reversal.currency,
+      description: `Gift-card liability reversed for order ${reversal.order}`,
+      createdBy: actor && (actor._id || actor.id),
+      metadata: {
+        giftCardOrder: reversal.order,
+        giftCard: reversal.giftCard,
+        providerReversalId: reversal.providerReversalId,
+        kind: reversal.kind,
+      },
+    });
   }
-  return Promise.all(entries);
+  // A MongoDB session cannot safely issue concurrent transaction operations.
+  return entries.reduce((promise, entry) => promise.then(() => createEntry(entry, session)), Promise.resolve());
 };
 
-const recordGiftCardRedemption = (giftCard, booking, transaction, actor) =>
-  createEntry({
-    dedupeKey: `gift_card_redeem:${transaction._id}`,
-    type: 'gift_card_redeem',
-    direction: 'in',
-    account: 'platform_cash',
-    amountMinor: transaction.amountMinor,
-    currency: transaction.currency,
-    booking: booking ? booking._id : null,
-    description: `Gift card ${giftCard.code} redeemed`,
-    createdBy: actor && actor.id,
-    metadata: { giftCard: giftCard._id, transaction: transaction._id },
-  });
+const recordGiftCardRedemption = (giftCard, booking, transaction, actor, session = null) =>
+  createEntry(
+    {
+      dedupeKey: `gift_card_redeem:${transaction._id}`,
+      type: 'gift_card_redeem',
+      direction: 'in',
+      account: 'platform_cash',
+      amountMinor: transaction.amountMinor,
+      currency: transaction.currency,
+      booking: booking ? booking._id : null,
+      description: `Gift card ${giftCard.code} redeemed`,
+      createdBy: actor && actor.id,
+      metadata: { giftCard: giftCard._id, transaction: transaction._id },
+    },
+    session
+  );
 
-const recordGiftCardVoid = (giftCard, amountMinor, actor) =>
-  createEntry({
-    dedupeKey: `gift_card_void:${giftCard._id}:${giftCard.voidedAt ? giftCard.voidedAt.getTime() : Date.now()}`,
-    type: 'gift_card_void',
-    direction: 'out',
-    account: 'gift_card_liability',
-    amountMinor,
-    currency: giftCard.currency,
-    description: `Gift card ${giftCard.code} outstanding balance voided`,
-    createdBy: actor && actor.id,
-    metadata: { giftCard: giftCard._id },
-  });
+const recordGiftCardRefund = (giftCard, booking, transaction, actor, session = null) =>
+  createEntry(
+    {
+      dedupeKey: `gift_card_refund:${transaction._id}`,
+      type: 'gift_card_refund',
+      direction: 'in',
+      account: 'gift_card_liability',
+      amountMinor: transaction.amountMinor,
+      currency: transaction.currency,
+      booking: booking ? booking._id : transaction.booking,
+      description: `Gift card ${giftCard.code} credit restored`,
+      createdBy: actor && (actor._id || actor.id),
+      metadata: { giftCard: giftCard._id, transaction: transaction._id },
+    },
+    session
+  );
 
-const summarize = async (filter = {}) => {
-  const rows = await LedgerEntry.aggregate([
+const recordGiftCardVoid = (giftCard, amountMinor, actor, session = null) =>
+  createEntry(
+    {
+      dedupeKey: `gift_card_void:${giftCard._id}:${giftCard.voidedAt ? giftCard.voidedAt.getTime() : Date.now()}`,
+      type: 'gift_card_void',
+      direction: 'out',
+      account: 'gift_card_liability',
+      amountMinor,
+      currency: giftCard.currency,
+      description: `Gift card ${giftCard.code} outstanding balance voided`,
+      createdBy: actor && actor.id,
+      metadata: { giftCard: giftCard._id },
+    },
+    session
+  );
+
+const summarize = async (filter = {}, session = null) => {
+  let aggregate = LedgerEntry.aggregate([
     { $match: filter },
     {
       $group: {
@@ -206,6 +232,8 @@ const summarize = async (filter = {}) => {
     },
     { $sort: { '_id.currency': 1 } },
   ]);
+  if (session) aggregate = aggregate.session(session);
+  const rows = await aggregate;
 
   const byCurrency = new Map();
   rows.forEach((row) => {
@@ -243,6 +271,126 @@ const getBalance = async (currency) => {
   return totals.length ? totals[0].netMinor : 0;
 };
 
+const getPayoutAvailability = async (currency, { session = null, excludePayoutId = null } = {}) => {
+  const totals = await summarize({ currency }, session);
+  const ledgerNetMinor = totals.length ? totals[0].netMinor : 0;
+
+  // Gift-card purchase cash is real cash, but it is not operating revenue until
+  // the stored-value liability is redeemed or extinguished. Reversal cash is
+  // returned to the purchaser and must not remain available for payout.
+  const giftCashMatch = {
+    currency,
+    $or: [{ type: 'gift_card_purchase' }, { type: 'gift_card_reversal', direction: 'out', account: 'platform_cash' }],
+  };
+  let giftCashAggregate = LedgerEntry.aggregate([
+    { $match: giftCashMatch },
+    { $group: { _id: { type: '$type', direction: '$direction' }, totalMinor: { $sum: '$amountMinor' } } },
+  ]);
+  if (session) giftCashAggregate = giftCashAggregate.session(session);
+  const giftCashRows = await giftCashAggregate;
+  const giftCardCashMinor = giftCashRows.reduce(
+    (sum, row) => sum + (row._id.direction === 'in' ? row.totalMinor : -row.totalMinor),
+    0
+  );
+
+  const now = new Date();
+  let giftLiabilityAggregate = GiftCard.aggregate([
+    {
+      $match: {
+        currency,
+        status: 'active',
+        balanceMinor: { $gt: 0 },
+        $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }],
+      },
+    },
+    { $group: { _id: null, totalMinor: { $sum: '$balanceMinor' } } },
+  ]);
+  if (session) giftLiabilityAggregate = giftLiabilityAggregate.session(session);
+  const giftLiabilityRows = await giftLiabilityAggregate;
+  const giftCardLiabilityMinor = giftLiabilityRows.length ? giftLiabilityRows[0].totalMinor : 0;
+
+  // FIN-5 will post provider fees to the ledger. Until then, imported settlement
+  // reports are the authoritative fee source. Group by provider transaction so
+  // repeated report imports do not deduct the same fee more than once.
+  let feeAggregate = SettlementEntry.aggregate([
+    { $match: { currency, feeMinor: { $gt: 0 } } },
+    {
+      $group: {
+        _id: { provider: '$provider', type: '$type', providerTransactionId: '$providerTransactionId' },
+        feeMinor: { $max: '$feeMinor' },
+      },
+    },
+    { $group: { _id: null, totalMinor: { $sum: '$feeMinor' } } },
+  ]);
+  if (session) feeAggregate = feeAggregate.session(session);
+  const feeRows = await feeAggregate;
+  const providerFeesMinor = feeRows.length ? feeRows[0].totalMinor : 0;
+
+  // Pending/unknown refunds have no ledger entry yet but are committed
+  // obligations. Once completed, the reservation disappears and the refund
+  // ledger entry is counted in ledgerNetMinor.
+  let refundAggregate = Refund.aggregate([
+    { $match: { currency, status: { $in: ['pending', 'requires_reconciliation'] } } },
+    { $group: { _id: null, totalMinor: { $sum: '$amountMinor' } } },
+  ]);
+  if (session) refundAggregate = refundAggregate.session(session);
+  const refundRows = await refundAggregate;
+  const pendingRefundsMinor = refundRows.length ? refundRows[0].totalMinor : 0;
+
+  // A dispute is held from the moment it opens. Once funds are withdrawn, its
+  // ledger debit is already in ledgerNetMinor, so only pre-withdrawal holds are
+  // subtracted here to avoid counting the same amount twice.
+  let disputeAggregate = PaymentDispute.aggregate([
+    {
+      $match: {
+        currency,
+        status: 'open',
+        $or: [{ fundsWithdrawnAt: null }, { fundsWithdrawnAt: { $exists: false } }],
+      },
+    },
+    { $group: { _id: null, totalMinor: { $sum: '$amountMinor' } } },
+  ]);
+  if (session) disputeAggregate = disputeAggregate.session(session);
+  const disputeRows = await disputeAggregate;
+  const disputeHoldMinor = disputeRows.length ? disputeRows[0].totalMinor : 0;
+
+  const payoutMatch = { currency, status: { $in: ['pending', 'processing'] } };
+  if (excludePayoutId) {
+    const id = mongoose.Types.ObjectId.isValid(excludePayoutId)
+      ? new mongoose.Types.ObjectId(excludePayoutId)
+      : excludePayoutId;
+    payoutMatch._id = { $ne: id };
+  }
+  let payoutAggregate = Payout.aggregate([
+    { $match: payoutMatch },
+    { $group: { _id: null, totalMinor: { $sum: '$amountMinor' } } },
+  ]);
+  if (session) payoutAggregate = payoutAggregate.session(session);
+  const payoutRows = await payoutAggregate;
+  const reservedPayoutsMinor = payoutRows.length ? payoutRows[0].totalMinor : 0;
+
+  const availableMinor =
+    ledgerNetMinor +
+    giftCardCashMinor -
+    giftCardLiabilityMinor -
+    providerFeesMinor -
+    pendingRefundsMinor -
+    disputeHoldMinor -
+    reservedPayoutsMinor;
+
+  return {
+    currency,
+    ledgerNetMinor,
+    giftCardCashMinor,
+    giftCardLiabilityMinor,
+    providerFeesMinor,
+    pendingRefundsMinor,
+    disputeHoldMinor,
+    reservedPayoutsMinor,
+    availableMinor,
+  };
+};
+
 const list = async (filter, options) =>
   LedgerEntry.paginate(filter, { ...options, sortBy: options.sortBy || 'createdAt:desc' });
 
@@ -257,8 +405,10 @@ module.exports = {
   recordGiftCardPurchase,
   recordGiftCardReversal,
   recordGiftCardRedemption,
+  recordGiftCardRefund,
   recordGiftCardVoid,
   summarize,
   getBalance,
+  getPayoutAvailability,
   list,
 };

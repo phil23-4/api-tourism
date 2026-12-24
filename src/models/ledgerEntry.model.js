@@ -20,6 +20,7 @@ const ledgerEntrySchema = new Schema(
         'gift_card_purchase',
         'gift_card_reversal',
         'gift_card_redeem',
+        'gift_card_refund',
         'gift_card_void',
       ],
       required: true,

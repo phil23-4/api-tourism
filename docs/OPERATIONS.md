@@ -157,6 +157,7 @@ MongoDB lock, so overlapping runs of those are safe.
 | Backfill `createdBy` | `NODE_ENV=production node scripts/backfill-created-by.js <adminUserId>` | One-off after legacy import |
 | Backfill author snapshots | `NODE_ENV=production node scripts/backfill-author-snapshots.js` | One-off after upgrading from a version without snapshots |
 | Backfill refund allocations | `NODE_ENV=production yarn migrate:refunds` | Once before enabling FIN-2 code on a database with existing refunds |
+| Backfill FIN-4 financial fields | `NODE_ENV=production yarn migrate:fin4` | Once before enabling FIN-4 code; supports `--dry-run` |
 | Expire booking holds | `NODE_ENV=production node scripts/expire-booking-holds.js` | Every minute (or every 5 minutes) |
 | Check booking capacity invariants | `NODE_ENV=production node scripts/check-booking-capacity.js` | Daily, and after a failed booking transition |
 | Send notification outbox | `NODE_ENV=production node scripts/send-notifications.js` | Every minute, or as a supervised worker |
@@ -213,6 +214,13 @@ Behavior to expect:
 - A request `Idempotency-Key` that receives a 5xx/408 is retained as
   `retryable` rather than deleted. An operator or client should retry the same
   path and body with that key; a different body is still rejected.
+- **Payout availability** includes pending refunds, pre-withdrawal dispute
+  holds, imported provider settlement fees, gift-card purchase cash net of
+  outstanding active card balances, and pending/processing payouts. A pending
+  payout reserves its amount; `mark-paid` re-checks funds excluding its own
+  reservation. A Stripe Connect recipient must have an active, fully onboarded
+  account with payouts enabled; a supplied `providerAccountId` cannot bypass
+  that check.
 - Each job logs `Another purge run is active; skipping` or
   `Another reconciliation run is active; skipping` when its lock is held — that is
   normal, not an error.
@@ -329,6 +337,10 @@ set in the environment.
    Then run `NODE_ENV=production yarn migrate:refunds` if the database contains
    refunds created before FIN-2 so payment reservations and booking allocations
    match the existing `refunds` collection.
+   Before enabling FIN-4 on an existing database, back up MongoDB and run
+   `NODE_ENV=production yarn migrate:fin4` after a `--dry-run`. It defaults
+   missing gift-card versions and booking gift-card refund fields, and creates
+   the per-currency payout-availability lock documents.
 6. **Deploy** with PM2 or Docker. Confirm the process reaches "Database indexes
    ready" and "Listening on port". The `Container Security` workflow builds and
    scans the image and publishes a CycloneDX SBOM; review scan findings before
@@ -485,6 +497,9 @@ against production directly.
 | Payment stuck in `requires_action`/`processing` | Webhook missed or customer abandoned checkout | Call `POST /v1/payments/:id/sync`; stale payments are handled by `scripts/reconcile-payments.js` |
 | Payment/refund is `requires_reconciliation` | Provider timeout/lost response; outcome unknown | Retry the same request/idempotency key or run `scripts/reconcile-payments.js`; never create a second payment/refund attempt |
 | Payout returns `409 PAYOUT_BLOCKED_BY_DISPUTE` | A Stripe payment dispute is open for the booking | Resolve the dispute in Stripe; the webhook clears `disputeHoldMinor` on close |
+| Payout returns `409 PAYOUT_INSUFFICIENT_BALANCE` after creation | Refund, fee, dispute, or gift-card liability changed after reservation | Inspect availability; fail or reduce the pending payout before retrying settlement |
+| Payout returns `400 PAYOUT_ACCOUNT_REQUIRED` or `PAYOUT_ACCOUNT_MISMATCH` | Recipient has no connected account, or the supplied id differs from the resolved account | Complete Stripe Connect onboarding for the recipient; omit the legacy `providerAccountId` assertion |
+| Gift-card redemption retries the same `Idempotency-Key` | Client/API retry after a timeout or lost response | It replays using the stored redemption operation key; do not use a new key for the same logical redemption |
 | Payment remains `requires_capture` | Stripe capture is manual and no one captured | Admin calls `POST /v1/payments/:id/capture` or cancel and retry |
 | Webhook returns `400 PAYMENT_WEBHOOK_INVALID_SIGNATURE` | Wrong secret, proxy rewrote the body, or wrong raw-body mount | Verify provider secret and that the raw route is before JSON parsing |
 | Paynow refund stays `pending` | Paynow has no automated refund API | Settle manually, then `POST /v1/refunds/:id/complete` with `{ "evidenceReference": "..." }` |

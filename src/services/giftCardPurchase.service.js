@@ -5,6 +5,7 @@ const { GiftCard, GiftCardOrder, GiftCardOrderException, GiftCardOrderReversal }
 const ApiError = require('../utils/ApiError');
 const { createOpaqueToken, hashOpaqueToken } = require('../utils/opaqueToken');
 const { hashCanonical } = require('../utils/canonical');
+const { withTransaction } = require('../utils/transaction');
 const auditService = require('./audit.service');
 const giftCardService = require('./giftCard.service');
 const ledgerService = require('./ledger.service');
@@ -503,8 +504,11 @@ const checkBalance = async ({ code, email }) => {
     throw new ApiError(httpStatus.NOT_FOUND, 'Gift card was not found', true, '', 'GIFT_CARD_NOT_FOUND');
   }
   if (giftCard.expiresAt && giftCard.expiresAt <= new Date() && giftCard.status === 'active') {
-    giftCard.status = 'expired';
-    await giftCard.save();
+    await GiftCard.updateOne(
+      { _id: giftCard._id, status: 'active', ...giftCardService.versionFilter(giftCard) },
+      { $set: { status: 'expired' }, $inc: { version: 1 } }
+    );
+    return { giftCard: balanceForCard(await GiftCard.findById(giftCard._id)) };
   }
   return { giftCard: balanceForCard(giftCard) };
 };
@@ -589,8 +593,8 @@ const reconcilePendingOrders = async ({ olderThanMinutes = 5, limit = 25 } = {})
   return stats;
 };
 
-const recomputeOrderReversals = async (order) => {
-  const rows = await GiftCardOrderReversal.aggregate([
+const recomputeOrderReversals = async (order, session = null) => {
+  let aggregate = GiftCardOrderReversal.aggregate([
     { $match: { order: order._id } },
     {
       $group: {
@@ -600,6 +604,8 @@ const recomputeOrderReversals = async (order) => {
       },
     },
   ]);
+  if (session) aggregate = aggregate.session(session);
+  const rows = await aggregate;
   const reversedMinor = rows.length ? rows[0].reversedMinor : 0;
   const shortfallMinor = rows.length ? rows[0].shortfallMinor : 0;
   const fullyReversed = reversedMinor >= order.amountMinor;
@@ -613,7 +619,7 @@ const recomputeOrderReversals = async (order) => {
         reversedAt: fullyReversed ? order.reversedAt || new Date() : null,
       },
     },
-    { returnDocument: 'after' }
+    { ...(session && { session }), returnDocument: 'after' }
   );
   return updated;
 };
@@ -634,86 +640,150 @@ const recordProviderReversal = async ({
   if (!Number.isInteger(amountMinor) || amountMinor < 1) {
     throw invalidOrder('Reversal amount must be a positive integer', 'GIFT_CARD_REVERSAL_INVALID');
   }
-  if (String(currency || '').toUpperCase() !== order.currency) {
-    throw new ApiError(
-      httpStatus.CONFLICT,
-      'Reversal currency does not match the gift-card order currency',
-      true,
-      '',
-      'GIFT_CARD_ORDER_CURRENCY_MISMATCH'
-    );
-  }
-  if (!order.giftCard) {
-    throw new ApiError(
-      httpStatus.CONFLICT,
-      'Gift-card order has not been fulfilled',
-      true,
-      '',
-      'GIFT_CARD_ORDER_NOT_FULFILLED'
-    );
-  }
 
-  let reversal = await GiftCardOrderReversal.findOne({ provider: order.provider, providerReversalId });
-  let isNew = false;
-  if (!reversal) {
-    const totals = await GiftCardOrderReversal.aggregate([
-      { $match: { order: order._id } },
-      { $group: { _id: null, amountMinor: { $sum: '$amountMinor' } } },
-    ]);
-    const alreadyReversed = totals.length ? totals[0].amountMinor : 0;
-    if (alreadyReversed + amountMinor > order.amountMinor) {
+  const outcome = await withTransaction(async (session) => {
+    const freshOrder = await GiftCardOrder.findById(order._id).session(session);
+    if (!freshOrder) {
+      throw new ApiError(httpStatus.NOT_FOUND, 'Gift-card order not found', true, '', 'GIFT_CARD_ORDER_NOT_FOUND');
+    }
+    if (String(currency || '').toUpperCase() !== freshOrder.currency) {
       throw new ApiError(
         httpStatus.CONFLICT,
-        'Reversal exceeds the gift-card order amount',
+        'Reversal currency does not match the gift-card order currency',
         true,
         '',
-        'GIFT_CARD_REVERSAL_EXCEEDS_ORDER'
+        'GIFT_CARD_ORDER_CURRENCY_MISMATCH'
       );
     }
-    try {
-      reversal = await GiftCardOrderReversal.create({
-        order: order._id,
-        giftCard: order.giftCard,
-        provider: order.provider,
-        kind,
-        providerReversalId,
-        amountMinor,
-        currency: order.currency,
-        status: 'pending',
-      });
-      isNew = true;
-    } catch (error) {
-      if (error.code !== 11000) throw error;
-      reversal = await GiftCardOrderReversal.findOne({ provider: order.provider, providerReversalId });
+    if (!freshOrder.giftCard) {
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        'Gift-card order has not been fulfilled',
+        true,
+        '',
+        'GIFT_CARD_ORDER_NOT_FULFILLED'
+      );
     }
-  }
 
-  if (!reversal)
-    throw new ApiError(httpStatus.CONFLICT, 'Unable to record the reversal', true, '', 'GIFT_CARD_REVERSAL_CONFLICT');
-  if (reversal.status === 'completed') {
-    const existingOrder = await recomputeOrderReversals(order);
-    const exception = await GiftCardOrderException.findOne({ reversal: reversal._id });
-    return { reversal, order: existingOrder, exception, replayed: true };
-  }
+    const totals = await GiftCardOrderReversal.aggregate([
+      { $match: { order: freshOrder._id } },
+      { $group: { _id: null, amountMinor: { $sum: '$amountMinor' } } },
+    ]).session(session);
+    const existingTotal = totals.length ? totals[0].amountMinor : 0;
+    let reversal = await GiftCardOrderReversal.findOne({
+      provider: freshOrder.provider,
+      providerReversalId,
+    }).session(session);
+    let isNew = false;
 
-  const card = await GiftCard.findById(reversal.giftCard).select('+reversalIds');
-  if (!card) {
-    throw new ApiError(httpStatus.NOT_FOUND, 'Gift card not found', true, '', 'GIFT_CARD_NOT_FOUND');
-  }
-  let appliedMinor = 0;
-  const alreadyApplied = (card.reversalIds || []).some((id) => String(id) === String(reversal._id));
-  if (alreadyApplied) {
-    appliedMinor = reversal.appliedMinor;
-  } else {
-    appliedMinor = Math.min(reversal.amountMinor, card.balanceMinor || 0);
-    reversal.appliedMinor = appliedMinor;
-    reversal.shortfallMinor = reversal.amountMinor - appliedMinor;
-    await reversal.save();
-    if (appliedMinor > 0) {
+    if (reversal) {
+      if (
+        String(reversal.order) !== String(freshOrder._id) ||
+        reversal.kind !== kind ||
+        reversal.amountMinor !== amountMinor
+      ) {
+        throw new ApiError(
+          httpStatus.CONFLICT,
+          'Provider reversal id was already used with different details',
+          true,
+          '',
+          'GIFT_CARD_REVERSAL_CONFLICT'
+        );
+      }
+      if (existingTotal > freshOrder.amountMinor) {
+        throw new ApiError(
+          httpStatus.CONFLICT,
+          'Reversal exceeds the gift-card order amount',
+          true,
+          '',
+          'GIFT_CARD_REVERSAL_EXCEEDS_ORDER'
+        );
+      }
+      // A pending reversal from an interrupted older attempt must also reserve
+      // its amount on the order before it can be resumed.
+      const revisedOrder = await GiftCardOrder.findOneAndUpdate(
+        { _id: freshOrder._id },
+        { $set: { reversedMinor: existingTotal } },
+        { session, returnDocument: 'after' }
+      );
+      freshOrder.reversedMinor = revisedOrder ? revisedOrder.reversedMinor : existingTotal;
+
+      if (reversal.status === 'completed') {
+        const currentOrder = await recomputeOrderReversals(freshOrder, session);
+        const exception = await GiftCardOrderException.findOne({ reversal: reversal._id }).session(session);
+        return {
+          reversal,
+          order: currentOrder,
+          exception,
+          replayed: true,
+          isNew: false,
+        };
+      }
+    } else {
+      if (existingTotal + amountMinor > freshOrder.amountMinor) {
+        throw new ApiError(
+          httpStatus.CONFLICT,
+          'Reversal exceeds the gift-card order amount',
+          true,
+          '',
+          'GIFT_CARD_REVERSAL_EXCEEDS_ORDER'
+        );
+      }
+      const reservedOrder = await GiftCardOrder.findOneAndUpdate(
+        { _id: freshOrder._id, giftCard: { $ne: null } },
+        { $set: { reversedMinor: existingTotal + amountMinor } },
+        { session, returnDocument: 'after' }
+      );
+      if (!reservedOrder) {
+        throw new ApiError(
+          httpStatus.CONFLICT,
+          'Gift-card order has not been fulfilled',
+          true,
+          '',
+          'GIFT_CARD_ORDER_NOT_FULFILLED'
+        );
+      }
+      const [created] = await GiftCardOrderReversal.create(
+        [
+          {
+            order: freshOrder._id,
+            giftCard: freshOrder.giftCard,
+            provider: freshOrder.provider,
+            kind,
+            providerReversalId,
+            amountMinor,
+            currency: freshOrder.currency,
+            status: 'pending',
+          },
+        ],
+        { session }
+      );
+      reversal = created;
+      isNew = true;
+    }
+
+    const card = await GiftCard.findById(reversal.giftCard).select('+reversalIds').session(session);
+    if (!card) {
+      throw new ApiError(httpStatus.NOT_FOUND, 'Gift card not found', true, '', 'GIFT_CARD_NOT_FOUND');
+    }
+
+    const alreadyApplied = (card.reversalIds || []).some((id) => String(id) === String(reversal._id));
+    const appliedMinor = alreadyApplied
+      ? reversal.appliedMinor || 0
+      : Math.min(reversal.amountMinor, card.balanceMinor || 0);
+    if (!alreadyApplied && appliedMinor > 0) {
       const updatedCard = await GiftCard.findOneAndUpdate(
-        { _id: card._id, balanceMinor: { $gte: appliedMinor }, reversalIds: { $ne: reversal._id } },
-        { $inc: { balanceMinor: -appliedMinor }, $addToSet: { reversalIds: reversal._id } },
-        { returnDocument: 'after' }
+        {
+          _id: card._id,
+          balanceMinor: { $gte: appliedMinor },
+          reversalIds: { $ne: reversal._id },
+          ...giftCardService.versionFilter(card),
+        },
+        {
+          $inc: { balanceMinor: -appliedMinor, version: 1 },
+          $addToSet: { reversalIds: reversal._id },
+        },
+        { session, returnDocument: 'after' }
       );
       if (!updatedCard) {
         throw new ApiError(
@@ -725,39 +795,53 @@ const recordProviderReversal = async ({
         );
       }
       if (updatedCard.balanceMinor === 0) {
-        updatedCard.status = 'void';
-        updatedCard.voidedAt = new Date();
-        updatedCard.voidReason = `Provider ${reversal.kind}`;
-        await updatedCard.save();
+        await GiftCard.updateOne(
+          { _id: updatedCard._id, balanceMinor: 0 },
+          {
+            $set: {
+              status: 'void',
+              voidedAt: new Date(),
+              voidReason: `Provider ${reversal.kind}`,
+            },
+            $inc: { version: 1 },
+          },
+          { session }
+        );
       }
     }
-  }
 
-  await ledgerService.recordGiftCardReversal(reversal, actor);
-  let exception = null;
-  if (reversal.shortfallMinor > 0) {
-    exception = await GiftCardOrderException.findOneAndUpdate(
-      { reversal: reversal._id },
-      {
-        $setOnInsert: {
-          order: order._id,
-          giftCard: order.giftCard,
-          provider: order.provider,
-          kind: reversal.kind,
-          providerReversalId: reversal.providerReversalId,
-          shortfallMinor: reversal.shortfallMinor,
-          currency: order.currency,
-          status: 'open',
+    reversal.appliedMinor = appliedMinor;
+    reversal.shortfallMinor = reversal.amountMinor - appliedMinor;
+    await reversal.save({ session });
+    await ledgerService.recordGiftCardReversal(reversal, actor, session);
+
+    let exception = null;
+    if (reversal.shortfallMinor > 0) {
+      exception = await GiftCardOrderException.findOneAndUpdate(
+        { reversal: reversal._id },
+        {
+          $setOnInsert: {
+            order: freshOrder._id,
+            giftCard: freshOrder.giftCard,
+            provider: freshOrder.provider,
+            kind: reversal.kind,
+            providerReversalId: reversal.providerReversalId,
+            shortfallMinor: reversal.shortfallMinor,
+            currency: freshOrder.currency,
+            status: 'open',
+          },
         },
-      },
-      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
-    );
-  }
-  reversal.status = 'completed';
-  reversal.processedAt = new Date();
-  await reversal.save();
-  const updatedOrder = await recomputeOrderReversals(order);
+        { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true, session }
+      );
+    }
+    reversal.status = 'completed';
+    reversal.processedAt = new Date();
+    await reversal.save({ session });
+    const updatedOrder = await recomputeOrderReversals(freshOrder, session);
+    return { reversal, order: updatedOrder, exception, replayed: false, isNew };
+  });
 
+  const { reversal, order: updatedOrder, exception, replayed, isNew } = outcome;
   if (isNew) {
     await auditService.recordAuditSafe({
       action: 'gift_card.reversal_recorded',
@@ -766,8 +850,8 @@ const recordProviderReversal = async ({
       actor,
       requestId,
       metadata: {
-        order: order._id,
-        provider: order.provider,
+        order: reversal.order,
+        provider: reversal.provider,
         kind: reversal.kind,
         amountMinor: reversal.amountMinor,
         appliedMinor: reversal.appliedMinor,
@@ -781,11 +865,11 @@ const recordProviderReversal = async ({
         resourceId: exception._id,
         actor,
         requestId,
-        metadata: { order: order._id, shortfallMinor: exception.shortfallMinor, currency: exception.currency },
+        metadata: { order: reversal.order, shortfallMinor: exception.shortfallMinor, currency: exception.currency },
       });
     }
   }
-  return { reversal, order: updatedOrder, exception, replayed: false };
+  return { reversal, order: updatedOrder, exception, replayed };
 };
 
 const listReversalExceptions = async ({ status, order, page = 1, limit = 25 } = {}) => {

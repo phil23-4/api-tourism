@@ -252,6 +252,12 @@ components:
           type: integer
         giftCardCreditMinor:
           type: integer
+        giftCardRefundDueMinor:
+          type: integer
+          description: Gift-card value restored or due back under the cancellation policy
+        giftCardRefundedMinor:
+          type: integer
+          description: Gift-card credit already restored after cancellation
         amountDueMinor:
           type: integer
         paidAmountMinor:

@@ -4,7 +4,17 @@ const mongoose = require('mongoose');
 const app = require('../../src/app');
 const config = require('../../src/config/config');
 const setupTestDB = require('../utils/setupTestDB');
-const { Booking, IdempotencyKey, LedgerEntry, Payment, PaymentDispute, Payout, Refund, Tour } = require('../../src/models');
+const {
+  Booking,
+  IdempotencyKey,
+  LedgerEntry,
+  Payment,
+  PaymentDispute,
+  Payout,
+  PayoutAccount,
+  Refund,
+  Tour,
+} = require('../../src/models');
 const { userOne, admin, insertUsers } = require('../fixtures/user.fixture');
 const { userOneAccessToken } = require('../fixtures/token.fixture');
 const paymentService = require('../../src/services/payment.service');
@@ -501,6 +511,16 @@ describe('provider outcome and dispute handling', () => {
 
   test('partial transfer reversals restore only the actual reversed amount and are idempotent', async () => {
     await createPaidBooking();
+    await PayoutAccount.create({
+      user: userOne._id,
+      provider: 'stripe_connect',
+      providerAccountId: 'acct_fin3_partial',
+      status: 'active',
+      onboardingComplete: true,
+      payoutsEnabled: true,
+      chargesEnabled: true,
+      detailsSubmitted: true,
+    });
     const payout = await payoutService.createPayout(
       adminActor,
       {

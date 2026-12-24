@@ -187,6 +187,7 @@ data anywhere real. See [docs/OPERATIONS.md#seed-data](docs/OPERATIONS.md#seed-d
 | `NODE_ENV=development yarn seed:zimbabwe` | Idempotent demo data seed |
 | `NODE_ENV=production yarn migrate:indexes` | One-off legacy index migration and repair |
 | `NODE_ENV=production yarn migrate:refunds` | Backfill refund reservations/allocations for existing pending or completed refunds |
+| `NODE_ENV=production yarn migrate:fin4` | Backfill gift-card versions/refund defaults and payout-availability locks (supports `--dry-run`) |
 | `NODE_ENV=production node scripts/purge-deleted.js` | Purge records past the retention window (cron) |
 | `NODE_ENV=production node scripts/reconcile-soft-deletes.js` | Retry failed/stale deletion batches (cron) |
 | `NODE_ENV=production node scripts/expire-booking-holds.js` | Release expired pending booking holds |
@@ -366,6 +367,7 @@ Supported targets:
 
 Before deploying: set production environment variables, back up MongoDB, run
 `NODE_ENV=production yarn migrate:indexes` if upgrading from the legacy schema,
+then `NODE_ENV=production yarn migrate:fin4` when upgrading to FIN-4,
 verify `/ready`, then
 schedule `purge-deleted` and `reconcile-soft-deletes`. The full checklist,
 monitoring guidance, backups, and troubleshooting table are in

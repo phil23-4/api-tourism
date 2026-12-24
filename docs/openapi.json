@@ -12777,7 +12777,14 @@
               "charge",
               "refund",
               "payout",
-              "adjustment"
+              "adjustment",
+              "promo_discount",
+              "gift_card_issue",
+              "gift_card_purchase",
+              "gift_card_reversal",
+              "gift_card_redeem",
+              "gift_card_refund",
+              "gift_card_void"
             ]
           },
           "direction": {
@@ -12793,7 +12800,9 @@
               "platform_cash",
               "operator_payable",
               "customer_refund",
-              "operator_payout"
+              "operator_payout",
+              "gift_card_liability",
+              "promo_discount"
             ]
           },
           "amountMinor": {
@@ -14585,6 +14594,14 @@
           },
           "giftCardCreditMinor": {
             "type": "integer"
+          },
+          "giftCardRefundDueMinor": {
+            "type": "integer",
+            "description": "Gift-card value restored or due back under the cancellation policy"
+          },
+          "giftCardRefundedMinor": {
+            "type": "integer",
+            "description": "Gift-card credit already restored after cancellation"
           },
           "amountDueMinor": {
             "type": "integer"
