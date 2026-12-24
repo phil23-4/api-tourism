@@ -868,8 +868,15 @@ const payoutAvailabilityCheck = async ({ currency, limit }) => {
   return { ...listIssues({ checked: currencies.length, issueCount: issues.length, issues, limit }), breakdown };
 };
 
+const normalizeReportCurrency = (currency) => {
+  if (currency === null || currency === undefined || currency === '') return null;
+  if (currency === 'USD') return 'USD';
+  if (currency === 'ZiG') return 'ZiG';
+  throw new Error('currency must be USD or ZiG');
+};
+
 const runFinancialIntegrityReport = async ({ currency = null, limit = 100 } = {}) => {
-  const normalizedCurrency = currency || null;
+  const normalizedCurrency = normalizeReportCurrency(currency);
   const options = { currency: normalizedCurrency, limit };
   const availability = await payoutAvailabilityCheck(options);
   const checks = {
