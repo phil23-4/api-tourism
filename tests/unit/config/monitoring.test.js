@@ -36,6 +36,8 @@ describe('observability manifests', () => {
         'ZimTourismReconciliationExceptionsOpen',
         'ZimTourismWebhookFailures',
         'ZimTourismOutboundEmailFailures',
+        'ZimTourismBackupFailed',
+        'ZimTourismBackupStale',
       ])
     );
   });

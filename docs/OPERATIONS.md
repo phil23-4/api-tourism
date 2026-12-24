@@ -189,6 +189,12 @@ the `backfill-*` scripts after legacy imports/upgrades, and
 `NODE_ENV=production node scripts/check-booking-capacity.js` daily or after a
 failed booking transition. See the deployment checklist for migration order.
 
+The OPS-4 encrypted backup runner is a **separate platform task** (daily at
+02:30 UTC): `NODE_ENV=production node scripts/backup-mongo.js` with
+`deploy/backup.env.example` secrets. It is not one of `scripts/run-worker.js`'s
+11 jobs; its `backup:mongodb` heartbeat and failure/staleness alerts are
+registered in the job health view.
+
 Behavior to expect:
 
 - **Worker leases and counts:** every job run acquires a renewable lease in
@@ -518,28 +524,98 @@ is manual and uses `LOAD_TEST_BASE_URL`, `LOAD_TEST_EMAIL`, and
 
 ## Backups and disaster recovery
 
-- **MongoDB** is the source of truth. Take regular `mongodump`/Atlas snapshots and
-  test restores. Include `deletion_batches`, `restore_requests`, and
-  `audit_events` if you need the trail after recovery.
-- **Cloudinary assets** are not backed up by MongoDB. Soft deletion keeps assets
-  until purge, so accidental deletes are recoverable within the retention window;
-  purges are irreversible. Keep Cloudinary backups/versioning if required.
-- **Restore procedure**: stop writers, restore the dump, deploy the matching app
-  version, run `node scripts/migrate-indexes.js` if the schema version changed,
-  then start the app and verify `/ready`.
-- **Point-in-time recovery** requires a MongoDB replica set plus oplog backups (or
-  Atlas continuous backups). The bundled single-node replica set enables
-  transactions and oplog-based testing, but it is not highly available; use a
-  managed replica set for production recovery objectives.
-- Test restores in staging. Never run purge for the first time directly in
+The reviewed policy is
+[deploy/backup-policy.example.json](../deploy/backup-policy.example.json):
+owner = database/platform on-call with a named recovery commander during an
+incident; **RPO <= 5 minutes**, **RTO <= 60 minutes**; managed continuous
+backup/PITR with a **7-day PITR window** and **35-day retention**; and a daily
+encrypted offsite archive with 35-day retention. The policy lists all 59
+required application collections. The machine-readable schedule is
+[deploy/backup-schedule.example.json](../deploy/backup-schedule.example.json).
+
+- **Managed MongoDB/PITR:** enable provider continuous backup/PITR on the
+  production replica set. PITR needs a replica set plus continuous oplog
+  retention (or the managed Atlas equivalent). The bundled single-node Compose
+  replica set is for transactions/testing only, not production HA or PITR.
+  Select the latest recoverable timestamp before a mutation when possible.
+- **Credentials and separation:** the backup runner uses
+  `BACKUP_MONGODB_URL`, a dedicated read-only backup role separate from the
+  application `MONGODB_URL`. `BACKUP_STATUS_MONGODB_URL` is a small
+  jobheartbeat-writer URL (or the app URL when policy allows). The restore
+  operator/break-glass path holds `RESTORE_DRILL_URL` and
+  `BACKUP_ENCRYPTION_KEY`. Store archives in a **separate backup/object-store
+  account or encrypted mount outside the repository**, with object lock or
+  versioning and a 35-day lifecycle rule. Never put the key in the archive or
+  repository.
+- **Encrypted offsite archive:** the daily platform task runs
+  `node scripts/backup-mongo.js`. It calls `mongodump --archive --gzip`,
+  encrypts the archive with AES-256-GCM and a fresh random IV, writes an
+  atomic manifest with plaintext/ciphertext SHA-256 checksums, sizes, source
+  database, timestamp, key id and retention, refuses existing artifacts, and
+  refuses to write inside the repository. The manifest and `.archive.gz.enc`
+  must stay together. `BACKUP_ENCRYPTION_KEY` is a 32-byte base64/64-hex value
+  from the managed secret store; `BACKUP_ENCRYPTION_KEY_ID` records its key
+  generation so old keys can be retained while their archives exist.
+- **Heartbeat and backup-failure alert:** the runner records the
+  `backup:mongodb` job heartbeat (success/failed, counts, summary) and the
+  alerts are `ZimTourismBackupFailed` and `ZimTourismBackupStale` (25 hours).
+  Route those through the Alertmanager on-call receiver. A failed/missing
+  heartbeat is not a clean backup.
+- **Cloudinary assets** are not backed up by MongoDB. Soft deletion keeps
+  assets until purge; purges are irreversible. Keep Cloudinary backups or
+  versioning if required.
+- **Restore procedure:** stop writers, choose the managed PITR timestamp or
+  decrypt/restore a certified archive into a **new** database,
+  `_restore_drill` for rehearsal, deploy the matching app version, run
+  `node scripts/migrate-indexes.js` if the schema changed, then start the app
+  and verify `/ready`, indexes, and a representative read/write. Never restore
+  a rehearsal over production in place.
+- **Always rehearse into a disposable suffix:** commands refuse any restore
+  target whose database name does not end in `_restore_drill` and refuse the
+  source database as target. The default restore flow drops the disposable
+  database after verification; set `RESTORE_DRILL_KEEP=1` only for
+  post-mortem inspection. Never run purge for the first time directly in
   production.
 
-### Restore drill
+### Encrypted-backup restore rehearsal
 
-`scripts/restore-drill.sh` dumps the source database, restores it into a
-throwaway database whose name ends with `_restore_drill`, compares collection
-counts, and drops the throwaway database. It requires `mongodump`,
-`mongorestore`, and `mongosh`.
+`node scripts/restore-backup.js` (`yarn restore:backup`) validates the manifest
+checksums, decrypts the archive with `BACKUP_ENCRYPTION_KEY`, uses
+`mongorestore` namespace mapping from the manifest source database to a new
+`*_restore_drill` database, then runs `scripts/restore-verify.js`. That verifier:
+
+1. confirms all 59 application model collections exist;
+2. captures restored indexes, drops them on the disposable copy, rebuilds them
+   from the current Mongoose models with `model.createIndexes()`, and compares
+   every index key/unique/partial/TTL/sparse/collation option;
+3. starts the real Express app in-process, calls `GET /ready` and requires 200;
+4. creates/reads/updates/deletes a representative `AuditEvent`; and
+5. prints elapsed time, counts and index totals, then drops the target.
+
+```bash
+BACKUP_MANIFEST=/secure/backups/zim-tourism-...manifest.json \
+BACKUP_ENCRYPTION_KEY=... \
+RESTORE_DRILL_URL='mongodb://restore-user:...@host/zim_tourism_restore_drill?replicaSet=rs0' \
+  yarn restore:backup
+```
+
+The local synthetic rehearsal on 2026-12-25 restored `api_tourism_ops4_rehearsal_source`
+(10 users, 18 tours, 100 reviews, 23 attractions, 10 destinations among 59
+collections) from encrypted archive to a new database: 341 indexes rebuilt and
+verified, `/ready` 200, representative read/write passed, **restore elapsed
+11,710 ms**, **archive-age/data-loss window at restore 20 s**. The full evidence
+is [ops4-restore-rehearsal-result.json](./ops4-restore-rehearsal-result.json).
+This is a local synthetic backup, not a real staging/production backup; the
+pre-launch staging rehearsal remains required and must attach its own elapsed
+time and data-loss window to the policy record.
+
+### Live-source restore drill
+
+`scripts/restore-drill.sh` dumps the source database, restores into a
+throwaway database ending `_restore_drill`, compares collection counts, then
+runs the same `restore-verify.js` index-rebuild/app/read-write verification and
+drops the throwaway database. It requires `mongodump`, `mongorestore`, and
+`mongosh`.
 
 ```bash
 SOURCE_MONGODB_URL='mongodb://.../zim_tourism' \
@@ -548,7 +624,9 @@ RESTORE_DRILL_URL='mongodb://.../zim_tourism_restore_drill' \
 ```
 
 Run it against a staging dump on a schedule (or after schema changes), not
-against production directly.
+against production directly. `RESTORE_DRILL_SKIP_VERIFY=1` exists only for
+diagnostics; a release rehearsal must not skip verification. `RESTORE_DRILL_KEEP=1`
+keeps the target for investigation.
 
 ## Security operations
 

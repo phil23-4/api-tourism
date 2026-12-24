@@ -10,12 +10,23 @@ production-readiness review into small, reviewable work items.
   and link the PR in the same change that completes it.
 - Keep PRs focused: one P0 theme per PR where possible.
 
-Last reviewed: 2026-12-25 (OPS-1, OPS-2, and OPS-3 updates). The remaining checklist is due for a
+Last reviewed: 2026-12-25 (OPS-1 through OPS-4 updates). The remaining checklist is due for a
 full reconciliation in `VAL-3`; work-package implementation evidence is tracked
 in [PRODUCTION_READINESS_REMEDIATION_PLAN.md](./PRODUCTION_READINESS_REMEDIATION_PLAN.md).
 
 ## Progress log
 
+- **2026-12-25 — OPS-4:** backup policy with 5-minute RPO, 60-minute RTO,
+  35-day retention, 7-day PITR window, and database/platform on-call owner;
+  separate encrypted AES-256-GCM offsite archive runner with checksums,
+  manifests, and `backup:mongodb` heartbeat/failure alerts; disposable
+  `_restore_drill` guards; index rebuild + app `/ready` + representative
+  read/write restore verification; and local synthetic rehearsal evidence
+  (11,710 ms restore, 20 s archive/data-loss window, 59 collections, 341
+  indexes). See [OPS_4_IMPLEMENTATION.md](./OPS_4_IMPLEMENTATION.md) and
+  [ops4-restore-rehearsal-result.json](./ops4-restore-rehearsal-result.json).
+  Production managed PITR enablement and the real-backup staging rehearsal
+  remain operator gates.
 - **2026-12-25 — OPS-3:** production telemetry template enablement and release/DSN
   placeholders, scrape-time database readiness plus separate liveness/readiness
   probe contract, operational payment/reconciliation/webhook/email gauges and
@@ -305,7 +316,11 @@ a clean host can boot, migrate, and pass `/ready`.
       query/path values; correct the logging documentation overclaim.
 - [ ] Verify metrics, traces, Sentry, readiness probes, and on-call alert
       delivery in staging with the real collector/DSN/destination.
-- [ ] Execute the restore drill against a staging backup and record the result.
+- [x] Execute a local synthetic encrypted-backup restore rehearsal with index
+      rebuild, app `/ready`, representative read/write, elapsed time, and
+      data-loss-window evidence.
+- [ ] Execute the restore rehearsal against a real production-like staging
+      backup and record the result.
 
 **Acceptance:** a staging failure produces an alert and a trace; the load test
 meets the agreed p95 target at 2× expected launch traffic; a restore drill is

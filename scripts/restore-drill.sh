@@ -36,6 +36,7 @@ done
 TMP_DIR=$(mktemp -d)
 trap 'rm -rf "$TMP_DIR"' EXIT
 ARCHIVE="$TMP_DIR/source.archive"
+DRILL_START=$(date +%s)
 
 echo "Dumping $SOURCE_DB..."
 mongodump --uri="$SOURCE_MONGODB_URL" --archive="$ARCHIVE" --gzip --quiet
@@ -69,5 +70,18 @@ if [ "$SOURCE_COUNTS" != "$RESTORE_COUNTS" ]; then
   exit 1
 fi
 
-mongosh "$RESTORE_DRILL_URL" --quiet --eval 'db.dropDatabase()' >/dev/null
-echo "Restore drill passed; dropped $RESTORE_DB."
+if [ "${RESTORE_DRILL_SKIP_VERIFY:-0}" != "1" ]; then
+  echo "Verifying restored app: indexes rebuild, /ready, representative read/write..."
+  RESTORE_VERIFY_URL="$RESTORE_DRILL_URL" REHEARSAL_ENVIRONMENT="${REHEARSAL_ENVIRONMENT:-local}" \
+    node scripts/restore-verify.js
+fi
+
+if [ "${RESTORE_DRILL_KEEP:-0}" = "1" ]; then
+  echo "Keeping restored database $RESTORE_DB for inspection."
+else
+  mongosh "$RESTORE_DRILL_URL" --quiet --eval 'db.dropDatabase()' >/dev/null
+  echo "Dropped $RESTORE_DB."
+fi
+
+DRILL_SECONDS=$(($(date +%s) - DRILL_START))
+echo "Restore drill passed in ${DRILL_SECONDS}s (verification skipped only when RESTORE_DRILL_SKIP_VERIFY=1)."

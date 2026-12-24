@@ -9,6 +9,7 @@ const {
   Destination,
   ExportJob,
   GiftCardOrder,
+  JobHeartbeat,
   Notification,
   Payment,
   Profile,
@@ -115,6 +116,7 @@ const backlogQueries = {
     ).then((counts) => counts.reduce((sum, count) => sum + count, 0));
   },
   'financial:integrity': async () => 0,
+  'backup:mongodb': async () => 0,
   'webhooks:reclaim': (now) => {
     const staleBefore = new Date(now.getTime() - 5 * MINUTE);
     return WebhookEvent.countDocuments({
@@ -132,6 +134,7 @@ const deadLetterQueries = {
   'reconcile-soft-deletes': () => DeletionBatch.countDocuments({ status: 'failed' }),
   'webhooks:reclaim': () => WebhookEvent.countDocuments({ status: 'failed' }),
   'reconcile-payments': () => ReconciliationException.countDocuments({ status: 'open' }),
+  'backup:mongodb': () => JobHeartbeat.countDocuments({ name: 'backup:mongodb', lastRunStatus: 'failed' }),
 };
 
 const countWorkerBacklog = async ({ now = new Date() } = {}) => {

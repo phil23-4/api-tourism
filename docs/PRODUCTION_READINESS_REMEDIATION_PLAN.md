@@ -2,9 +2,11 @@
 
 Status: **Phase 0 (`BASE-1`), `FIN-1` through `FIN-5`, `AUTH-1` through
 `AUTH-4`, `DATA-1`, `DATA-2`, `OPS-1`, `OPS-2`, and `OPS-3` implemented on
-2026-12-25; FIN-5 staging/synthetic validation and cross-domain transaction
-coverage noted under FIN-1 remain pending; later work packages not started;
-overall launch verdict remains no-go.**
+2026-12-25, and OPS-4 backup/restore automation plus a local restore rehearsal
+implemented; FIN-5 staging/synthetic validation and cross-domain transaction
+coverage noted under FIN-1, OPS-4 production PITR enablement and real-backup
+staging rehearsal, and later work packages remain pending; overall launch
+verdict remains no-go.**
 
 Baseline: `4413da4` (merged into `origin/master` by PR #51), assessed
 2026-12-24. See [PRODUCTION_READINESS.md](./PRODUCTION_READINESS.md) for the
@@ -500,10 +502,12 @@ Status: **Implemented** — see [OPS_3_IMPLEMENTATION.md](./OPS_3_IMPLEMENTATION
 
 ### OPS-4 — Backup, point-in-time recovery, and restore rehearsal
 
-- [ ] Automate encrypted backups or enable managed continuous backup/PITR.
+Status: **Automation and local synthetic rehearsal implemented; production PITR enablement and real-backup staging rehearsal pending** — see [OPS_4_IMPLEMENTATION.md](./OPS_4_IMPLEMENTATION.md).
+
+- [x] Automate encrypted backups or enable managed continuous backup/PITR.
       Define retention, restore objective (RPO), recovery time objective (RTO),
       owner, and a backup-failure alert.
-- [ ] Store backups separately from the primary database account and restrict
+- [x] Store backups separately from the primary database account and restrict
       who can restore them. Include the application's required collections and
       verify indexes/constraints after restore.
 - [ ] Enable continuous backup/PITR for the production replica set and test
@@ -799,3 +803,16 @@ added operational payment/reconciliation/webhook/email gauges and alert rules
 with on-call Alertmanager routing, applied explicit HTTP server and body limits,
 bounded container log rotation, and added async request-ID log context and
 sensitive query/path redaction with tests.
+
+### 2026-12-25 — OPS-4 backup, point-in-time recovery, and restore rehearsal
+
+Detailed implementation notes, policy, and local rehearsal evidence are in
+[OPS_4_IMPLEMENTATION.md](./OPS_4_IMPLEMENTATION.md).
+
+Added the backup policy/RPO/RTO/owner/retention, encrypted offsite archive runner
+with checksums/manifests/heartbeat and backup-failure alerts, disposable
+`_restore_drill` safety guards, index/app readiness/read-write restore
+verification, and a successful local synthetic encrypted-backup rehearsal
+(11,710 ms restore, 20 s archive-age/data-loss window, 341 indexes rebuilt).
+Production managed continuous backup/PITR enablement and the real-backup
+staging rehearsal remain operator gates.

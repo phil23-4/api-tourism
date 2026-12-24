@@ -202,7 +202,9 @@ data anywhere real. See [docs/OPERATIONS.md#seed-data](docs/OPERATIONS.md#seed-d
 | `NODE_ENV=production node scripts/backfill-author-snapshots.js` | Backfill review author snapshots |
 | `yarn docker:dev` / `yarn docker:test` | Local Compose v2 development/test variants (dev mounts source; test exits with Jest status) |
 | `yarn docker:smoke` | CI-style production-mode smoke with an ephemeral DB; not a deployment path |
-| `yarn restore:drill` | Dump/restore into a throwaway database and compare collection counts |
+| `yarn backup:mongodb` | Create an encrypted offsite MongoDB backup archive plus manifest and heartbeat |
+| `yarn restore:backup` | Decrypt and restore an encrypted backup into a disposable `*_restore_drill` database, then verify indexes/app readiness/read-write |
+| `yarn restore:drill` | Dump a live source into a throwaway database, compare counts/indexes, boot the app, and verify `/ready` plus a representative read/write |
 | `yarn openapi:generate` / `yarn sdk:generate` | Regenerate `docs/openapi.json` / `sdk/schema.d.ts` |
 | `k6 run loadtest/api.js` | Read/write load test against staging |
 

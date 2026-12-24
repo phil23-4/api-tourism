@@ -58,7 +58,8 @@ same secret as `METRICS_TOKEN`.
 Load [alerts.yml](./alerts.yml) as rule files. It covers API down, database not
 ready, 5xx ratio, p95 latency, stale purge/reconcile/payment heartbeats,
 payment unknown states, open reconciliation exceptions, webhook failures,
-outbound-email failures, and the generic worker rules
+outbound-email failures, `ZimTourismBackupFailed`/`ZimTourismBackupStale`
+(backup:mongodb heartbeat; stale after 25 hours), and the generic worker rules
 `ZimTourismWorkerHeartbeatStale`, `ZimTourismWorkerDeadLetters`, and
 `ZimTourismWorkerBacklogGrowing`.
 
