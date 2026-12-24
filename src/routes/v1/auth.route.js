@@ -6,7 +6,7 @@ const sessionController = require('../../controllers/session.controller');
 const emailChangeController = require('../../controllers/emailChange.controller');
 const emailChangeValidation = require('../../validations/emailChange.validation');
 const auth = require('../../middlewares/auth');
-const { registerLimiter } = require('../../middlewares/rateLimiter');
+const { registerLimiter, sensitiveEmailLimiter } = require('../../middlewares/rateLimiter');
 
 const router = express.Router();
 
@@ -25,7 +25,12 @@ router.post(
 );
 router.post('/logout', validate(authValidation.logout), authController.logout);
 router.post('/refresh-tokens', validate(authValidation.refreshTokens), authController.refreshTokens);
-router.post('/forgot-password', validate(authValidation.forgotPassword), authController.forgotPassword);
+router.post(
+  '/forgot-password',
+  sensitiveEmailLimiter,
+  validate(authValidation.forgotPassword),
+  authController.forgotPassword
+);
 router.post('/restore-account', validate(authValidation.accountRestoreRequest), authController.requestAccountRestore);
 router.post(
   '/restore-account/confirm',
@@ -37,9 +42,20 @@ router.patch('/change-password', auth(), validate(authValidation.changePassword)
 router.post('/send-verification-email', auth(), authController.sendVerificationEmail);
 router.post('/verify-email', validate(authValidation.verifyEmail), authController.verifyEmail);
 router.get('/email-change', auth(), emailChangeController.status);
-router.post('/email-change', auth(), validate(emailChangeValidation.requestEmailChange), emailChangeController.request);
+router.post(
+  '/email-change',
+  auth(),
+  sensitiveEmailLimiter,
+  validate(emailChangeValidation.requestEmailChange),
+  emailChangeController.request
+);
 router.delete('/email-change', auth(), emailChangeController.cancel);
-router.post('/email-change/confirm', validate(emailChangeValidation.confirmEmailChange), emailChangeController.confirm);
+router.post(
+  '/email-change/confirm',
+  sensitiveEmailLimiter,
+  validate(emailChangeValidation.confirmEmailChange),
+  emailChangeController.confirm
+);
 router.get('/sessions', auth(), sessionController.getSessions);
 router.delete('/sessions', auth(), validate(authValidation.revokeAllSessions), sessionController.revokeAllSessions);
 router.delete('/sessions/:sessionId', auth(), validate(authValidation.revokeSession), sessionController.revokeSession);

@@ -424,6 +424,7 @@ registration, the request still returns the same generic `202`.
 | `/v1/auth/restore-account*` | 1 hour | 5 requests / IP | All requests are counted |
 | `/v1/*` | 15 min | 600 requests / IP | Every request is counted |
 | Authenticated API routes | 15 min | 600 requests / user | Applied after authentication; every request is counted |
+| Password-reset/verification sends and email-change requests | 1 hour | 10 requests / user or IP | Every attempt is counted, not only failures |
 | Exports, reconciliation, bulk jobs, report generation, announcement send, and template resend | 1 hour | 20 requests / user | Stricter quota for resource-intensive operations |
 
 All limiters include their own production-only skip; development and test

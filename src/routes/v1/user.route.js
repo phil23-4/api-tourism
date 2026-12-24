@@ -6,6 +6,7 @@ const userValidation = require('../../validations/user.validation');
 const userController = require('../../controllers/user.controller');
 const emailChangeController = require('../../controllers/emailChange.controller');
 const emailChangeValidation = require('../../validations/emailChange.validation');
+const { sensitiveEmailLimiter } = require('../../middlewares/rateLimiter');
 const profileRoute = require('./profile.route');
 const userInvoiceRoute = require('./userInvoice.route');
 const userAnnouncementRoute = require('./userAnnouncement.route');
@@ -38,12 +39,14 @@ router.patch(
 router.post(
   '/:userId/reset-password',
   auth('manageUsers'),
+  sensitiveEmailLimiter,
   validate(userValidation.resetUserPassword),
   userController.resetUserPassword
 );
 router.post(
   '/:userId/email-change',
   auth('manageUsers'),
+  sensitiveEmailLimiter,
   validate(emailChangeValidation.adminRequestEmailChange),
   emailChangeController.adminRequest
 );

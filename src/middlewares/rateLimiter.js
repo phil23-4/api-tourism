@@ -97,6 +97,18 @@ const expensiveOperationLimiter = rateLimit({
   handler: handler('Too many resource-intensive operations, please try again later'),
 });
 
+// Password-reset, verification and email-change messages can each deliver an
+// outbound email. Count every attempt (not only failures) and key authenticated
+// callers by account, otherwise successful provider responses bypass the quota.
+const sensitiveEmailLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 10,
+  skipSuccessfulRequests: false,
+  skip: () => !isProduction(),
+  keyGenerator: (req) => (req.user ? `user:${req.user.id}` : ipKeyGenerator(req.ip)),
+  handler: handler('Too many email-change or verification requests, please try again later'),
+});
+
 const supportIntakeLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   max: 20,
@@ -139,6 +151,7 @@ module.exports = {
   idempotencyRequestLimiter,
   expensiveOperationLimiter,
   supportIntakeLimiter,
+  sensitiveEmailLimiter,
   publicAccessLimiter,
   giftCardPurchaseLimiter,
   giftCardBalanceLimiter,
