@@ -113,6 +113,14 @@ const refreshAuth = async (refreshToken, context = {}) => {
   return { tokens, user, sessionId: session._id };
 };
 
+const clearPendingEmailChange = async (userId) => {
+  await Token.deleteMany({ user: userId, type: tokenTypes.EMAIL_CHANGE });
+  await User.updateOne(
+    { _id: userId },
+    { $set: { pendingEmail: null, pendingEmailRequestedAt: null, pendingEmailExpiresAt: null } }
+  );
+};
+
 /**
  * Reset password
  * @param {string} resetPasswordToken
@@ -132,6 +140,7 @@ const resetPassword = async (resetPasswordToken, newPassword) => {
       user: user.id,
       type: { $in: [tokenTypes.REFRESH, tokenTypes.RESET_PASSWORD] },
     });
+    await clearPendingEmailChange(user.id);
     await MfaChallenge.deleteMany({ user: user.id });
     await userService.updateUserById(user.id, { password: newPassword });
     return await userService.getUserById(user.id);
@@ -170,6 +179,7 @@ const passwordChange = async (currentPassword, password, userId) => {
       user: user.id,
       type: { $in: [tokenTypes.REFRESH, tokenTypes.RESET_PASSWORD] },
     });
+    await clearPendingEmailChange(user.id);
     await MfaChallenge.deleteMany({ user: user.id });
     user.password = password;
     await user.save();

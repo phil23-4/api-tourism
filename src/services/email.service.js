@@ -71,6 +71,36 @@ If you did not create an account, then ignore this email.`;
 };
 
 /**
+ * Send the confirmation link for a pending email address to that new address.
+ * @param {string} to - proposed new email address
+ * @param {string} token
+ * @returns {Promise}
+ */
+const sendEmailChangeVerificationEmail = async (to, token) => {
+  const subject = 'Confirm your new email address';
+  const confirmationUrl = `${config.clientUrl}/email-change/confirm?token=${encodeURIComponent(token)}`;
+  const text = `Dear user,
+To confirm this new email address for your account, click on this link: ${confirmationUrl}
+If you did not request this change, ignore this email and your current login email will stay unchanged.`;
+  await sendEmail(to, subject, text);
+};
+
+/**
+ * Notify the current account email that a change has been requested. This
+ * message deliberately contains no confirmation token.
+ * @param {string} to - current email address
+ * @param {string} pendingEmail - proposed new email address
+ * @returns {Promise}
+ */
+const sendEmailChangeNoticeEmail = async (to, pendingEmail) => {
+  const subject = 'Email change requested';
+  const text = `Dear user,
+A request was made to change the email address on your account to ${pendingEmail}.
+The change will only take effect after the new address is verified. If you did not request this change, please reset your password and contact support.`;
+  await sendEmail(to, subject, text);
+};
+
+/**
  * Tell the owner of an existing account that a registration was attempted.
  * The reset link gives someone who forgot they signed up a way back in without
  * revealing to the caller whether the address is registered.
@@ -96,5 +126,7 @@ module.exports = {
   sendResetPasswordEmail,
   sendAccountRestoreEmail,
   sendVerificationEmail,
+  sendEmailChangeVerificationEmail,
+  sendEmailChangeNoticeEmail,
   sendAccountExistsEmail,
 };

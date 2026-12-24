@@ -27,6 +27,25 @@ describe('email.service links', () => {
     expect(message.text).not.toContain('link-to-app');
   });
 
+  test('builds the email-change confirmation link for the proposed address', async () => {
+    await emailService.sendEmailChangeVerificationEmail('new@example.com', 'change+token');
+
+    expect(transport.sendMail).toHaveBeenCalledTimes(1);
+    const message = transport.sendMail.mock.calls[0][0];
+    expect(message.to).toBe('new@example.com');
+    expect(message.text).toContain(`${config.clientUrl}/email-change/confirm?token=change%2Btoken`);
+  });
+
+  test('notifies the old address about a requested email change without a token', async () => {
+    await emailService.sendEmailChangeNoticeEmail('old@example.com', 'new@example.com');
+
+    expect(transport.sendMail).toHaveBeenCalledTimes(1);
+    const message = transport.sendMail.mock.calls[0][0];
+    expect(message.to).toBe('old@example.com');
+    expect(message.text).toContain('new@example.com');
+    expect(message.text).not.toContain('token=');
+  });
+
   test('builds the email-verification link from CLIENT_URL', async () => {
     await emailService.sendVerificationEmail('traveller@example.com', 'verify-token');
 

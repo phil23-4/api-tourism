@@ -39,3 +39,4 @@ module.exports.userAnnouncementValidation = require('./userAnnouncement.validati
 module.exports.giftCardPublicValidation = require('./giftCardPublic.validation');
 module.exports.giftCardOrderAdminValidation = require('./giftCardOrderAdmin.validation');
 module.exports.financialIntegrityValidation = require('./financialIntegrity.validation');
+module.exports.emailChangeValidation = require('./emailChange.validation');

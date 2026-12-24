@@ -1,9 +1,9 @@
 # Production Readiness Remediation Plan
 
-Status: **Phase 0 (`BASE-1`), `FIN-1` through `FIN-5`, `AUTH-1`, and `AUTH-2`
-implemented on 2026-12-24; FIN-5 staging/synthetic validation and cross-domain
-transaction coverage noted under FIN-1 remain pending; later work packages not
-started; overall launch verdict remains no-go.**
+Status: **Phase 0 (`BASE-1`), `FIN-1` through `FIN-5`, and `AUTH-1` through
+`AUTH-3` implemented on 2026-12-24; FIN-5 staging/synthetic validation and
+cross-domain transaction coverage noted under FIN-1 remain pending; later work
+packages not started; overall launch verdict remains no-go.**
 
 Baseline: `4413da4` (merged into `origin/master` by PR #51), assessed
 2026-12-24. See [PRODUCTION_READINESS.md](./PRODUCTION_READINESS.md) for the
@@ -332,22 +332,25 @@ succeeds without revoking an unrelated active session.
 
 ### AUTH-3 — Verified email-change flow
 
+Status: **Implemented** — see
+[AUTH_3_IMPLEMENTATION.md](./AUTH_3_IMPLEMENTATION.md).
+
 Current failure: a signed-in user can change their own email without
 re-authentication or verification. Because login does not require a verified
 email, a stolen access token can become permanent takeover.
 
-- [ ] Keep the canonical email and current verification state unchanged while a
+- [x] Keep the canonical email and current verification state unchanged while a
       change is pending. Store the proposed address in a pending-email field.
-- [ ] Require the current password (and MFA when enabled) to request a change.
+- [x] Require the current password (and MFA when enabled) to request a change.
       Send a verification link to the new address and a notification to the old
       address; do not send password-reset tokens to the unverified address.
-- [ ] Promote the new email only after the token is consumed. Expire old
+- [x] Promote the new email only after the token is consumed. Expire old
       verification/reset tokens and revoke other sessions at that point. Provide
       a cancel-pending path.
-- [ ] Remove the legacy self-update path for email, or route it through this
+- [x] Remove the legacy self-update path for email, or route it through this
       flow. Keep admin changes explicitly audited and subject to the same
       verification rule unless a documented break-glass procedure applies.
-- [ ] Ratify and test the login rule for unverified accounts; no password-reset
+- [x] Ratify and test the login rule for unverified accounts; no password-reset
       flow may deliver to an unverified address.
 
 **Exit:** a stolen access token cannot change the account's login email without
@@ -697,3 +700,15 @@ created only at login/MFA completion. A bounded hashed rotation history plus
 post-grace reuse; reuse revokes only the affected session family. Added races
 against logout and admin revocation, concurrent refresh, reuse, and access-token
 session-linkage coverage.
+
+### 2026-12-24 — AUTH-3 verified email-change flow
+
+Detailed implementation notes and verification results are in
+[AUTH_3_IMPLEMENTATION.md](./AUTH_3_IMPLEMENTATION.md).
+
+Added pending-email fields, password/MFA re-authenticated email-change requests,
+new-mailbox verification plus old-address notice emails, atomic confirmation
+that expires old tokens and revokes other sessions, cancellation/status
+endpoints, and an audited admin request path. Removed direct email writes from
+the legacy user PATCH and documented the ratified unverified-login rule while
+blocking password-reset delivery to unverified addresses.

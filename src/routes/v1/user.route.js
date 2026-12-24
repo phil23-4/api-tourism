@@ -4,6 +4,8 @@ const validate = require('../../middlewares/validate');
 const authorize = require('../../middlewares/authorize');
 const userValidation = require('../../validations/user.validation');
 const userController = require('../../controllers/user.controller');
+const emailChangeController = require('../../controllers/emailChange.controller');
+const emailChangeValidation = require('../../validations/emailChange.validation');
 const profileRoute = require('./profile.route');
 const userInvoiceRoute = require('./userInvoice.route');
 const userAnnouncementRoute = require('./userAnnouncement.route');
@@ -38,6 +40,12 @@ router.post(
   auth('manageUsers'),
   validate(userValidation.resetUserPassword),
   userController.resetUserPassword
+);
+router.post(
+  '/:userId/email-change',
+  auth('manageUsers'),
+  validate(emailChangeValidation.adminRequestEmailChange),
+  emailChangeController.adminRequest
 );
 router.get(
   '/:userId/sessions',
@@ -255,21 +263,17 @@ module.exports = router;
  *           schema:
  *             type: object
  *             minProperties: 1
- *             description: Password changes are rejected here; use PATCH /auth/change-password.
+ *             description: >
+ *               Password changes and actual email changes are rejected here; use
+ *               PATCH /auth/change-password and the verified email-change flow.
  *             properties:
  *               username:
  *                 type: string
  *                 minLength: 3
  *                 maxLength: 30
  *                 description: trimmed
- *               email:
- *                 type: string
- *                 format: email
- *                 maxLength: 254
- *                 description: trimmed and lowercased; must be unique
  *             example:
  *               username: fake name
- *               email: fake@example.com
  *     responses:
  *       "200":
  *         description: OK
@@ -310,4 +314,58 @@ module.exports = router;
  *         $ref: '#/components/responses/Forbidden'
  *       "404":
  *         $ref: '#/components/responses/NotFound'
+ */
+
+/**
+ * @swagger
+ * /users/{userId}/email-change:
+ *   post:
+ *     summary: Request a verified email change for a user
+ *     description: >
+ *       Admin (manageUsers). Requires the administrator's current password and a
+ *       current MFA factor when enabled, sends verification to the new address
+ *       and a tokenless notice to the current address. The canonical email does
+ *       not change until the mailbox token is consumed. The request is audited
+ *       with adminInitiated=true.
+ *     tags: [Users]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: userId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [newEmail, currentPassword]
+ *             properties:
+ *               newEmail:
+ *                 type: string
+ *                 format: email
+ *                 maxLength: 254
+ *               currentPassword:
+ *                 type: string
+ *                 format: password
+ *                 description: The administrator's own current password
+ *               mfaCode:
+ *                 type: string
+ *                 description: The administrator's TOTP or recovery code when MFA is enabled
+ *     responses:
+ *       "202":
+ *         description: Pending email change created
+ *       "400":
+ *         $ref: '#/components/responses/BadRequest'
+ *       "401":
+ *         $ref: '#/components/responses/Unauthorized'
+ *       "403":
+ *         $ref: '#/components/responses/Forbidden'
+ *       "404":
+ *         $ref: '#/components/responses/NotFound'
+ *       "409":
+ *         $ref: '#/components/responses/DuplicateEmail'
  */

@@ -3,6 +3,8 @@ const validate = require('../../middlewares/validate');
 const authValidation = require('../../validations/auth.validation');
 const authController = require('../../controllers/auth.controller');
 const sessionController = require('../../controllers/session.controller');
+const emailChangeController = require('../../controllers/emailChange.controller');
+const emailChangeValidation = require('../../validations/emailChange.validation');
 const auth = require('../../middlewares/auth');
 const { registerLimiter } = require('../../middlewares/rateLimiter');
 
@@ -34,6 +36,10 @@ router.post('/reset-password', validate(authValidation.resetPassword), authContr
 router.patch('/change-password', auth(), validate(authValidation.changePassword), authController.changePassword);
 router.post('/send-verification-email', auth(), authController.sendVerificationEmail);
 router.post('/verify-email', validate(authValidation.verifyEmail), authController.verifyEmail);
+router.get('/email-change', auth(), emailChangeController.status);
+router.post('/email-change', auth(), validate(emailChangeValidation.requestEmailChange), emailChangeController.request);
+router.delete('/email-change', auth(), emailChangeController.cancel);
+router.post('/email-change/confirm', validate(emailChangeValidation.confirmEmailChange), emailChangeController.confirm);
 router.get('/sessions', auth(), sessionController.getSessions);
 router.delete('/sessions', auth(), validate(authValidation.revokeAllSessions), sessionController.revokeAllSessions);
 router.delete('/sessions/:sessionId', auth(), validate(authValidation.revokeSession), sessionController.revokeSession);
@@ -399,4 +405,100 @@ module.exports = router;
  *         description: Current password is wrong or the new password is invalid
  *       "401":
  *         $ref: '#/components/responses/Unauthorized'
+ */
+
+/**
+ * @swagger
+ * /auth/email-change:
+ *   get:
+ *     summary: Inspect the caller's pending email change
+ *     tags: [Auth]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       "200":
+ *         description: Pending email-change fields
+ *       "401":
+ *         $ref: '#/components/responses/Unauthorized'
+ *   post:
+ *     summary: Request a verified email change
+ *     description: >
+ *       Requires the current password and, when enabled, a current MFA factor.
+ *       The canonical email and verification state stay unchanged while the
+ *       proposed address is stored in pendingEmail. A confirmation link is sent
+ *       to the new address and a tokenless notice to the current address.
+ *     tags: [Auth]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [newEmail, currentPassword]
+ *             properties:
+ *               newEmail:
+ *                 type: string
+ *                 format: email
+ *                 maxLength: 254
+ *               currentPassword:
+ *                 type: string
+ *                 format: password
+ *               mfaCode:
+ *                 type: string
+ *                 description: TOTP or recovery code when MFA is enabled
+ *     responses:
+ *       "202":
+ *         description: Pending email change created and verification emails sent
+ *       "400":
+ *         $ref: '#/components/responses/BadRequest'
+ *       "401":
+ *         $ref: '#/components/responses/Unauthorized'
+ *       "409":
+ *         $ref: '#/components/responses/DuplicateEmail'
+ *   delete:
+ *     summary: Cancel a pending email change
+ *     tags: [Auth]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       "204":
+ *         description: Pending email change cancelled and its token invalidated
+ *       "401":
+ *         $ref: '#/components/responses/Unauthorized'
+ */
+
+/**
+ * @swagger
+ * /auth/email-change/confirm:
+ *   post:
+ *     summary: Confirm a pending email change
+ *     description: >
+ *       Consumes the single-use token from the new mailbox, promotes pendingEmail,
+ *       marks it verified, clears pending fields, expires old verification/reset
+ *       tokens, and revokes other refresh sessions.
+ *     tags: [Auth]
+ *     parameters:
+ *       - in: query
+ *         name: token
+ *         required: false
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: false
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               token:
+ *                 type: string
+ *     responses:
+ *       "200":
+ *         description: Email changed and other sessions revoked
+ *       "401":
+ *         $ref: '#/components/responses/Unauthorized'
+ *       "409":
+ *         $ref: '#/components/responses/DuplicateEmail'
  */

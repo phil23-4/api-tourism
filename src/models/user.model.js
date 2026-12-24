@@ -61,6 +61,20 @@ const userSchema = Schema(
       type: Boolean,
       default: false,
     },
+    pendingEmail: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      default: null,
+      validate: {
+        validator(value) {
+          return value === null || value === undefined || validator.isEmail(value);
+        },
+        message: 'Invalid pending email',
+      },
+    },
+    pendingEmailRequestedAt: { type: Date, default: null },
+    pendingEmailExpiresAt: { type: Date, default: null },
     notificationPreferences: {
       type: notificationPreferencesSchema,
       default: () => ({}),

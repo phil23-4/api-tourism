@@ -184,7 +184,7 @@ erDiagram
 
 | Collection | Purpose | Notable fields and indexes |
 | --- | --- | --- |
-| `users` | Accounts and roles | `username` unique, `email` unique/indexed, `password` hashed (bcrypt, cost 8), `role` (`user`/`guide`/`leadGuide`/`admin`), `profile` ref, `isEmailVerified`, `active` (private), soft-delete fields |
+| `users` | Accounts and roles | `username` unique, `email` unique/indexed, `password` hashed (bcrypt, cost 8), `role` (`user`/`guide`/`leadGuide`/`admin`), `profile` ref, `isEmailVerified`, `pendingEmail`/`pendingEmailRequestedAt`/`pendingEmailExpiresAt`, `active` (private), soft-delete fields |
 | `profiles` | Personal/contact data | `user` unique ref, `personal_info`, `contact_details`, `emergency_contacts`, `photo`, `profile_status` (private), soft-delete fields |
 | `tokens` | Refresh sessions plus reset/verify/restore tokens | `token` indexed, `type`, `expires` with TTL index, `blacklisted`, session `userAgent`/`ipAddress`/`lastUsedAt`, and bounded `rotatedTokens` token-hash/rotation-time history indexed by hash (the token `_id` is the `sid` claim on access and refresh JWTs) |
 | `destinations` | Top-level places | `name` unique, `slug` indexed, `location` 2dsphere, `cover`, `keywords`, soft-delete fields |
@@ -247,6 +247,18 @@ Model conventions:
   and manage comparisons, and `GET /v1/users/me/permissions`; role assignment
   never exceeds the actor's effective rights. The built-in `admin` role is the
   union of both catalogues.
+- **Email changes** never write the canonical `email` directly. The authenticated
+  user (or an admin using `manageUsers` plus their own password/MFA) requests a
+  pending address; the signed, single-use `emailChange` token is bound to that
+  address and is sent only there. A tokenless notice goes to the current address.
+  Confirmation atomically consumes the token, promotes `pendingEmail` to `email`,
+  marks it verified, clears pending fields, deletes old verification/reset and
+  email-change tokens, and revokes other refresh sessions. `PATCH
+  /v1/users/:userId` rejects any actual email change.
+- **Login rule:** unverified accounts may log in; verification is not a login
+  gate. Password-reset token generation refuses unverified accounts, and
+  forgot-password/admin-reset sends a verification link instead of a reset link
+  to unverified addresses.
 - **Token storage** is required for refresh tokens so that logout and password
   changes can revoke sessions. Access tokens carry `sid` and are checked against
   the live session row on every request, so they are not stateless.

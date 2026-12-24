@@ -291,20 +291,35 @@ const refreshTokens = catchAsync(async (req, res) => {
 });
 
 const forgotPassword = catchAsync(async (req, res) => {
-  const resetPasswordToken = await tokenService.generateResetPasswordToken(req.body.email);
+  const user = await userService.getUserByEmail(req.body.email);
   // Always return 204: revealing whether the email exists enables account enumeration.
+  if (!user) return res.status(httpStatus.NO_CONTENT).send();
+
+  if (!user.isEmailVerified) {
+    // A password reset link must never be delivered to an unverified address.
+    // Send the address-verification link instead so the owner can verify first.
+    const verifyEmailToken = await tokenService.generateVerifyEmailToken(user);
+    await emailService.sendVerificationEmail(user.email, verifyEmailToken);
+    await auditService.recordAuditSafe({
+      action: 'auth.verification_email_sent',
+      resourceType: 'user',
+      resourceId: user._id,
+      requestId: req.id,
+      metadata: { ...sessionContext(req), reason: 'forgot_password_unverified' },
+    });
+    return res.status(httpStatus.NO_CONTENT).send();
+  }
+
+  const resetPasswordToken = await tokenService.generateResetPasswordToken(user.email);
   if (resetPasswordToken) {
-    await emailService.sendResetPasswordEmail(req.body.email, resetPasswordToken);
-    const user = await userService.getUserByEmail(req.body.email);
-    if (user) {
-      await auditService.recordAuditSafe({
-        action: 'auth.password_reset_requested',
-        resourceType: 'user',
-        resourceId: user._id,
-        requestId: req.id,
-        metadata: sessionContext(req),
-      });
-    }
+    await emailService.sendResetPasswordEmail(user.email, resetPasswordToken);
+    await auditService.recordAuditSafe({
+      action: 'auth.password_reset_requested',
+      resourceType: 'user',
+      resourceId: user._id,
+      requestId: req.id,
+      metadata: sessionContext(req),
+    });
   }
   res.status(httpStatus.NO_CONTENT).send();
 });
