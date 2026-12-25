@@ -666,6 +666,12 @@ do not age while waiting for a worker tick. The row is already durable and
 stays `pending` if the attempt fails, so the worker still retries it. The dedupe
 key and atomic status claim prevent a double send.
 
+Immediately before any auth email is sent, the delivery path re-checks that the
+embedded token is still signed, unexpired, unblacklisted, and present in the
+`Token` collection for the same user. If not, the row is marked `skipped`
+instead of sending a link that would already be rejected. This prevents a
+long-dead outbox backlog from delivering expired links after a deployment.
+
 The shared email layout (`src/services/notifications/emailLayout.js`) uses
 presentation tables and inline CSS, the Zim Tourism wordmark, a restrained
 green/gold/ivory palette, a responsive 600px shell, and a hidden preheader.
