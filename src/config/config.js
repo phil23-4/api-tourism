@@ -263,6 +263,10 @@ const envVarsSchema = Joi.object()
     EXPORT_MAX_ROWS: Joi.number().integer().min(1).max(10000000).default(100000),
     EXPORT_LEASE_SECONDS: Joi.number().integer().min(1).max(3600).default(300),
     WORKER_LEASE_SECONDS: Joi.number().integer().min(1).max(3600).default(60),
+    WORKER_INPROCESS_ENABLED: Joi.boolean()
+      .default(true)
+      .description('Run due scheduled jobs from the API process when no external scheduler is configured'),
+    WORKER_INPROCESS_INTERVAL_SECONDS: Joi.number().integer().min(5).max(3600).default(60),
     MEDIA_ORPHAN_GRACE_HOURS: Joi.number().integer().min(1).max(8760).default(24),
     DB_PASSWORD: Joi.string().description('Database password'),
     JWT_SECRET: Joi.string()
@@ -493,6 +497,8 @@ module.exports = {
   },
   worker: {
     leaseSeconds: envVars.WORKER_LEASE_SECONDS,
+    inProcessEnabled: envVars.WORKER_INPROCESS_ENABLED,
+    inProcessIntervalMs: envVars.WORKER_INPROCESS_INTERVAL_SECONDS * 1000,
   },
   exports: {
     retentionDays: envVars.EXPORT_RETENTION_DAYS,

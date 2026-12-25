@@ -148,10 +148,16 @@ a non-default `SEED_USER_PASSWORD`, and is almost never appropriate.
 ## Scheduled maintenance jobs
 
 There is **one worker runtime** (see
-[ADR 0002](./adr/0002-worker-runtime.md)): deploy the released API image on the
-managed platform and run this single command once per minute. It picks every due
-job from the schedule registry and its MongoDB heartbeats, runs them
-sequentially, and exits.
+[ADR 0002](./adr/0002-worker-runtime.md)). By default the API process starts the
+same runtime in-process: after it starts listening, it runs immediately and then
+once per `WORKER_INPROCESS_INTERVAL_SECONDS` (60 by default), picking every due
+job from the schedule registry and its MongoDB heartbeats. This works without a
+platform cron, so exports and the notification outbox are processed on a web
+service-only deployment. Jobs use the same MongoDB leases, so multiple API
+instances are safe and a second live worker skips the job.
+
+You can also invoke the runtime from a platform scheduler once per minute (its
+heartbeats and due selection are shared with the in-process scheduler):
 
 ```bash
 NODE_ENV=production node scripts/run-worker.js
@@ -160,8 +166,8 @@ NODE_ENV=production node scripts/run-worker.js
 `node scripts/run-worker.js --job=<name>` runs one job explicitly;
 `--all` forces every registered job; `yarn worker:list` prints the names. The
 legacy per-job scripts remain compatibility wrappers but must not be scheduled
-as separate workers. Never run multiple scheduler replicas against the same
-jobs without relying on the lease: a second live worker skips the job.
+as separate workers. Set `WORKER_INPROCESS_ENABLED=false` when a platform cron
+is the only intended trigger; leases still make a mixed rollout safe.
 
 | Worker job | Schedule | Purpose |
 | --- | --- | --- |
@@ -772,7 +778,7 @@ staging rotation still require the checklist above.
 | Job says "Another … run is active; skipping" | Lock held by another run | Wait for it to finish or for the 15-minute TTL |
 | Uploads return 400/413/415 | File too large, too many files, or unsupported content | Check 5 MB/9-file limits and allowed formats |
 | `Cloudinary upload failed` | Credentials, quota, or network | Verify `CLOUD_*`; failed uploads are cleaned up |
-| Emails not delivered | SMTP config/port/TLS, capture-only sandbox, or the outbox worker is not scheduled | Run `NODE_ENV=production node scripts/diagnose-email.js`; check the `notifications:send` heartbeat and recent `auth.verify_email` rows (see below) |
+| Emails not delivered | SMTP config/port/TLS, capture-only sandbox, or no worker trigger is running | Run `NODE_ENV=production node scripts/diagnose-email.js`; check the `notifications:send` heartbeat and recent `auth.verify_email` rows (see below) |
 | Reset/verification email link points at the wrong host | `CLIENT_URL` is not the deployed frontend | Set `CLIENT_URL` and redeploy |
 | Browser requests fail with CORS 403 | Origin is not in `CORS_ORIGINS` (or `CLIENT_URL`) | Add the origin and redeploy |
 | Rate limits hit every user at once | `TRUST_PROXY=0` behind a proxy | Set `TRUST_PROXY` to the real proxy count |
@@ -785,13 +791,16 @@ staging rotation still require the checklist above.
 
 Auth email is an outbox, not an inline send: `POST /v1/auth/register` (and
 `POST /v1/auth/send-verification-email`, forgot-password) only inserts a
-`Notification` row with status `pending`. The API process never sends it.
-Three independent things must all be true:
+`Notification` row with status `pending`. The request does not wait for SMTP;
+three independent things must all be true:
 
-1. **The worker scheduler runs.** `node scripts/run-worker.js` must be
-   scheduled every minute on the platform (same image, same runtime secrets,
-   `NODE_ENV=production`). It picks up `notifications:send`. Without it rows stay
-   `pending` forever. Inspect `GET /v1/admin/jobs/notifications:send` for
+1. **The worker scheduler runs.** With the default
+   `WORKER_INPROCESS_ENABLED=true`, the API process starts the same worker
+   runtime in-process and runs `notifications:send` every minute. If you set
+   that flag to `false`, schedule `node scripts/run-worker.js` every minute on
+   the platform (same image, same runtime secrets,
+   `NODE_ENV=production`). Without either trigger, rows stay `pending` forever.
+   Inspect `GET /v1/admin/jobs/notifications:send` for
    `lastSuccessAt`/`lastError`, and
    `GET /v1/admin/notification-outbox?type=auth.verify_email` for the rows.
    For a quick count:

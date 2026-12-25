@@ -219,9 +219,12 @@ Standalone scripts load `.env` through `src/config/config.js` outside production
 so they need an explicit `NODE_ENV` (shown above). `yarn dev` sets `development`
 and Jest sets `test`. Production never reads a repository `.env`; use the managed
 secret store (or mounted `SECRETS_DIR` files). Scheduled jobs use the single
-runtime described in [ADR 0002](docs/adr/0002-worker-runtime.md): the platform
-runs `node scripts/run-worker.js` once per minute and due work is selected from
-MongoDB heartbeats. The old per-job scripts are compatibility wrappers only.
+runtime described in [ADR 0002](docs/adr/0002-worker-runtime.md). The API
+process starts it in-process by default, so due work (including exports and the
+notification outbox) is selected from MongoDB heartbeats and processed every
+minute without a separate cron. Set `WORKER_INPROCESS_ENABLED=false` to rely on
+a platform scheduler running `node scripts/run-worker.js`; job leases make both
+triggers safe. The old per-job scripts are compatibility wrappers only.
 
 ## Configuration
 

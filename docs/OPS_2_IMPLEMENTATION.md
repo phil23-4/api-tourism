@@ -162,10 +162,13 @@ processed duplicate replay, expired-only sweep, owner-fenced completion).
 
 ## Operator setup
 
-1. Schedule **one** platform task every minute from the released image digest:
-   `NODE_ENV=production node scripts/run-worker.js`. Use the same runtime secret
-   store/injection and managed `MONGODB_URL` as the API; do not run the old
-   scripts as separate scheduled workers.
+1. Either leave the default in-process scheduler enabled
+   (`WORKER_INPROCESS_ENABLED=true`) or schedule **one** platform task every
+   minute from the released image digest:
+   `NODE_ENV=production node scripts/run-worker.js`. The in-process scheduler
+   invokes the same leased runtime. If you use a platform task, use the same
+   runtime secret store/injection and managed `MONGODB_URL` as the API; do not
+   run the old scripts as separate scheduled workers.
 2. Configure `WORKER_LEASE_SECONDS` (default 60) consistently for all worker
    runs. It bounds stale recovery and is renewed while a job is active.
 3. Configure Prometheus alerts for the new worker rules and route them to the

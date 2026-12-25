@@ -21,6 +21,13 @@ MongoDB, computes which jobs are due from their last run and the schedule in
 `JOB_SCHEDULES`, runs them sequentially, and exits. A single job can be invoked
 with `--job=<name>`; `--all` forces every registered job.
 
+*Amendment (2026-12-25):* the released API process also starts this same runtime
+in-process by default (`WORKER_INPROCESS_ENABLED=true`), immediately after it
+starts listening and then once per minute. A web-service-only deployment then
+still generates export files and drains the notification outbox. The cron
+command remains supported and uses the same leases, so an external scheduler,
+multiple API instances, or a mixed rollout cannot run a job concurrently.
+
 The same image digest and runtime secret injection as the API are used. The
 legacy per-job scripts remain compatibility wrappers over the same runtime and
 must not be deployed as separate schedulers. The in-process scheduler is
