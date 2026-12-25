@@ -390,6 +390,10 @@ There is **one supported production deployment path**:
   production-mode smoke overlay requires an explicit external database and is
   not a deployment path.
 
+For a Render image-backed staging service with an Atlas M10-class cluster, see
+[the Render + Atlas staging setup](docs/RENDER_STAGING_SETUP.md) and dispatch
+[the Render staging deploy workflow](.github/workflows/deploy-staging-render.yml).
+
 The full decision is in
 [docs/adr/0001-production-topology.md](docs/adr/0001-production-topology.md).
 Before rollout: back up MongoDB, run `NODE_ENV=production yarn migrate:indexes`

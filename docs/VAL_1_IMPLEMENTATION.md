@@ -13,6 +13,18 @@ real collector/DSN, or production-like staging backup. The VAL-1 checkboxes in
 the remediation plan therefore remain open until an operator runs the matrix
 against staging and records the evidence.
 
+## Render + Atlas staging path
+
+For the selected Render staging + Atlas M10 target, the concrete setup and
+immutable-release deploy steps are in
+[Render staging setup](./RENDER_STAGING_SETUP.md). It covers the Atlas
+staging cluster/users/backup policy, Render network allowlist, GHCR registry
+credential, image-backed web service, worker/backup cron jobs, observability
+and the GitHub `staging` environment secrets. Validate the staging deploy with
+[deploy-staging-render.yml](../.github/workflows/deploy-staging-render.yml);
+that workflow sends the release manifest's digest-pinned image to Render and
+polls the deploy until `live` before checking `/health` and `/ready`.
+
 ## Deliverables
 
 - [scripts/val1-staging-probe.js](../scripts/val1-staging-probe.js) — guarded
@@ -37,8 +49,15 @@ against staging and records the evidence.
 - [docs/val1-local-probe-result.json](./val1-local-probe-result.json) — local
   synthetic probe record (not staging evidence).
 - `yarn validate:staging` and `yarn validate:staging:evidence` package commands.
-- New tests: `tests/unit/config/val1Matrix.test.js` and
-  `tests/unit/utils/val1StagingProbe.test.js`.
+- [scripts/render-staging-deploy.js](../scripts/render-staging-deploy.js) and
+  [.github/workflows/deploy-staging-render.yml](../.github/workflows/deploy-staging-render.yml)
+  — Render-specific staging deployment: sends the release manifest's
+  digest-pinned image through the Render API, polls the deploy until `live`,
+  verifies the resolved image, and requires `/health` and `/ready` 200. Setup is
+  in [Render staging setup](./RENDER_STAGING_SETUP.md).
+- New tests: `tests/unit/config/val1Matrix.test.js`,
+  `tests/unit/utils/val1StagingProbe.test.js` and
+  `tests/unit/utils/renderStagingDeploy.test.js`.
 
 ## Live staging probe
 
@@ -277,7 +296,7 @@ Run on 2026-12-25 with Node.js 26 and isolated MongoDB:
 
 | Check | Result |
 | --- | --- |
-| Full Jest suite | **120 suites / 808 tests passed** |
+| Full Jest suite | **121 suites / 810 tests passed** |
 | `yarn lint` | Passed |
 | `yarn audit:prod` | No production critical/high advisories |
 | Prettier on changed JS and `git diff --check` | Passed |
