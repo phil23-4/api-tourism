@@ -205,6 +205,8 @@ data anywhere real. See [docs/OPERATIONS.md#seed-data](docs/OPERATIONS.md#seed-d
 | `yarn backup:mongodb` | Create an encrypted offsite MongoDB backup archive plus manifest and heartbeat |
 | `yarn restore:backup` | Decrypt and restore an encrypted backup into a disposable `*_restore_drill` database, then verify indexes/app readiness/read-write |
 | `yarn restore:drill` | Dump a live source into a throwaway database, compare counts/indexes, boot the app, and verify `/ready` plus a representative read/write |
+| `yarn validate:staging` | Run the read-only VAL-1 staging probe (health, readiness, headers, metrics, scheduler heartbeats) |
+| `yarn validate:staging:evidence` | Emit the VAL-1 evidence template or validate a completed staging evidence record |
 | `yarn openapi:generate` / `yarn sdk:generate` | Regenerate `docs/openapi.json` / `sdk/schema.d.ts` |
 | `k6 run loadtest/api.js` | Read/write load test against staging |
 
@@ -387,6 +389,10 @@ There is **one supported production deployment path**:
   source mount and MongoDB 7 port; `yarn docker:test` mounts only `tests/`; the
   production-mode smoke overlay requires an explicit external database and is
   not a deployment path.
+
+For a Render image-backed staging service with an Atlas M10-class cluster, see
+[the Render + Atlas staging setup](docs/RENDER_STAGING_SETUP.md) and dispatch
+[the Render staging deploy workflow](.github/workflows/deploy-staging-render.yml).
 
 The full decision is in
 [docs/adr/0001-production-topology.md](docs/adr/0001-production-topology.md).

@@ -10,12 +10,22 @@ production-readiness review into small, reviewable work items.
   and link the PR in the same change that completes it.
 - Keep PRs focused: one P0 theme per PR where possible.
 
-Last reviewed: 2026-12-25 (OPS-1 through OPS-5 updates). The remaining checklist is due for a
+Last reviewed: 2026-12-25 (OPS-1 through OPS-5 plus VAL-1 validation-kit updates). The remaining checklist is due for a
 full reconciliation in `VAL-3`; work-package implementation evidence is tracked
 in [PRODUCTION_READINESS_REMEDIATION_PLAN.md](./PRODUCTION_READINESS_REMEDIATION_PLAN.md).
 
 ## Progress log
 
+- **2026-12-25 — VAL-1:** reviewed 34-check staging acceptance matrix across
+  auth, data, Stripe, Paynow, messaging, and operations; guarded live staging
+  probe for health/readiness/headers/public read/metrics/all 12 scheduler
+  heartbeats/Alertmanager; manual GitHub staging-entrypoint workflow; evidence
+  template/validator that rejects incomplete/non-staging claims; and a local
+  synthetic rehearsal (7 passed, 2 skipped by environment, 12/12 heartbeats
+  healthy). See [VAL_1_IMPLEMENTATION.md](./VAL_1_IMPLEMENTATION.md) and
+  [val1-local-probe-result.json](./val1-local-probe-result.json). The real
+  staging matrix run with test-mode provider credentials and real proxy/network
+  remains required; VAL-1 checkboxes stay partial.
 - **2026-12-25 — OPS-5:** GitHub Actions pinned to reviewed full commit SHAs;
   live `Protect main` ruleset now requires `test`, `build-scan`, and both CodeQL
   language checks with no bypass actors; Dependabot covers Docker base images;

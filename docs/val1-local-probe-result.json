@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "phase": "VAL-1",
+  "kind": "local-synthetic-staging-probe-rehearsal",
+  "generatedAt": "2026-12-25T06:00:27.381Z",
+  "environment": "local-synthetic",
+  "operator": "automated local rehearsal",
+  "candidate": "val1-local-rehearsal",
+  "baseUrl": "http://127.0.0.1:<local-port>",
+  "checks": [
+    {
+      "id": "http.liveness",
+      "status": "passed",
+      "durationMs": 3,
+      "details": {
+        "status": "ok",
+        "uptimeSeconds": 235,
+        "responseRequestId": "d2cfa99b-890b-48d5-84af-b447bad78070"
+      }
+    },
+    {
+      "id": "http.readiness",
+      "status": "passed",
+      "durationMs": 1,
+      "details": {
+        "status": "ok",
+        "database": "connected"
+      }
+    },
+    {
+      "id": "http.security_headers",
+      "status": "passed",
+      "durationMs": 1,
+      "details": {
+        "hsts": "max-age=15552000; includeSubDomains",
+        "contentTypeOptions": "nosniff",
+        "frameOptions": "SAMEORIGIN",
+        "poweredBy": null
+      }
+    },
+    {
+      "id": "api.anonymous_protected_route_rejected",
+      "status": "passed",
+      "durationMs": 0,
+      "details": {
+        "statusCode": 401,
+        "errorCode": "UNAUTHORIZED"
+      }
+    },
+    {
+      "id": "api.public_read",
+      "status": "passed",
+      "durationMs": 3,
+      "details": {
+        "statusCode": 200,
+        "returnedTours": 1,
+        "totalResults": 18
+      }
+    },
+    {
+      "id": "http.https_redirect",
+      "status": "skipped",
+      "reason": "Set VAL1_CHECK_HTTP_REDIRECT=true for an internet-facing HTTPS staging endpoint"
+    },
+    {
+      "id": "operations.metrics",
+      "status": "passed",
+      "durationMs": 8,
+      "details": {
+        "databaseReady": 1,
+        "expectedJobSeries": 12,
+        "missingHeartbeatJobs": [],
+        "httpMetricsPresent": true
+      }
+    },
+    {
+      "id": "operations.scheduler_heartbeats",
+      "status": "passed",
+      "durationMs": 3,
+      "details": {
+        "checkedAt": "2026-12-25T06:00:27.401Z",
+        "summary": {
+          "healthy": 12
+        },
+        "unhealthy": []
+      }
+    },
+    {
+      "id": "operations.alertmanager_visibility",
+      "status": "skipped",
+      "reason": "VAL1_ALERTMANAGER_URL was not supplied"
+    }
+  ],
+  "notes": [
+    "This probe covers live infrastructure, readiness, security headers, public read, scheduler heartbeats, metrics, and optional Alertmanager visibility.",
+    "Provider, auth-expanded, data-write, messaging, and restore scenarios must be recorded against the reviewed VAL-1 matrix/runbook."
+  ],
+  "completedAt": "2026-12-25T06:00:27.401Z",
+  "durationMs": 20,
+  "summary": {
+    "passed": 7,
+    "skipped": 2
+  },
+  "ok": true,
+  "note": "Local synthetic VAL-1 infrastructure probe against a local seeded MongoDB + NODE_ENV=test server with mock payment/notification providers. This is not a real staging run; HTTPS redirect and Alertmanager checks were skipped and provider/auth/data/messaging scenarios are recorded in the matrix/runbook and local Jest suite."
+}

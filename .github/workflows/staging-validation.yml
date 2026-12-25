@@ -1,0 +1,46 @@
+name: Staging Validation Probe
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_alert:
+        description: 'Optional active Alertmanager alert name to require (for example ZimTourismDatabaseNotReady)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: VAL-1 live staging probe
+    runs-on: ubuntu-latest
+    environment: staging
+    env:
+      VAL1_BASE_URL: ${{ secrets.STAGING_BASE_URL }}
+      VAL1_ADMIN_TOKEN: ${{ secrets.STAGING_ADMIN_TOKEN }}
+      VAL1_METRICS_TOKEN: ${{ secrets.STAGING_METRICS_TOKEN }}
+      VAL1_ALERTMANAGER_URL: ${{ secrets.STAGING_ALERTMANAGER_URL }}
+      VAL1_ALERTMANAGER_TOKEN: ${{ secrets.STAGING_ALERTMANAGER_TOKEN }}
+      VAL1_EXPECTED_ALERT: ${{ inputs.expected_alert }}
+      VAL1_REQUIRE_OPERATIONS: 'true'
+      VAL1_CHECK_HTTP_REDIRECT: 'true'
+      VAL1_ENVIRONMENT: staging
+      VAL1_OPERATOR: github-actions
+      VAL1_CANDIDATE_SHA: ${{ github.sha }}
+      VAL1_REPORT_PATH: val1-staging-probe.json
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+      - name: Probe live staging deployment
+        run: node scripts/val1-staging-probe.js
+      - name: Upload staging probe evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: val1-staging-probe
+          path: val1-staging-probe.json
+          retention-days: 90
+          if-no-files-found: warn

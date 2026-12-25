@@ -1,0 +1,392 @@
+{
+  "schemaVersion": 1,
+  "phase": "VAL-1",
+  "title": "Staging end-to-end validation matrix",
+  "status": "staging-evidence-pending",
+  "note": "This matrix is the reviewed list of VAL-1 checks. A real staging run must attach evidence for every check before the phase can be marked complete. Local Jest coverage is useful parity evidence but is not a substitute for staging.",
+  "environmentRequirements": [
+    "Staging deployment reachable at STAGING_BASE_URL with the real HTTPS proxy/LB configuration",
+    "Staging-only secrets injected from the secret store; provider credentials are test-mode only",
+    "MongoDB staging replica set with the matching release schema/indexes and test data",
+    "Dedicated staging operator/test accounts and test-mode Stripe, Paynow and SMTP/SMS/WhatsApp destinations",
+    "Run recorded against an immutable release digest and commit SHA; no production data"
+  ],
+  "groups": [
+    {
+      "id": "auth",
+      "localSuites": [
+        "tests/integration/auth.test.js",
+        "tests/integration/authHardening.test.js",
+        "tests/integration/sessions.test.js",
+        "tests/integration/sessionPolicy.test.js",
+        "tests/integration/mfa.test.js",
+        "tests/integration/emailChange.test.js"
+      ],
+      "checks": [
+        {
+          "id": "auth.register-verify-login",
+          "requirement": "register, verify email, login",
+          "localSuites": [
+            "tests/integration/auth.test.js",
+            "tests/integration/authHardening.test.js"
+          ],
+          "status": "pending"
+        },
+        {
+          "id": "auth.refresh-rotation-logout-session-revoke",
+          "requirement": "refresh rotation, logout, session revoke",
+          "localSuites": [
+            "tests/integration/sessions.test.js",
+            "tests/integration/sessionPolicy.test.js",
+            "tests/integration/authHardening.test.js"
+          ],
+          "status": "pending"
+        },
+        {
+          "id": "auth.password-reset",
+          "requirement": "password reset and single-use token",
+          "localSuites": [
+            "tests/integration/auth.test.js"
+          ],
+          "status": "pending"
+        },
+        {
+          "id": "auth.mfa-enroll-verify-recovery-disable",
+          "requirement": "MFA enroll, verify, recovery and disable",
+          "localSuites": [
+            "tests/integration/mfa.test.js"
+          ],
+          "status": "pending"
+        },
+        {
+          "id": "auth.email-change-cancel-complete",
+          "requirement": "email change cancellation and completion",
+          "localSuites": [
+            "tests/integration/emailChange.test.js"
+          ],
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "data",
+      "localSuites": [
+        "tests/integration/tour.test.js",
+        "tests/integration/attraction.test.js",
+        "tests/integration/destination.test.js",
+        "tests/integration/media.test.js",
+        "tests/integration/softDelete.test.js",
+        "tests/integration/deletionBatches.test.js",
+        "tests/integration/dataLifecycleSafety.test.js",
+        "tests/integration/data2Boundaries.test.js",
+        "tests/integration/ops2WorkerRuntime.test.js"
+      ],
+      "checks": [
+        {
+          "id": "data.read",
+          "requirement": "one public read endpoint",
+          "localSuites": [
+            "tests/integration/tour.test.js"
+          ],
+          "status": "pending"
+        },
+        {
+          "id": "data.protected-create-update",
+          "requirement": "protected create and update",
+          "localSuites": [
+            "tests/integration/tour.test.js",
+            "tests/integration/permissions.test.js"
+          ],
+          "status": "pending"
+        },
+        {
+          "id": "data.upload",
+          "requirement": "media upload",
+          "localSuites": [
+            "tests/integration/media.test.js"
+          ],
+          "status": "pending"
+        },
+        {
+          "id": "data.soft-delete-restore",
+          "requirement": "soft delete and restore",
+          "localSuites": [
+            "tests/integration/softDelete.test.js",
+            "tests/integration/deletionBatches.test.js"
+          ],
+          "status": "pending"
+        },
+        {
+          "id": "data.retention-worker",
+          "requirement": "retention worker purge and audit",
+          "localSuites": [
+            "tests/integration/dataLifecycleSafety.test.js",
+            "tests/integration/ops2WorkerRuntime.test.js"
+          ],
+          "status": "pending"
+        },
+        {
+          "id": "data.cross-user-denied",
+          "requirement": "rejected cross-user access",
+          "localSuites": [
+            "tests/integration/permissions.test.js",
+            "tests/integration/payment.test.js",
+            "tests/integration/data2Boundaries.test.js"
+          ],
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "stripe",
+      "localSuites": [
+        "tests/integration/payment.test.js",
+        "tests/integration/providerOutcomeAndDisputes.test.js",
+        "tests/integration/refundInvariants.test.js",
+        "tests/integration/payoutAccount.test.js",
+        "tests/integration/reconciliation.test.js",
+        "tests/integration/webhookEvents.test.js"
+      ],
+      "checks": [
+        {
+          "id": "stripe.success",
+          "requirement": "payment success and booking confirmation",
+          "localSuites": [
+            "tests/integration/payment.test.js"
+          ],
+          "status": "pending"
+        },
+        {
+          "id": "stripe.failure-cancel",
+          "requirement": "payment failure and cancellation",
+          "localSuites": [
+            "tests/integration/payment.test.js"
+          ],
+          "status": "pending"
+        },
+        {
+          "id": "stripe.timeout-retry",
+          "requirement": "provider timeout then retry/reconciliation",
+          "localSuites": [
+            "tests/integration/providerOutcomeAndDisputes.test.js"
+          ],
+          "status": "pending"
+        },
+        {
+          "id": "stripe.webhook-duplicate-out-of-order",
+          "requirement": "webhook duplicate and out-of-order",
+          "localSuites": [
+            "tests/integration/payment.test.js",
+            "tests/integration/providerOutcomeAndDisputes.test.js",
+            "tests/integration/webhookEvents.test.js"
+          ],
+          "status": "pending"
+        },
+        {
+          "id": "stripe.partial-full-refund",
+          "requirement": "partial and full refund",
+          "localSuites": [
+            "tests/integration/payment.test.js",
+            "tests/integration/refundInvariants.test.js"
+          ],
+          "status": "pending"
+        },
+        {
+          "id": "stripe.dispute",
+          "requirement": "Stripe dispute and ledger/payout hold",
+          "localSuites": [
+            "tests/integration/providerOutcomeAndDisputes.test.js"
+          ],
+          "status": "pending"
+        },
+        {
+          "id": "stripe.payout",
+          "requirement": "payout and Connect onboarding/transfer failure",
+          "localSuites": [
+            "tests/integration/payment.test.js",
+            "tests/integration/payoutAccount.test.js"
+          ],
+          "status": "pending"
+        },
+        {
+          "id": "stripe.reconciliation",
+          "requirement": "settlement/payment reconciliation",
+          "localSuites": [
+            "tests/integration/reconciliation.test.js",
+            "tests/integration/providerOutcomeAndDisputes.test.js"
+          ],
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "paynow",
+      "localSuites": [
+        "tests/integration/payment.test.js",
+        "tests/integration/refundInvariants.test.js",
+        "tests/integration/reconciliation.test.js"
+      ],
+      "checks": [
+        {
+          "id": "paynow.web-checkout-mobile-money",
+          "requirement": "Paynow web checkout and express mobile-money methods",
+          "localSuites": [
+            "tests/integration/payment.test.js"
+          ],
+          "status": "pending"
+        },
+        {
+          "id": "paynow.poll",
+          "requirement": "Paynow poll/sync",
+          "localSuites": [
+            "tests/integration/payment.test.js"
+          ],
+          "status": "pending"
+        },
+        {
+          "id": "paynow.webhook-failure",
+          "requirement": "invalid-hash and amount-mismatch webhook failure",
+          "localSuites": [
+            "tests/integration/payment.test.js"
+          ],
+          "status": "pending"
+        },
+        {
+          "id": "paynow.manual-refund-completion",
+          "requirement": "manual refund completion with evidence",
+          "localSuites": [
+            "tests/integration/payment.test.js",
+            "tests/integration/refundInvariants.test.js"
+          ],
+          "status": "pending"
+        },
+        {
+          "id": "paynow.reconciliation",
+          "requirement": "Paynow reconciliation and exception handling",
+          "localSuites": [
+            "tests/integration/reconciliation.test.js",
+            "tests/integration/providerOutcomeAndDisputes.test.js"
+          ],
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "messaging",
+      "localSuites": [
+        "tests/integration/notification.test.js",
+        "tests/integration/notificationOutbox.test.js",
+        "tests/integration/notificationTemplates.test.js",
+        "tests/integration/announcementInbox.test.js",
+        "tests/integration/ops2WorkerRuntime.test.js"
+      ],
+      "checks": [
+        {
+          "id": "messaging.smtp-delivery",
+          "requirement": "SMTP delivery to staging test mailbox",
+          "localSuites": [
+            "tests/integration/notificationOutbox.test.js",
+            "tests/integration/notification.test.js"
+          ],
+          "status": "pending"
+        },
+        {
+          "id": "messaging.reminder-review-scheduler",
+          "requirement": "reminder scheduler and review request",
+          "localSuites": [
+            "tests/integration/notification.test.js",
+            "tests/integration/ops2WorkerRuntime.test.js"
+          ],
+          "status": "pending"
+        },
+        {
+          "id": "messaging.preferences-opt-out-unsubscribe",
+          "requirement": "notification preference opt-out and unsubscribe token",
+          "localSuites": [
+            "tests/integration/notification.test.js"
+          ],
+          "status": "pending"
+        },
+        {
+          "id": "messaging.sms-whatsapp-gated",
+          "requirement": "SMS/WhatsApp only when explicitly enabled and templates approved",
+          "localSuites": [
+            "tests/integration/notification.test.js",
+            "tests/integration/notificationTemplates.test.js"
+          ],
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "operations",
+      "localSuites": [
+        "tests/integration/jobs.test.js",
+        "tests/integration/ops2WorkerRuntime.test.js",
+        "tests/integration/ops3Observability.test.js",
+        "tests/integration/observability.test.js",
+        "tests/integration/health.test.js",
+        "tests/unit/config/backupPolicy.test.js",
+        "docs/ops4-restore-rehearsal-result.json"
+      ],
+      "checks": [
+        {
+          "id": "operations.scheduler-heartbeats",
+          "requirement": "scheduler heartbeat for every job",
+          "localSuites": [
+            "tests/integration/jobs.test.js",
+            "tests/integration/ops2WorkerRuntime.test.js"
+          ],
+          "probeCheck": "operations.scheduler_heartbeats",
+          "status": "pending"
+        },
+        {
+          "id": "operations.metrics",
+          "requirement": "metrics delivery and scraper visibility",
+          "localSuites": [
+            "tests/integration/ops3Observability.test.js",
+            "tests/integration/observability.test.js"
+          ],
+          "probeCheck": "operations.metrics",
+          "status": "pending"
+        },
+        {
+          "id": "operations.stale-lock-recovery",
+          "requirement": "forced stale-lock recovery",
+          "localSuites": [
+            "tests/integration/ops2WorkerRuntime.test.js"
+          ],
+          "status": "pending"
+        },
+        {
+          "id": "operations.alert-firing",
+          "requirement": "on-call alert firing/delivery",
+          "localSuites": [
+            "tests/integration/ops3Observability.test.js"
+          ],
+          "probeCheck": "operations.alertmanager_visibility",
+          "status": "pending"
+        },
+        {
+          "id": "operations.trace-sentry-delivery",
+          "requirement": "trace and Sentry delivery to real collector/DSN",
+          "localSuites": [
+            "tests/integration/observability.test.js",
+            "tests/integration/ops3Observability.test.js"
+          ],
+          "status": "pending"
+        },
+        {
+          "id": "operations.restore-from-backup",
+          "requirement": "restore from a staging backup with app/index/read-write verification",
+          "localSuites": [
+            "tests/unit/config/backupPolicy.test.js",
+            "tests/unit/utils/backupCrypto.test.js"
+          ],
+          "localEvidence": "docs/ops4-restore-rehearsal-result.json",
+          "status": "pending"
+        }
+      ]
+    }
+  ]
+}
