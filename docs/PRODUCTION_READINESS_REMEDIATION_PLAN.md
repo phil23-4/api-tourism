@@ -2,10 +2,12 @@
 
 Status: **Phase 0 (`BASE-1`), `FIN-1` through `FIN-5`, `AUTH-1` through
 `AUTH-4`, `DATA-1`, `DATA-2`, and `OPS-1` through `OPS-5` implemented on
-2026-12-25. FIN-5 staging/synthetic validation and cross-domain transaction
+2026-12-25. The VAL-1 validation kit and local synthetic rehearsal are
+implemented. FIN-5 staging/synthetic validation and cross-domain transaction
 coverage noted under FIN-1, OPS-4 production PITR enablement and real-backup
-staging rehearsal, OPS-5 first live platform deploy/rollback execution, and
-later work packages remain pending; overall launch verdict remains no-go.**
+staging rehearsal, OPS-5 first live platform deploy/rollback execution, the
+real VAL-1 staging run, and later work packages remain pending; overall launch
+verdict remains no-go.**
 
 Baseline: `4413da4` (merged into `origin/master` by PR #51), assessed
 2026-12-24. See [PRODUCTION_READINESS.md](./PRODUCTION_READINESS.md) for the
@@ -533,23 +535,25 @@ Status: **Implemented (repository automation and live branch ruleset); the first
 
 ### VAL-1 — Staging end-to-end validation
 
+Status: **Validation kit and local synthetic rehearsal implemented; real staging evidence pending** — see [VAL_1_IMPLEMENTATION.md](./VAL_1_IMPLEMENTATION.md). The checkboxes remain partial until a staging operator attaches evidence for all 34 matrix checks.
+
 Run against a staging deployment with test-mode provider credentials and the
 real deployed network/proxy configuration:
 
-- [ ] Auth: register, verify, login, refresh rotation, logout, session revoke,
+- [~] Auth: register, verify, login, refresh rotation, logout, session revoke,
       password reset, MFA enroll/verify/recovery/disable, email change
       cancellation and completion.
-- [ ] Data: one read, protected create/update, upload, soft delete + restore,
+- [~] Data: one read, protected create/update, upload, soft delete + restore,
       retention worker, and one rejected cross-user access.
-- [ ] Stripe: payment success/failure/cancel, timeout then retry, webhook
+- [~] Stripe: payment success/failure/cancel, timeout then retry, webhook
       duplicate/out-of-order, partial/full refund, dispute, payout, and
       reconciliation.
-- [ ] Paynow: web checkout, mobile money, poll, webhook failure, manual refund
+- [~] Paynow: web checkout, mobile money, poll, webhook failure, manual refund
       completion, and reconciliation.
-- [ ] Messaging: SMTP delivery, reminder scheduler, review request, preference
+- [~] Messaging: SMTP delivery, reminder scheduler, review request, preference
       opt-out, unsubscribe, and SMS/WhatsApp only if explicitly enabled and
       provider templates are approved.
-- [ ] Operations: scheduler heartbeat for every job, forced stale-lock recovery,
+- [~] Operations: scheduler heartbeat for every job, forced stale-lock recovery,
       alert firing, metrics/trace/Sentry delivery, and restore from backup.
 
 ### VAL-2 — Load, failure, rollback, and restore evidence
@@ -831,3 +835,16 @@ the previous-release rollback command in the release manifest/notes. Details
 are in [OPS_5_IMPLEMENTATION.md](./OPS_5_IMPLEMENTATION.md). The first real
 platform deploy/rollback remains an operator gate because deploy webhook/URL
 secrets are not available here.
+
+### 2026-12-25 — VAL-1 staging validation kit and local synthetic rehearsal
+
+Added a reviewed 34-check / 6-group staging acceptance matrix, a guarded live
+staging probe (health, readiness, headers, public read, metrics, all 12 job
+heartbeats, optional Alertmanager), a manual staging GitHub Actions entrypoint,
+and an evidence-template/validator that refuses incomplete or non-staging
+claims. Local probe rehearsal passed 7 checks with 2 intentionally skipped
+(HTTPS redirect and Alertmanager unavailable locally); all 12 local scheduler
+heartbeats were healthy. See [VAL_1_IMPLEMENTATION.md](./VAL_1_IMPLEMENTATION.md)
+and [val1-local-probe-result.json](./val1-local-probe-result.json). The real
+staging run with test-mode provider credentials, real proxy/network,
+collector/DSN, and production-like backup is still required.
