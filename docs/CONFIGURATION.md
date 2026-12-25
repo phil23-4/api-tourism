@@ -317,6 +317,28 @@ Reset, verification, and restore links are all built from `CLIENT_URL`. The test
 environment does not connect to SMTP. For local development, use a fake SMTP
 inbox such as [Ethereal](https://ethereal.email/create).
 
+Two production gotchas:
+
+- **Mailtrap Email Sandbox is capture-only.** `sandbox.smtp.mailtrap.io` accepts
+  messages and shows them in the Mailtrap inbox, but it never delivers them to
+  the recipient's mailbox. Production must use a live SMTP host with a verified
+  sending domain (for Mailtrap Email Sending, `live.smtp.mailtrap.io`, username
+  `api`, and an API token with sending permission) and an `EMAIL_FROM` on that
+  domain. The sandbox credentials are tied to one sandbox inbox, so a token from
+  a different inbox/account cannot read messages sent with them.
+- **Queued auth mail needs the worker.** Verification, password-reset, restore,
+  and email-change emails are written to the `Notification` outbox by the API;
+  they are only sent by the `notifications:send` job. That job is run by
+  `node scripts/run-worker.js` on the platform scheduler (every minute), not by
+  the API process. Without that scheduler the rows stay `pending` forever. The
+  verification token expires after `JWT_VERIFY_EMAIL_EXPIRATION_MINUTES`, so a
+  long-stalled outbox also makes the link stale.
+
+Run `NODE_ENV=production node scripts/diagnose-email.js` (or
+`yarn diagnose:email` with the same environment) to check SMTP reachability,
+sender domain, the `notifications:send` heartbeat, and recent `auth.*` outbox
+rows. Add `--send-test=you@example.com` to send a test message.
+
 ## Cloudinary variables
 
 | Variable | Required | Default | Description |

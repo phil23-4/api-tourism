@@ -2,6 +2,16 @@ const nodemailer = require('nodemailer');
 const config = require('../config/config');
 const logger = require('../config/logger');
 
+const captureOnlyHostPatterns = [/(^|\.)sandbox\.smtp\.mailtrap\.io$/i];
+const placeholderFromPatterns = [/@(?:example\.(?:com|org|net)|test\.(?:com|org))$/i];
+
+const isCaptureOnlySmtpHost = (host) => captureOnlyHostPatterns.some((pattern) => pattern.test(String(host || '')));
+
+const isPlaceholderFromAddress = (from) => {
+  const address = (String(from || '').match(/<([^>]+)>/) || [null, String(from || '')])[1];
+  return placeholderFromPatterns.some((pattern) => pattern.test(address));
+};
+
 const transport = nodemailer.createTransport(config.email.smtp);
 /* istanbul ignore next */
 if (config.env !== 'test') {
@@ -9,6 +19,19 @@ if (config.env !== 'test') {
     .verify()
     .then(() => logger.info('Connected to email server'))
     .catch(() => logger.warn('Unable to connect to email server. Make sure you have configured the SMTP options in .env'));
+}
+
+// A sandbox mailbox accepts and captures messages but never forwards them to
+// the recipient; warn loudly so a capture-only host is not mistaken for a
+// working production mail path.
+if (config.env === 'production' && isCaptureOnlySmtpHost(config.email.smtp.host)) {
+  logger.warn(
+    'SMTP points at a capture-only Mailtrap sandbox. Messages are accepted but will not reach recipient mailboxes. ' +
+      'Use a live SMTP host and a verified sender domain in production.'
+  );
+}
+if (config.env === 'production' && isPlaceholderFromAddress(config.email.from)) {
+  logger.warn(`EMAIL_FROM uses a placeholder domain (${config.email.from}); set a verified sender address.`);
 }
 
 /**
@@ -122,6 +145,8 @@ If you did not try to create an account, you can ignore this email.`;
 
 module.exports = {
   transport,
+  isCaptureOnlySmtpHost,
+  isPlaceholderFromAddress,
   sendEmail,
   sendResetPasswordEmail,
   sendAccountRestoreEmail,

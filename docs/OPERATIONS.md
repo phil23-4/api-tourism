@@ -772,7 +772,7 @@ staging rotation still require the checklist above.
 | Job says "Another … run is active; skipping" | Lock held by another run | Wait for it to finish or for the 15-minute TTL |
 | Uploads return 400/413/415 | File too large, too many files, or unsupported content | Check 5 MB/9-file limits and allowed formats |
 | `Cloudinary upload failed` | Credentials, quota, or network | Verify `CLOUD_*`; failed uploads are cleaned up |
-| Emails not delivered | SMTP config/port/TLS | Verify credentials; use a fake SMTP in development |
+| Emails not delivered | SMTP config/port/TLS, capture-only sandbox, or the outbox worker is not scheduled | Run `NODE_ENV=production node scripts/diagnose-email.js`; check the `notifications:send` heartbeat and recent `auth.verify_email` rows (see below) |
 | Reset/verification email link points at the wrong host | `CLIENT_URL` is not the deployed frontend | Set `CLIENT_URL` and redeploy |
 | Browser requests fail with CORS 403 | Origin is not in `CORS_ORIGINS` (or `CLIENT_URL`) | Add the origin and redeploy |
 | Rate limits hit every user at once | `TRUST_PROXY=0` behind a proxy | Set `TRUST_PROXY` to the real proxy count |
@@ -780,6 +780,40 @@ staging rotation still require the checklist above.
 | Slow list endpoints | Missing/unused indexes, large counts, deep pages | Add indexes for filters; cap `limit`; prefer keyset-friendly access patterns |
 | Mongo storage growing unexpectedly | Deleted records awaiting purge, audit events, logs | Verify purge/reconcile jobs run; TTL indexes exist |
 | Compose MongoDB fails after the MongoDB 7 upgrade | The old `dbdata` volume was created by `mongo:4.2` and is not a supported in-place upgrade path | Dump the old database with the old image, remove the volume, start the new replica set, and restore the dump |
+
+### Verification and password-reset emails not arriving
+
+Auth email is an outbox, not an inline send: `POST /v1/auth/register` (and
+`POST /v1/auth/send-verification-email`, forgot-password) only inserts a
+`Notification` row with status `pending`. The API process never sends it.
+Three independent things must all be true:
+
+1. **The worker scheduler runs.** `node scripts/run-worker.js` must be
+   scheduled every minute on the platform (same image, same runtime secrets,
+   `NODE_ENV=production`). It picks up `notifications:send`. Without it rows stay
+   `pending` forever. Inspect `GET /v1/admin/jobs/notifications:send` for
+   `lastSuccessAt`/`lastError`, and
+   `GET /v1/admin/notification-outbox?type=auth.verify_email` for the rows.
+   For a quick count:
+   `mongosh "$MONGODB_URL" --eval 'db.notifications.countDocuments({type:"auth.verify_email",status:"pending"})'`.
+2. **SMTP accepts the message.** Verify the host/port/credentials (`transport.verify`
+   runs at startup and logs a warning on failure). A failed attempt stays
+   `pending` with `lastError` until retries are exhausted (then `failed`; use
+   `POST /v1/admin/notification-outbox/:id/retry` after fixing SMTP).
+3. **SMTP actually delivers.** `sandbox.smtp.mailtrap.io` is Mailtrap Email
+   Sandbox: it captures messages in the Mailtrap inbox and never forwards them
+   to the recipient. Use a live SMTP host plus a verified sending domain and an
+   `EMAIL_FROM` on that domain. The sandbox SMTP username/password belongs to
+   one inbox; the Mailtrap API token from another account/inbox cannot see them.
+   A placeholder `EMAIL_FROM` (for example `@example.com`) or a domain with no
+   DNS also fails sender checks.
+
+`NODE_ENV=production node scripts/diagnose-email.js` checks all three and prints
+the recent `auth.verify_email` rows, the worker heartbeat, the sender-domain
+DNS, and the SMTP connection. `--send-test=you@example.com` sends a test
+message. Verification links are built from `CLIENT_URL` and expire after
+`JWT_VERIFY_EMAIL_EXPIRATION_MINUTES` (10 by default), so resend after fixing
+delivery rather than retrying an old link.
 
 Useful commands:
 

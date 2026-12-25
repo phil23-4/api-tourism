@@ -30,6 +30,7 @@
     "migrate:refunds": "node scripts/backfill-refund-allocations.js",
     "migrate:fin4": "node scripts/backfill-fin4.js",
     "check:financial-integrity": "node scripts/check-financial-integrity.js",
+    "diagnose:email": "node scripts/diagnose-email.js",
     "mfa:rotate-encryption": "node scripts/rotate-mfa-encryption.js",
     "password:benchmark": "node scripts/benchmark-password-hashing.js",
     "seed:zimbabwe": "node scripts/seed-zimbabwe.js",
