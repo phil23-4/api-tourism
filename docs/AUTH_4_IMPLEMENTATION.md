@@ -43,7 +43,9 @@ now enqueued as `Notification` outbox rows (`auth.verify_email`,
 it claims, locks, retries and recovers the outbox, records per-item
 checked/succeeded/failed/stale counts on the `notifications:send` heartbeat,
 and exits non-zero when items fail. SMTP failure no longer loses an auth email
-or blocks the auth request.
+or blocks the auth request. Auth enqueue now triggers an immediate delivery
+attempt for that row; the worker remains the retry path and the immediate path
+uses the same atomic claim, so the message is still sent once.
 
 ## MFA keyring, production requirement and rotation
 

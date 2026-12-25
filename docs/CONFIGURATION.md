@@ -183,7 +183,7 @@ Runtime behavior:
 | `JWT_ACCESS_EXPIRATION_MINUTES` | No | `30` | Access-token lifetime |
 | `JWT_REFRESH_EXPIRATION_DAYS` | No | `30` | Refresh-token lifetime |
 | `JWT_RESET_PASSWORD_EXPIRATION_MINUTES` | No | `10` | Reset-password token lifetime |
-| `JWT_VERIFY_EMAIL_EXPIRATION_MINUTES` | No | `10` | Email-verification token lifetime |
+| `JWT_VERIFY_EMAIL_EXPIRATION_MINUTES` | No | `60` | Email-verification and email-change token lifetime. Verification mail is sent immediately, so this leaves room for slow relays and for the recipient to open the message |
 | `JWT_REFRESH_ROTATION_GRACE_SECONDS` | No | `10` | Bounded window for a simultaneous refresh loser to be distinguished from token reuse (0–300 seconds) |
 
 The same reset-password expiration is used for account-restore tokens. Tokens are
@@ -313,12 +313,17 @@ checklist.
 | `SMTP_USERNAME` | For email features | — | SMTP username |
 | `SMTP_PASSWORD` | For email features | — | SMTP password |
 | `EMAIL_FROM` | For email features | — | `From` address on outgoing mail |
+| `SMTP_CONNECTION_TIMEOUT_MS` | No | `10000` | Maximum time to open an SMTP connection |
+| `SMTP_GREETING_TIMEOUT_MS` | No | `10000` | Maximum wait for the SMTP greeting |
+| `SMTP_SOCKET_TIMEOUT_MS` | No | `30000` | Maximum SMTP socket inactivity |
 
 If SMTP is unreachable, the process logs a warning and continues to start;
 password-reset, verification, and restore emails will then fail at send time.
 Reset, verification, and restore links are all built from `CLIENT_URL`. The test
 environment does not connect to SMTP. For local development, use a fake SMTP
-inbox such as [Ethereal](https://ethereal.email/create).
+inbox such as [Ethereal](https://ethereal.email/create). Auth email is attempted
+immediately after the outbox write, so keep the SMTP timeouts bounded; a failed
+attempt never fails the auth request.
 
 Two production gotchas:
 
@@ -329,15 +334,24 @@ Two production gotchas:
   `api`, and an API token with sending permission) and an `EMAIL_FROM` on that
   domain. The sandbox credentials are tied to one sandbox inbox, so a token from
   a different inbox/account cannot read messages sent with them.
-- **Queued auth mail needs the worker.** Verification, password-reset, restore,
-  and email-change emails are written to the `Notification` outbox by the API;
-  they are only sent by the `notifications:send` job. With
+- **Auth mail is sent immediately, with the worker as its retry path.**
+  Verification, password-reset, restore, and email-change emails are first
+  written to the `Notification` outbox. The same request then claims and sends
+  that row right away, so it does not wait for a scheduler tick. If SMTP fails
+  the request still succeeds; the row stays `pending` and the
+  `notifications:send` job retries it with backoff. With
   `WORKER_INPROCESS_ENABLED=true` (the default), the API process runs that job
   every minute after it starts listening. If you disable the in-process
   scheduler, a platform cron must run `node scripts/run-worker.js` every minute;
-  without either trigger the rows stay `pending` forever. The verification token
-  expires after `JWT_VERIFY_EMAIL_EXPIRATION_MINUTES`, so a long-stalled outbox
-  also makes the link stale.
+  without either trigger a failed immediate attempt stays `pending` until you
+  intervene. The verification token expires after
+  `JWT_VERIFY_EMAIL_EXPIRATION_MINUTES` (60 by default).
+
+Every notification email carries a branded HTML alternative and a plain-text
+fallback. The shared layout is mobile-friendly, uses inline styles and
+presentation tables, and includes the Zim Tourism wordmark. Text-only templates
+published through the notification-template admin receive the same branded
+layout; templates with an `html` body keep their authored HTML.
 
 Run `NODE_ENV=production node scripts/diagnose-email.js` (or
 `yarn diagnose:email` with the same environment) to check SMTP reachability,

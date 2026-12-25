@@ -466,9 +466,12 @@ verification clears the matching failure state; enrolling/re-enrolling MFA also
 clears it. Administrators are required to have MFA in production by default.
 
 Password-reset, verification, account-existence/restore and email-change emails
-are written to the durable `Notification` outbox (`auth.*` types) and delivered
-by `scripts/send-notifications.js`, not synchronously inside the auth request.
-The worker records per-item/stale counts on the `notifications:send` heartbeat.
+are written to the durable `Notification` outbox (`auth.*` types) and attempted
+immediately in the auth request. If SMTP fails, the request still succeeds and
+`notifications:send` retries the row. The worker records per-item/stale counts
+on its heartbeat. Email links use `CLIENT_URL`; verification links live for
+`JWT_VERIFY_EMAIL_EXPIRATION_MINUTES` (60 minutes by default). Email messages
+include branded HTML and a plain-text alternative.
 
 ## Endpoint index
 
@@ -2241,6 +2244,11 @@ request. Writes record audit events.
 | Batch restore/purge | `POST /v1/admin/deletion-batches/:batchId/restore` and `/purge` | `deletionBatches.manage` | Each endpoint creates a four-eyes approval. Approval queues the registered bulk action. Restore validates parent and uniqueness conflicts before restoring in dependency order. Purge requires an expired retention window and no pending restore request. |
 | Notification templates | `GET/POST /v1/admin/notification-templates`, `GET/PATCH /:templateId`, `POST /:templateId/publish`, `/archive`, `/preview`, and `/resend` | `templates.read`, `templates.manage` | New versions start as drafts. Published and archived versions are immutable. Publishing archives the previous published version for the same key/channel/locale. Preview renders the selected version with supplied sample data without sending. Resend queues a one-off outbox delivery of a published template to a supplied recipient. |
 | Announcements | `GET/POST /v1/admin/announcements`, `GET/PATCH /:announcementId`, `GET /:announcementId/preview`, `POST /:announcementId/send` and `/cancel` | `announcements.manage` | Announcements target active users with an explicit marketing opt-in (`notificationPreferences.marketing=true`), optionally filtered by role and user IDs. Preview returns an estimate and sample recipients. Send requires `confirm=true`; the worker queues one notification per recipient, deduplicated by announcement and user. Cancel skips pending queued deliveries. |
+
+Email template previews return both `text` and `html`. A template without an
+`html` body is wrapped in the branded Zim Tourism layout at preview and send
+time; an authored `html` body is interpolated with HTML escaping and kept as
+written.
 
 Media assets that are still referenced are never deleted. Orphan cleanup is
 safe to run repeatedly. The announcement worker runs with

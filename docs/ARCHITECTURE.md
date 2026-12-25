@@ -265,8 +265,9 @@ Model conventions:
   verification, forgot-password and verification resend use persistent
   `AuthThrottle` state (hashed account/IP keys) with exponential backoff. This
   is separate from the shared Mongo-backed express-rate-limit counters and
-  persists across processes and new MFA challenges. Auth emails are queued in
-  the `Notification` outbox so the worker, not the request, owns SMTP retries.
+  persists across processes and new MFA challenges. Auth emails are persisted
+  to the `Notification` outbox and attempted immediately; the worker owns any
+  retries, so SMTP failure still does not fail the auth request.
 - **Password storage:** bcrypt with configured cost (default 10, minimum 10),
   exact 72-byte input limit enforced before hashing, and a dummy bcrypt compare
   for unknown accounts to avoid account-existence timing leaks.
@@ -649,12 +650,28 @@ The `notifications:schedule` job enqueues due departure reminders and
 post-completion review requests, marking `reminderSentAt` / `reviewRequestedAt`
 on the booking so the scheduler does not rescan them.
 
-The `notifications:send` job atomically claims pending rows, renders a plain
-text template, sends through SMTP, and records `sent`, a backoff retry, or a
-terminal `failed` (dead-letter) state. Processing rows older than
+The `notifications:send` job atomically claims pending rows, renders the
+template (email always gets a branded HTML alternative plus plain text), sends
+through SMTP, and records `sent`, a backoff retry, or a terminal `failed`
+(dead-letter) state. Processing rows older than
 `NOTIFICATION_LOCK_TIMEOUT_MINUTES` are returned to `pending` so a crashed worker
 does not strand an email. The API only writes the outbox row; SMTP downtime does
 not fail booking or payment requests.
+
+Auth mail (`auth.verify_email`, password reset, account restore/existence, and
+email change) is the deliberate exception to "only writes the outbox row".
+After persisting the row, `authEmailService` claims and delivers that one row
+immediately through the same claim/retry state machine, so verification links
+do not age while waiting for a worker tick. The row is already durable and
+stays `pending` if the attempt fails, so the worker still retries it. The dedupe
+key and atomic status claim prevent a double send.
+
+The shared email layout (`src/services/notifications/emailLayout.js`) uses
+presentation tables and inline CSS, the Zim Tourism wordmark, a restrained
+green/gold/ivory palette, a responsive 600px shell, and a hidden preheader.
+Every template supplies a plain-text alternative. Text-only templates published
+through the notification-template admin are wrapped in the same layout; an
+authored `html` body is used as stored and interpolated with HTML escaping.
 
 P1-03a/b/c/d cover booking created/confirmed/cancelled/refunded notifications,
 departure reminders, review requests, per-user preferences, short-lived

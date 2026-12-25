@@ -25,6 +25,9 @@ describe('email.service links', () => {
     expect(message.to).toBe('traveller@example.com');
     expect(message.text).toContain(`${config.clientUrl}/reset-password?token=reset-token`);
     expect(message.text).not.toContain('link-to-app');
+    expect(message.html).toContain('Zim Tourism');
+    expect(message.html).toContain('Reset password');
+    expect(message.html).toContain(`${config.clientUrl}/reset-password?token=reset-token`);
   });
 
   test('builds the email-change confirmation link for the proposed address', async () => {
@@ -34,6 +37,8 @@ describe('email.service links', () => {
     const message = transport.sendMail.mock.calls[0][0];
     expect(message.to).toBe('new@example.com');
     expect(message.text).toContain(`${config.clientUrl}/email-change/confirm?token=change%2Btoken`);
+    expect(message.html).toContain(`${config.clientUrl}/email-change/confirm?token=change%2Btoken`);
+    expect(message.html).toContain('Confirm email address');
   });
 
   test('notifies the old address about a requested email change without a token', async () => {
@@ -44,6 +49,8 @@ describe('email.service links', () => {
     expect(message.to).toBe('old@example.com');
     expect(message.text).toContain('new@example.com');
     expect(message.text).not.toContain('token=');
+    expect(message.html).toContain('new@example.com');
+    expect(message.html).not.toContain('token=');
   });
 
   test('builds the email-verification link from CLIENT_URL', async () => {
@@ -54,6 +61,10 @@ describe('email.service links', () => {
     expect(message.to).toBe('traveller@example.com');
     expect(message.text).toContain(`${config.clientUrl}/verify-email?token=verify-token`);
     expect(message.text).not.toContain('link-to-app');
+    expect(message.subject).toBe('Email Verification');
+    expect(message.html).toContain('Zim Tourism');
+    expect(message.html).toContain(`${config.clientUrl}/verify-email?token=verify-token`);
+    expect(message.html).toContain('Verify email address');
   });
 });
 
