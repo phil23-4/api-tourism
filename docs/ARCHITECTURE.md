@@ -718,11 +718,14 @@ Cloudinary file, and never deletes an asset with a live reference.
 ## Background jobs and leases
 
 All scheduled work runs through the single worker runtime in
-[ADR 0002](./adr/0002-worker-runtime.md). The platform scheduler invokes
-`node scripts/run-worker.js` once per minute; it selects due jobs from
-`JOB_SCHEDULES` and their `JobHeartbeat.lastRunAt`, then runs them sequentially.
-The same command accepts `--job=<name>` and `--all`. Legacy per-job scripts are
-thin compatibility wrappers over the same runtime, not separate deployment paths.
+[ADR 0002](./adr/0002-worker-runtime.md). By default the API process starts it
+in-process and runs a cycle immediately after listening and then every minute.
+A platform scheduler may instead invoke `node scripts/run-worker.js` once per
+minute (`WORKER_INPROCESS_ENABLED=false`). Every trigger selects due jobs from
+`JOB_SCHEDULES` and their `JobHeartbeat.lastRunAt`, then runs them sequentially,
+under the same per-job MongoDB leases. The same command accepts `--job=<name>`
+and `--all`. Legacy per-job scripts are thin compatibility wrappers over the
+same runtime, not separate deployment paths.
 
 Registered jobs:
 

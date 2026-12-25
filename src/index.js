@@ -16,6 +16,7 @@ const logger = require('./config/logger');
 const models = require('./models');
 const retry = require('./utils/retry');
 const roleService = require('./services/role.service');
+const workerScheduler = require('./services/workerScheduler.service');
 
 let server;
 let shuttingDown = false;
@@ -61,6 +62,7 @@ const shutdown = async (reason, exitCode = 0) => {
       if (typeof server.closeIdleConnections === 'function') server.closeIdleConnections();
       await closePromise;
     }
+    await workerScheduler.stopWorkerScheduler();
     await mongoose.disconnect();
     await shutdownTracing();
     await shutdownSentry();
@@ -92,6 +94,7 @@ const start = async () => {
 
   server.listen(config.port, () => {
     logger.info(`Listening on port ${config.port}`);
+    workerScheduler.startWorkerScheduler();
     if (process.send) {
       try {
         process.send('ready');

@@ -156,6 +156,8 @@ Upload routes still enforce their own 5 MB/image checks.
 | `EXPORT_MAX_ROWS` | No | `100000` | Default row cap for an export; exporters may set a lower cap |
 | `EXPORT_LEASE_SECONDS` | No | `300` | Per-job export worker lease; expired processing jobs become reclaimable after this |
 | `WORKER_LEASE_SECONDS` | No | `60` | Worker job lease TTL; renewed while active and reclaimed after expiry. Set below external HTTP timeouts where practical |
+| `WORKER_INPROCESS_ENABLED` | No | `true` | Run due scheduled jobs from the API process itself. Job leases keep this safe alongside an external cron and multiple API instances; set `false` to rely only on the cron entry point |
+| `WORKER_INPROCESS_INTERVAL_SECONDS` | No | `60` | Delay between in-process worker cycles after the previous cycle finishes |
 | `MEDIA_ORPHAN_GRACE_HOURS` | No | `24` | Minimum age of an unreferenced media asset before orphan cleanup can delete it |
 | `DB_PASSWORD` | No | — | Declared for legacy tooling; **not used by application code** |
 
@@ -244,8 +246,9 @@ destinations.
 | `WHATSAPP_PHONE_NUMBER_ID` | For WhatsApp | — | Meta Cloud API phone-number id |
 | `WHATSAPP_API_URL` | No | `https://graph.facebook.com/v20.0` | Meta Graph API base URL |
 
-The scheduler runs `notifications:schedule` (through `scripts/run-worker.js`) to
-enqueue due reminders and review requests; `notifications:send` sends the outbox.
+The scheduler runs `notifications:schedule` (in-process by default, or through
+`scripts/run-worker.js`) to enqueue due reminders and review requests;
+`notifications:send` sends the outbox.
 Email uses the SMTP variables below. SMS and WhatsApp are opt-in per user and are
 disabled unless the matching `*_ENABLED` flag and provider credentials are set.
 Booking/payment API requests never depend on provider availability.
@@ -328,11 +331,13 @@ Two production gotchas:
   a different inbox/account cannot read messages sent with them.
 - **Queued auth mail needs the worker.** Verification, password-reset, restore,
   and email-change emails are written to the `Notification` outbox by the API;
-  they are only sent by the `notifications:send` job. That job is run by
-  `node scripts/run-worker.js` on the platform scheduler (every minute), not by
-  the API process. Without that scheduler the rows stay `pending` forever. The
-  verification token expires after `JWT_VERIFY_EMAIL_EXPIRATION_MINUTES`, so a
-  long-stalled outbox also makes the link stale.
+  they are only sent by the `notifications:send` job. With
+  `WORKER_INPROCESS_ENABLED=true` (the default), the API process runs that job
+  every minute after it starts listening. If you disable the in-process
+  scheduler, a platform cron must run `node scripts/run-worker.js` every minute;
+  without either trigger the rows stay `pending` forever. The verification token
+  expires after `JWT_VERIFY_EMAIL_EXPIRATION_MINUTES`, so a long-stalled outbox
+  also makes the link stale.
 
 Run `NODE_ENV=production node scripts/diagnose-email.js` (or
 `yarn diagnose:email` with the same environment) to check SMTP reachability,
@@ -401,8 +406,8 @@ Production notes:
 - Set `STRIPE_SECRET_KEY`/`STRIPE_WEBHOOK_SECRET` or the `PAYNOW_*` credentials
   before accepting payments, and point the provider result URL at the public API
   host. Keep `PAYMENTS_MOCK=false` in production.
-- Run the worker runtime (`node scripts/run-worker.js`) from the platform
-  scheduler after payments are enabled; see
+- Leave the default `WORKER_INPROCESS_ENABLED=true`, or disable it and run
+  `node scripts/run-worker.js` from the platform scheduler every minute; see
   [OPERATIONS.md](./OPERATIONS.md#scheduled-maintenance-jobs).
 - Set `METRICS_ENABLED=true` and a random `METRICS_TOKEN` (≥ 16 chars) only
   when Prometheus is configured to scrape `/metrics`.
