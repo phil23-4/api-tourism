@@ -69,6 +69,7 @@ describe('Auth hardening controls', () => {
 
   test('forgot-password is success-counted and keyed by normalized email and IP', async () => {
     await insertUsers([{ ...userOne, isEmailVerified: true }]);
+    jest.spyOn(emailService, 'sendEmail').mockResolvedValue();
     for (let attempt = 0; attempt < 5; attempt += 1) {
       await request(app)
         .post('/v1/auth/forgot-password')
@@ -91,6 +92,7 @@ describe('Auth hardening controls', () => {
 
   test('verification resend is success-counted and stores each message in the outbox', async () => {
     await insertUsers([userOne]);
+    jest.spyOn(emailService, 'sendEmail').mockResolvedValue();
     const loggedIn = await loginRequest(userOne.email, userOne.password).expect(httpStatus.OK);
     const access = loggedIn.body.tokens.access.token;
 
@@ -109,7 +111,7 @@ describe('Auth hardening controls', () => {
     expect(await Notification.countDocuments({ type: 'auth.verify_email' })).toBe(5);
   });
 
-  test('the outbound email worker sends an auth message durably once and marks it delivered', async () => {
+  test('auth mail is delivered immediately once and the worker does not send it again', async () => {
     await insertUsers([userOne]);
     const sendEmail = jest.spyOn(emailService, 'sendEmail').mockResolvedValue();
     const loggedIn = await loginRequest(userOne.email, userOne.password).expect(httpStatus.OK);
@@ -119,19 +121,51 @@ describe('Auth hardening controls', () => {
       .expect(httpStatus.NO_CONTENT);
 
     const notification = await Notification.findOne({ type: 'auth.verify_email', recipient: userOne.email });
-    expect(notification).toMatchObject({ status: 'pending', template: 'auth.verify_email', channel: 'email' });
+    expect(notification).toMatchObject({
+      status: 'sent',
+      template: 'auth.verify_email',
+      channel: 'email',
+      attempts: 1,
+    });
     expect(notification.payload.token).toEqual(expect.any(String));
-    expect(sendEmail).not.toHaveBeenCalled();
-
-    const result = await notificationService.processPending();
-    expect(result).toMatchObject({ sent: 1, processed: 1 });
+    expect(notification.sentAt).toBeInstanceOf(Date);
+    expect(sendEmail).toHaveBeenCalledTimes(1);
     expect(sendEmail).toHaveBeenCalledWith(
       userOne.email,
       'Email Verification',
       expect.stringContaining('/verify-email?token='),
-      undefined
+      expect.stringContaining('Verify email address')
     );
+
+    const result = await notificationService.processPending();
+    expect(result).toMatchObject({ sent: 0, processed: 0 });
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+  });
+
+  test('a failed immediate auth delivery stays pending for the worker to retry', async () => {
+    await insertUsers([userOne]);
+    const sendEmail = jest
+      .spyOn(emailService, 'sendEmail')
+      .mockRejectedValueOnce(new Error('SMTP unavailable'))
+      .mockResolvedValueOnce();
+    const loggedIn = await loginRequest(userOne.email, userOne.password).expect(httpStatus.OK);
+
+    await request(app)
+      .post('/v1/auth/send-verification-email')
+      .set('Authorization', `Bearer ${loggedIn.body.tokens.access.token}`)
+      .expect(httpStatus.NO_CONTENT);
+
+    const notification = await Notification.findOne({ type: 'auth.verify_email', recipient: userOne.email });
+    expect(notification).toMatchObject({ status: 'pending', attempts: 1 });
+    expect(notification.lastError).toContain('SMTP unavailable');
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+
+    await Notification.updateOne({ _id: notification._id }, { $set: { nextAttemptAt: new Date(Date.now() - 1000) } });
+    const result = await notificationService.processPending();
+
+    expect(result).toMatchObject({ sent: 1, processed: 1 });
     expect((await Notification.findById(notification._id)).status).toBe('sent');
+    expect(sendEmail).toHaveBeenCalledTimes(2);
   });
 
   test('MFA failures persist across new challenges and a successful re-enrollment clears them', async () => {

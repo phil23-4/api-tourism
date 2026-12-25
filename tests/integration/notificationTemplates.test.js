@@ -109,4 +109,35 @@ describe('Generic notification outbox and templates', () => {
     expect(sendEmail).toHaveBeenCalledTimes(1);
     expect(sendEmail.mock.calls[0][3]).toBe('<p>Hello &lt;script&gt;alert(1)&lt;/script&gt;</p>');
   });
+
+  test('wraps a text-only published email template in the branded HTML layout', async () => {
+    await NotificationTemplate.create({
+      key: 'support.reply.text-only',
+      channel: 'email',
+      locale: 'en',
+      version: 1,
+      status: 'published',
+      subject: 'Hello {{customerName}}',
+      text: 'Message from {{customerName}}:\n\n<script>alert(1)</script>',
+      publishedAt: new Date(),
+    });
+    await Notification.create({
+      type: 'support.reply',
+      recipient: 'traveller@example.com',
+      template: 'support.reply.text-only',
+      payload: { customerName: 'Tendai' },
+      dedupeKey: 'test:branded-text-template',
+      nextAttemptAt: new Date(Date.now() - 1000),
+    });
+
+    await notificationService.processPending();
+
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    const html = sendEmail.mock.calls[0][3];
+    expect(html).toContain('Zim Tourism');
+    expect(html).toContain('role="presentation"');
+    expect(html).toContain('Tendai');
+    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(html).not.toContain('<script>alert(1)</script>');
+  });
 });

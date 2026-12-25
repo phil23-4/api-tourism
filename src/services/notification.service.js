@@ -468,11 +468,12 @@ const claimNext = (lockId) =>
     { sort: { nextAttemptAt: 1 }, returnDocument: 'after' }
   );
 
-const processOne = async () => {
-  const lockId = crypto.randomUUID();
-  const notification = await claimNext(lockId);
-  if (!notification) return null;
-
+/**
+ * Deliver a notification this process has already claimed. Keeping the claim
+ * and delivery state machine in one function means the scheduled worker and
+ * the immediate auth-email path share exactly the same retry semantics.
+ */
+const deliverClaimedNotification = async (notification, lockId) => {
   try {
     if (
       notification.respectPreferences !== false &&
@@ -529,6 +530,36 @@ const processOne = async () => {
   }
 };
 
+const claimNotificationById = (notificationId, lockId) =>
+  Notification.findOneAndUpdate(
+    { _id: notificationId, status: 'pending', nextAttemptAt: { $lte: new Date() } },
+    { $set: { status: 'processing', lockedAt: new Date(), lockId }, $inc: { attempts: 1 } },
+    { returnDocument: 'after' }
+  );
+
+const processOne = async () => {
+  const lockId = crypto.randomUUID();
+  const notification = await claimNext(lockId);
+  if (!notification) return null;
+  return deliverClaimedNotification(notification, lockId);
+};
+
+/**
+ * Claim and deliver one specific outbox row now. Time-sensitive auth mail uses
+ * this immediately after enqueueing instead of waiting for the next worker
+ * tick. The atomic status claim keeps it safe alongside the scheduled worker;
+ * on failure the row is left pending with the normal retry backoff.
+ * @param {string|ObjectId} notificationId
+ * @returns {Promise<'sent'|'retry'|'failed'|'skipped'|null>}
+ */
+const deliverNow = async (notificationId) => {
+  if (!mongoose.isValidObjectId(notificationId)) return null;
+  const lockId = crypto.randomUUID();
+  const notification = await claimNotificationById(notificationId, lockId);
+  if (!notification) return null;
+  return deliverClaimedNotification(notification, lockId);
+};
+
 const processPending = async (limit = config.notifications.batchSize) => {
   const recovered = await recoverStaleLocks();
   const result = { sent: 0, retry: 0, failed: 0, skipped: 0, processed: 0, recovered };
@@ -557,5 +588,6 @@ module.exports = {
   unsubscribe,
   recoverStaleLocks,
   processPending,
+  deliverNow,
   render,
 };
