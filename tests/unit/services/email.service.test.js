@@ -56,3 +56,19 @@ describe('email.service links', () => {
     expect(message.text).not.toContain('link-to-app');
   });
 });
+
+describe('email.service delivery safeguards', () => {
+  test('detects the capture-only Mailtrap sandbox host', () => {
+    expect(emailService.isCaptureOnlySmtpHost('sandbox.smtp.mailtrap.io')).toBe(true);
+    expect(emailService.isCaptureOnlySmtpHost('live.smtp.mailtrap.io')).toBe(false);
+    expect(emailService.isCaptureOnlySmtpHost('smtp.example.com')).toBe(false);
+    expect(emailService.isCaptureOnlySmtpHost(undefined)).toBe(false);
+  });
+
+  test('detects placeholder EMAIL_FROM domains', () => {
+    expect(emailService.isPlaceholderFromAddress('bookings@example.com')).toBe(true);
+    expect(emailService.isPlaceholderFromAddress('Zim Tourism <info@example.org>')).toBe(true);
+    expect(emailService.isPlaceholderFromAddress('info@tourism.example.net')).toBe(false);
+    expect(emailService.isPlaceholderFromAddress('info@zimbabwetourism.co.zw')).toBe(false);
+  });
+});
