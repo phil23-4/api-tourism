@@ -1,6 +1,7 @@
 const nodemailer = require('nodemailer');
 const config = require('../config/config');
 const logger = require('../config/logger');
+const { renderCodeTemplate } = require('./notifications/templateRegistry');
 
 const captureOnlyHostPatterns = [/(^|\.)sandbox\.smtp\.mailtrap\.io$/i];
 const placeholderFromPatterns = [/@(?:example\.(?:com|org|net)|test\.(?:com|org))$/i];
@@ -49,19 +50,27 @@ const sendEmail = async (to, subject, text, html) => {
 };
 
 /**
+ * Render one of the code-registered email templates. The direct helpers below
+ * stay for callers that already hold a token; the notification outbox resolves
+ * the same templates, so both paths share the branded HTML and plain-text
+ * alternative.
+ * @param {string} to
+ * @param {string} type
+ * @param {Object} payload
+ * @returns {Promise}
+ */
+const sendAuthEmail = async (to, type, payload) => {
+  const rendered = renderCodeTemplate({ type, channel: 'email', payload });
+  await sendEmail(to, rendered.subject, rendered.text, rendered.html);
+};
+
+/**
  * Send reset password email
  * @param {string} to
  * @param {string} token
  * @returns {Promise}
  */
-const sendResetPasswordEmail = async (to, token) => {
-  const subject = 'Reset password';
-  const resetPasswordUrl = `${config.clientUrl}/reset-password?token=${encodeURIComponent(token)}`;
-  const text = `Dear user,
-To reset your password, click on this link: ${resetPasswordUrl}
-If you did not request any password resets, then ignore this email.`;
-  await sendEmail(to, subject, text);
-};
+const sendResetPasswordEmail = (to, token) => sendAuthEmail(to, 'auth.password_reset', { token });
 
 /**
  * Send account restore email
@@ -69,14 +78,7 @@ If you did not request any password resets, then ignore this email.`;
  * @param {string} token
  * @returns {Promise}
  */
-const sendAccountRestoreEmail = async (to, token) => {
-  const subject = 'Restore your account';
-  const restoreUrl = `${config.clientUrl}/restore-account?token=${token}`;
-  const text = `Dear user,
-To request restoration of your deleted account, click on this link: ${restoreUrl}
-An administrator must approve the restoration. If you did not request this, ignore this email.`;
-  await sendEmail(to, subject, text);
-};
+const sendAccountRestoreEmail = (to, token) => sendAuthEmail(to, 'auth.account_restore', { token });
 
 /**
  * Send verification email
@@ -84,14 +86,7 @@ An administrator must approve the restoration. If you did not request this, igno
  * @param {string} token
  * @returns {Promise}
  */
-const sendVerificationEmail = async (to, token) => {
-  const subject = 'Email Verification';
-  const verificationEmailUrl = `${config.clientUrl}/verify-email?token=${encodeURIComponent(token)}`;
-  const text = `Dear user,
-To verify your email, click on this link: ${verificationEmailUrl}
-If you did not create an account, then ignore this email.`;
-  await sendEmail(to, subject, text);
-};
+const sendVerificationEmail = (to, token) => sendAuthEmail(to, 'auth.verify_email', { token });
 
 /**
  * Send the confirmation link for a pending email address to that new address.
@@ -99,14 +94,7 @@ If you did not create an account, then ignore this email.`;
  * @param {string} token
  * @returns {Promise}
  */
-const sendEmailChangeVerificationEmail = async (to, token) => {
-  const subject = 'Confirm your new email address';
-  const confirmationUrl = `${config.clientUrl}/email-change/confirm?token=${encodeURIComponent(token)}`;
-  const text = `Dear user,
-To confirm this new email address for your account, click on this link: ${confirmationUrl}
-If you did not request this change, ignore this email and your current login email will stay unchanged.`;
-  await sendEmail(to, subject, text);
-};
+const sendEmailChangeVerificationEmail = (to, token) => sendAuthEmail(to, 'auth.email_change_verification', { token });
 
 /**
  * Notify the current account email that a change has been requested. This
@@ -115,13 +103,7 @@ If you did not request this change, ignore this email and your current login ema
  * @param {string} pendingEmail - proposed new email address
  * @returns {Promise}
  */
-const sendEmailChangeNoticeEmail = async (to, pendingEmail) => {
-  const subject = 'Email change requested';
-  const text = `Dear user,
-A request was made to change the email address on your account to ${pendingEmail}.
-The change will only take effect after the new address is verified. If you did not request this change, please reset your password and contact support.`;
-  await sendEmail(to, subject, text);
-};
+const sendEmailChangeNoticeEmail = (to, pendingEmail) => sendAuthEmail(to, 'auth.email_change_notice', { pendingEmail });
 
 /**
  * Tell the owner of an existing account that a registration was attempted.
@@ -131,17 +113,7 @@ The change will only take effect after the new address is verified. If you did n
  * @param {string} token - reset password token
  * @returns {Promise}
  */
-const sendAccountExistsEmail = async (to, token) => {
-  const subject = 'You already have an account';
-  const loginUrl = `${config.clientUrl}/login`;
-  const resetPasswordUrl = `${config.clientUrl}/reset-password?token=${encodeURIComponent(token)}`;
-  const text = `Dear user,
-An account already exists for this email address.
-Sign in: ${loginUrl}
-If you forgot your password, reset it here: ${resetPasswordUrl}
-If you did not try to create an account, you can ignore this email.`;
-  await sendEmail(to, subject, text);
-};
+const sendAccountExistsEmail = (to, token) => sendAuthEmail(to, 'auth.account_exists', { token });
 
 module.exports = {
   transport,

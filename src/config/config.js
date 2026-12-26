@@ -263,6 +263,10 @@ const envVarsSchema = Joi.object()
     EXPORT_MAX_ROWS: Joi.number().integer().min(1).max(10000000).default(100000),
     EXPORT_LEASE_SECONDS: Joi.number().integer().min(1).max(3600).default(300),
     WORKER_LEASE_SECONDS: Joi.number().integer().min(1).max(3600).default(60),
+    WORKER_INPROCESS_ENABLED: Joi.boolean()
+      .default(true)
+      .description('Run due scheduled jobs from the API process when no external scheduler is configured'),
+    WORKER_INPROCESS_INTERVAL_SECONDS: Joi.number().integer().min(5).max(3600).default(60),
     MEDIA_ORPHAN_GRACE_HOURS: Joi.number().integer().min(1).max(8760).default(24),
     DB_PASSWORD: Joi.string().description('Database password'),
     JWT_SECRET: Joi.string()
@@ -295,7 +299,7 @@ const envVarsSchema = Joi.object()
       .default(10)
       .description('minutes after which reset password token expires'),
     JWT_VERIFY_EMAIL_EXPIRATION_MINUTES: Joi.number()
-      .default(10)
+      .default(60)
       .description('minutes after which verify email token expires'),
     JWT_REFRESH_ROTATION_GRACE_SECONDS: Joi.number()
       .integer()
@@ -309,6 +313,24 @@ const envVarsSchema = Joi.object()
     SMTP_PORT: Joi.number().description('port to connect to the email server'),
     SMTP_USERNAME: Joi.string().description('username for email server'),
     SMTP_PASSWORD: Joi.string().description('password for email server'),
+    SMTP_CONNECTION_TIMEOUT_MS: Joi.number()
+      .integer()
+      .min(100)
+      .max(120000)
+      .default(30000)
+      .description('timeout for opening an SMTP connection in milliseconds'),
+    SMTP_GREETING_TIMEOUT_MS: Joi.number()
+      .integer()
+      .min(100)
+      .max(120000)
+      .default(30000)
+      .description('timeout for the SMTP greeting in milliseconds'),
+    SMTP_SOCKET_TIMEOUT_MS: Joi.number()
+      .integer()
+      .min(100)
+      .max(300000)
+      .default(60000)
+      .description('timeout for SMTP socket inactivity in milliseconds'),
     EMAIL_FROM: Joi.string().description('the from field in the emails sent by the app'),
     CLOUD_NAME: Joi.string().description('the cloud storage provider'),
     CLOUD_API_KEY: Joi.string().description('Cloudinary API Key'),
@@ -493,6 +515,8 @@ module.exports = {
   },
   worker: {
     leaseSeconds: envVars.WORKER_LEASE_SECONDS,
+    inProcessEnabled: envVars.WORKER_INPROCESS_ENABLED,
+    inProcessIntervalMs: envVars.WORKER_INPROCESS_INTERVAL_SECONDS * 1000,
   },
   exports: {
     retentionDays: envVars.EXPORT_RETENTION_DAYS,
@@ -560,6 +584,9 @@ module.exports = {
     smtp: {
       host: envVars.SMTP_HOST,
       port: envVars.SMTP_PORT,
+      connectionTimeout: envVars.SMTP_CONNECTION_TIMEOUT_MS,
+      greetingTimeout: envVars.SMTP_GREETING_TIMEOUT_MS,
+      socketTimeout: envVars.SMTP_SOCKET_TIMEOUT_MS,
       auth: {
         user: envVars.SMTP_USERNAME,
         pass: envVars.SMTP_PASSWORD,

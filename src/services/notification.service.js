@@ -6,7 +6,9 @@ const config = require('../config/config');
 const logger = require('../config/logger');
 const ApiError = require('../utils/ApiError');
 const { assertLeaseWritable } = require('../utils/jobLeaseContext');
+const { tokenTypes } = require('../config/tokens');
 const emailService = require('./email.service');
+const tokenService = require('./token.service');
 const smsProvider = require('./notifications/sms.provider');
 const whatsappProvider = require('./notifications/whatsapp.provider');
 const templateResolver = require('./notifications/templateResolver');
@@ -17,6 +19,16 @@ const PREFERENCE_BY_TYPE = {
   'booking.reminder': 'reminders',
   'booking.review_request': 'reviewRequests',
   announcement: 'marketing',
+};
+// Auth emails carry a single-use link. Check the same token row the consuming
+// endpoint will require immediately before delivery so a late retry or an old
+// outbox backlog cannot send a link that is already dead.
+const AUTH_TOKEN_TYPE_BY_TEMPLATE = {
+  'auth.verify_email': tokenTypes.VERIFY_EMAIL,
+  'auth.password_reset': tokenTypes.RESET_PASSWORD,
+  'auth.account_exists': tokenTypes.RESET_PASSWORD,
+  'auth.account_restore': tokenTypes.RESTORE_ACCOUNT,
+  'auth.email_change_verification': tokenTypes.EMAIL_CHANGE,
 };
 const DEFAULT_PREFERENCES = {
   bookingUpdates: true,
@@ -468,12 +480,26 @@ const claimNext = (lockId) =>
     { sort: { nextAttemptAt: 1 }, returnDocument: 'after' }
   );
 
-const processOne = async () => {
-  const lockId = crypto.randomUUID();
-  const notification = await claimNext(lockId);
-  if (!notification) return null;
-
+/**
+ * Deliver a notification this process has already claimed. Keeping the claim
+ * and delivery state machine in one function means the scheduled worker and
+ * the immediate auth-email path share exactly the same retry semantics.
+ */
+const deliverClaimedNotification = async (notification, lockId) => {
   try {
+    const authTokenType = AUTH_TOKEN_TYPE_BY_TEMPLATE[notification.template || notification.type];
+    if (authTokenType) {
+      const token = notification.payload && notification.payload.token;
+      const tokenDoc = await tokenService.findUsableToken(token, authTokenType);
+      if (!tokenDoc || (notification.user && String(tokenDoc.user) !== String(notification.user))) {
+        await Notification.updateOne(
+          { _id: notification._id, status: 'processing', lockId },
+          { $set: { status: 'skipped', lockedAt: null, lockId: null, lastError: 'Auth link is expired or no longer valid' } }
+        );
+        return 'skipped';
+      }
+    }
+
     if (
       notification.respectPreferences !== false &&
       notification.user &&
@@ -529,6 +555,36 @@ const processOne = async () => {
   }
 };
 
+const claimNotificationById = (notificationId, lockId) =>
+  Notification.findOneAndUpdate(
+    { _id: notificationId, status: 'pending', nextAttemptAt: { $lte: new Date() } },
+    { $set: { status: 'processing', lockedAt: new Date(), lockId }, $inc: { attempts: 1 } },
+    { returnDocument: 'after' }
+  );
+
+const processOne = async () => {
+  const lockId = crypto.randomUUID();
+  const notification = await claimNext(lockId);
+  if (!notification) return null;
+  return deliverClaimedNotification(notification, lockId);
+};
+
+/**
+ * Claim and deliver one specific outbox row now. Time-sensitive auth mail uses
+ * this immediately after enqueueing instead of waiting for the next worker
+ * tick. The atomic status claim keeps it safe alongside the scheduled worker;
+ * on failure the row is left pending with the normal retry backoff.
+ * @param {string|ObjectId} notificationId
+ * @returns {Promise<'sent'|'retry'|'failed'|'skipped'|null>}
+ */
+const deliverNow = async (notificationId) => {
+  if (!mongoose.isValidObjectId(notificationId)) return null;
+  const lockId = crypto.randomUUID();
+  const notification = await claimNotificationById(notificationId, lockId);
+  if (!notification) return null;
+  return deliverClaimedNotification(notification, lockId);
+};
+
 const processPending = async (limit = config.notifications.batchSize) => {
   const recovered = await recoverStaleLocks();
   const result = { sent: 0, retry: 0, failed: 0, skipped: 0, processed: 0, recovered };
@@ -557,5 +613,6 @@ module.exports = {
   unsubscribe,
   recoverStaleLocks,
   processPending,
+  deliverNow,
   render,
 };

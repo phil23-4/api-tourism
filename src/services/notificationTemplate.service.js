@@ -5,6 +5,7 @@ const { NotificationTemplate } = require('../models');
 const ApiError = require('../utils/ApiError');
 const { hashIdempotencyKey } = require('../utils/idempotencyKey');
 const { interpolate } = require('./notifications/interpolation');
+const { emailHtml } = require('./notifications/templateResolver');
 const auditService = require('./audit.service');
 const notificationService = require('./notification.service');
 
@@ -174,6 +175,8 @@ const archiveTemplate = async ({ templateId, actor, requestId = null }) => {
 
 const previewTemplate = async ({ templateId, payload = {} }) => {
   const template = await getTemplate(templateId);
+  const subject = template.subject ? interpolate(template.subject, payload) : null;
+  const text = interpolate(template.text, payload);
   return {
     id: template._id,
     key: template.key,
@@ -181,9 +184,14 @@ const previewTemplate = async ({ templateId, payload = {} }) => {
     locale: template.locale,
     version: template.version,
     status: template.status,
-    subject: template.subject ? interpolate(template.subject, payload) : null,
-    text: interpolate(template.text, payload),
-    html: template.html ? interpolate(template.html, payload, { htmlEscape: true }) : null,
+    subject,
+    text,
+    html: emailHtml({
+      channel: template.channel,
+      subject,
+      text,
+      html: template.html ? interpolate(template.html, payload, { htmlEscape: true }) : null,
+    }),
   };
 };
 

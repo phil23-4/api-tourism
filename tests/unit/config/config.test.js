@@ -20,7 +20,7 @@ const runConfig = (overrides = {}) => {
   const script = `
     try {
       const config = require('./src/config/config');
-      console.log(JSON.stringify({ cors: config.cors, clientUrl: config.clientUrl, publicApiUrl: config.publicApiUrl, trustProxy: config.trustProxy, env: config.env, http: config.http, metrics: config.metrics, otel: config.otel, sentry: config.sentry, payments: config.payments, mfa: config.mfa, auth: config.auth }));
+      console.log(JSON.stringify({ cors: config.cors, clientUrl: config.clientUrl, publicApiUrl: config.publicApiUrl, trustProxy: config.trustProxy, env: config.env, http: config.http, metrics: config.metrics, otel: config.otel, sentry: config.sentry, payments: config.payments, mfa: config.mfa, auth: config.auth, verifyEmailExpirationMinutes: config.jwt.verifyEmailExpirationMinutes, smtp: { connectionTimeout: config.email.smtp.connectionTimeout, greetingTimeout: config.email.smtp.greetingTimeout, socketTimeout: config.email.smtp.socketTimeout } }));
     } catch (error) {
       console.error(error.message);
       process.exit(1);
@@ -36,6 +36,15 @@ const readConfig = (result) => {
 };
 
 describe('production config validation', () => {
+  test('keeps verification links usable for 60 minutes and bounds SMTP timeouts', () => {
+    const result = runConfig({});
+
+    expect(result.status).toBe(0);
+    const config = readConfig(result);
+    expect(config.verifyEmailExpirationMinutes).toBe(60);
+    expect(config.smtp).toEqual({ connectionTimeout: 30000, greetingTimeout: 30000, socketTimeout: 60000 });
+  });
+
   test('rejects a short JWT secret', () => {
     const result = runConfig({ JWT_SECRET: 'too-short' });
 

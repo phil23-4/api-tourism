@@ -148,10 +148,16 @@ a non-default `SEED_USER_PASSWORD`, and is almost never appropriate.
 ## Scheduled maintenance jobs
 
 There is **one worker runtime** (see
-[ADR 0002](./adr/0002-worker-runtime.md)): deploy the released API image on the
-managed platform and run this single command once per minute. It picks every due
-job from the schedule registry and its MongoDB heartbeats, runs them
-sequentially, and exits.
+[ADR 0002](./adr/0002-worker-runtime.md)). By default the API process starts the
+same runtime in-process: after it starts listening, it runs immediately and then
+once per `WORKER_INPROCESS_INTERVAL_SECONDS` (60 by default), picking every due
+job from the schedule registry and its MongoDB heartbeats. This works without a
+platform cron, so exports and the notification outbox are processed on a web
+service-only deployment. Jobs use the same MongoDB leases, so multiple API
+instances are safe and a second live worker skips the job.
+
+You can also invoke the runtime from a platform scheduler once per minute (its
+heartbeats and due selection are shared with the in-process scheduler):
 
 ```bash
 NODE_ENV=production node scripts/run-worker.js
@@ -160,8 +166,8 @@ NODE_ENV=production node scripts/run-worker.js
 `node scripts/run-worker.js --job=<name>` runs one job explicitly;
 `--all` forces every registered job; `yarn worker:list` prints the names. The
 legacy per-job scripts remain compatibility wrappers but must not be scheduled
-as separate workers. Never run multiple scheduler replicas against the same
-jobs without relying on the lease: a second live worker skips the job.
+as separate workers. Set `WORKER_INPROCESS_ENABLED=false` when a platform cron
+is the only intended trigger; leases still make a mixed rollout safe.
 
 | Worker job | Schedule | Purpose |
 | --- | --- | --- |
@@ -245,7 +251,9 @@ Behavior to expect:
 - **Notification / outbound email worker** (`notifications:send` in the worker
   runtime) claims the durable `Notification` outbox, retries with exponential
   backoff, recovers stale locks, and now delivers auth verification, password-reset,
-  account-existence/restore, and email-change messages (types `auth.*`). It
+  account-existence/restore, and email-change messages (types `auth.*`). Auth
+  mail is attempted immediately by the API request that enqueued it; this job
+  retries anything that did not get through on the first attempt. It
   records `itemsChecked`/`itemsSucceeded`/`itemsFailed`/`staleWorkCount` on the
   `notifications:send` heartbeat (including `itemsRetrying` and
   `itemsDeadLettered`) and exits non-zero when any item failed.
@@ -772,7 +780,7 @@ staging rotation still require the checklist above.
 | Job says "Another … run is active; skipping" | Lock held by another run | Wait for it to finish or for the 15-minute TTL |
 | Uploads return 400/413/415 | File too large, too many files, or unsupported content | Check 5 MB/9-file limits and allowed formats |
 | `Cloudinary upload failed` | Credentials, quota, or network | Verify `CLOUD_*`; failed uploads are cleaned up |
-| Emails not delivered | SMTP config/port/TLS, capture-only sandbox, or the outbox worker is not scheduled | Run `NODE_ENV=production node scripts/diagnose-email.js`; check the `notifications:send` heartbeat and recent `auth.verify_email` rows (see below) |
+| Emails not delivered | SMTP config/port/TLS, capture-only sandbox, or a failed immediate attempt with no retry worker | Run `NODE_ENV=production node scripts/diagnose-email.js`; check `attempts`/`lastError` on recent `auth.verify_email` rows and the `notifications:send` heartbeat (see below) |
 | Reset/verification email link points at the wrong host | `CLIENT_URL` is not the deployed frontend | Set `CLIENT_URL` and redeploy |
 | Browser requests fail with CORS 403 | Origin is not in `CORS_ORIGINS` (or `CLIENT_URL`) | Add the origin and redeploy |
 | Rate limits hit every user at once | `TRUST_PROXY=0` behind a proxy | Set `TRUST_PROXY` to the real proxy count |
@@ -783,24 +791,42 @@ staging rotation still require the checklist above.
 
 ### Verification and password-reset emails not arriving
 
-Auth email is an outbox, not an inline send: `POST /v1/auth/register` (and
-`POST /v1/auth/send-verification-email`, forgot-password) only inserts a
-`Notification` row with status `pending`. The API process never sends it.
-Three independent things must all be true:
+Auth email is durable outbox work with an immediate first attempt.
+`POST /v1/auth/register` (and `POST /v1/auth/send-verification-email`,
+forgot-password) inserts a `Notification` row and then claims and sends that
+same row before returning the auth response. The request does not wait for a
+worker tick, and an SMTP failure never fails the auth request: the row stays
+`pending` with `lastError` for the worker to retry. If mail is still not
+arriving, check these in order:
 
-1. **The worker scheduler runs.** `node scripts/run-worker.js` must be
-   scheduled every minute on the platform (same image, same runtime secrets,
-   `NODE_ENV=production`). It picks up `notifications:send`. Without it rows stay
-   `pending` forever. Inspect `GET /v1/admin/jobs/notifications:send` for
-   `lastSuccessAt`/`lastError`, and
-   `GET /v1/admin/notification-outbox?type=auth.verify_email` for the rows.
-   For a quick count:
-   `mongosh "$MONGODB_URL" --eval 'db.notifications.countDocuments({type:"auth.verify_email",status:"pending"})'`.
-2. **SMTP accepts the message.** Verify the host/port/credentials (`transport.verify`
-   runs at startup and logs a warning on failure). A failed attempt stays
-   `pending` with `lastError` until retries are exhausted (then `failed`; use
-   `POST /v1/admin/notification-outbox/:id/retry` after fixing SMTP).
-3. **SMTP actually delivers.** `sandbox.smtp.mailtrap.io` is Mailtrap Email
+1. **Look at the row's attempt state.** A row written by a successful request
+   normally moves straight to `sent` with `attempts: 1`. A row that is
+   `pending` with `attempts >= 1` and a `lastError` means immediate delivery
+   was attempted and failed; a row with `attempts: 0` means the request never
+   reached the delivery attempt. Inspect
+   `GET /v1/admin/notification-outbox?type=auth.verify_email` for `status`,
+   `attempts`, `lastError`, and `nextAttemptAt`.
+   Rows whose embedded token is expired, consumed, or otherwise no longer
+   usable are marked `skipped` with
+   `lastError: Auth link is expired or no longer valid`; they are never
+   delivered. Request a fresh link after upgrading.
+2. **SMTP accepts the message.** Verify the host/port/credentials
+   (`transport.verify` runs at startup and logs a warning on failure). A failed
+   attempt stays `pending` until retries are exhausted (then `failed`; use
+   `POST /v1/admin/notification-outbox/:id/retry` after fixing SMTP). The SMTP
+   connect/greeting/socket timeouts are bounded by `SMTP_CONNECTION_TIMEOUT_MS`,
+   `SMTP_GREETING_TIMEOUT_MS`, and `SMTP_SOCKET_TIMEOUT_MS`. The connection
+   timeout includes DNS resolution and TLS negotiation; lowering it below the
+   30s defaults can make auth mail fail on slower container networks.
+3. **The retry worker runs.** With the default
+   `WORKER_INPROCESS_ENABLED=true`, the API process starts the same worker
+   runtime in-process and runs `notifications:send` every minute. If you set
+   that flag to `false`, schedule `node scripts/run-worker.js` every minute on
+   the platform (same image, same runtime secrets,
+   `NODE_ENV=production`). Without either trigger a failed immediate attempt
+   stays `pending`. Inspect `GET /v1/admin/jobs/notifications:send` for
+   `lastSuccessAt`/`lastError`.
+4. **SMTP actually delivers.** `sandbox.smtp.mailtrap.io` is Mailtrap Email
    Sandbox: it captures messages in the Mailtrap inbox and never forwards them
    to the recipient. Use a live SMTP host plus a verified sending domain and an
    `EMAIL_FROM` on that domain. The sandbox SMTP username/password belongs to
@@ -808,11 +834,11 @@ Three independent things must all be true:
    A placeholder `EMAIL_FROM` (for example `@example.com`) or a domain with no
    DNS also fails sender checks.
 
-`NODE_ENV=production node scripts/diagnose-email.js` checks all three and prints
+`NODE_ENV=production node scripts/diagnose-email.js` checks these signals and prints
 the recent `auth.verify_email` rows, the worker heartbeat, the sender-domain
 DNS, and the SMTP connection. `--send-test=you@example.com` sends a test
 message. Verification links are built from `CLIENT_URL` and expire after
-`JWT_VERIFY_EMAIL_EXPIRATION_MINUTES` (10 by default), so resend after fixing
+`JWT_VERIFY_EMAIL_EXPIRATION_MINUTES` (60 by default), so resend after fixing
 delivery rather than retrying an old link.
 
 Useful commands:

@@ -156,6 +156,8 @@ Upload routes still enforce their own 5 MB/image checks.
 | `EXPORT_MAX_ROWS` | No | `100000` | Default row cap for an export; exporters may set a lower cap |
 | `EXPORT_LEASE_SECONDS` | No | `300` | Per-job export worker lease; expired processing jobs become reclaimable after this |
 | `WORKER_LEASE_SECONDS` | No | `60` | Worker job lease TTL; renewed while active and reclaimed after expiry. Set below external HTTP timeouts where practical |
+| `WORKER_INPROCESS_ENABLED` | No | `true` | Run due scheduled jobs from the API process itself. Job leases keep this safe alongside an external cron and multiple API instances; set `false` to rely only on the cron entry point |
+| `WORKER_INPROCESS_INTERVAL_SECONDS` | No | `60` | Delay between in-process worker cycles after the previous cycle finishes |
 | `MEDIA_ORPHAN_GRACE_HOURS` | No | `24` | Minimum age of an unreferenced media asset before orphan cleanup can delete it |
 | `DB_PASSWORD` | No | — | Declared for legacy tooling; **not used by application code** |
 
@@ -181,7 +183,7 @@ Runtime behavior:
 | `JWT_ACCESS_EXPIRATION_MINUTES` | No | `30` | Access-token lifetime |
 | `JWT_REFRESH_EXPIRATION_DAYS` | No | `30` | Refresh-token lifetime |
 | `JWT_RESET_PASSWORD_EXPIRATION_MINUTES` | No | `10` | Reset-password token lifetime |
-| `JWT_VERIFY_EMAIL_EXPIRATION_MINUTES` | No | `10` | Email-verification token lifetime |
+| `JWT_VERIFY_EMAIL_EXPIRATION_MINUTES` | No | `60` | Email-verification and email-change token lifetime. Verification mail is sent immediately, so this leaves room for slow relays and for the recipient to open the message |
 | `JWT_REFRESH_ROTATION_GRACE_SECONDS` | No | `10` | Bounded window for a simultaneous refresh loser to be distinguished from token reuse (0–300 seconds) |
 
 The same reset-password expiration is used for account-restore tokens. Tokens are
@@ -244,8 +246,9 @@ destinations.
 | `WHATSAPP_PHONE_NUMBER_ID` | For WhatsApp | — | Meta Cloud API phone-number id |
 | `WHATSAPP_API_URL` | No | `https://graph.facebook.com/v20.0` | Meta Graph API base URL |
 
-The scheduler runs `notifications:schedule` (through `scripts/run-worker.js`) to
-enqueue due reminders and review requests; `notifications:send` sends the outbox.
+The scheduler runs `notifications:schedule` (in-process by default, or through
+`scripts/run-worker.js`) to enqueue due reminders and review requests;
+`notifications:send` sends the outbox.
 Email uses the SMTP variables below. SMS and WhatsApp are opt-in per user and are
 disabled unless the matching `*_ENABLED` flag and provider credentials are set.
 Booking/payment API requests never depend on provider availability.
@@ -310,12 +313,20 @@ checklist.
 | `SMTP_USERNAME` | For email features | — | SMTP username |
 | `SMTP_PASSWORD` | For email features | — | SMTP password |
 | `EMAIL_FROM` | For email features | — | `From` address on outgoing mail |
+| `SMTP_CONNECTION_TIMEOUT_MS` | No | `30000` | Maximum time for DNS, connection and TLS negotiation |
+| `SMTP_GREETING_TIMEOUT_MS` | No | `30000` | Maximum wait for the SMTP greeting |
+| `SMTP_SOCKET_TIMEOUT_MS` | No | `60000` | Maximum SMTP socket inactivity |
 
 If SMTP is unreachable, the process logs a warning and continues to start;
 password-reset, verification, and restore emails will then fail at send time.
 Reset, verification, and restore links are all built from `CLIENT_URL`. The test
 environment does not connect to SMTP. For local development, use a fake SMTP
-inbox such as [Ethereal](https://ethereal.email/create).
+inbox such as [Ethereal](https://ethereal.email/create). Auth email is attempted
+immediately after the outbox write, so keep the SMTP timeouts bounded; a failed
+attempt never fails the auth request.
+The connection timeout covers DNS lookup, TCP connection and TLS negotiation,
+not only the TCP handshake; do not lower it below a few seconds per network
+hop. The defaults (30s / 30s / 60s) tolerate a slow hosted-container handshake.
 
 Two production gotchas:
 
@@ -326,13 +337,24 @@ Two production gotchas:
   `api`, and an API token with sending permission) and an `EMAIL_FROM` on that
   domain. The sandbox credentials are tied to one sandbox inbox, so a token from
   a different inbox/account cannot read messages sent with them.
-- **Queued auth mail needs the worker.** Verification, password-reset, restore,
-  and email-change emails are written to the `Notification` outbox by the API;
-  they are only sent by the `notifications:send` job. That job is run by
-  `node scripts/run-worker.js` on the platform scheduler (every minute), not by
-  the API process. Without that scheduler the rows stay `pending` forever. The
-  verification token expires after `JWT_VERIFY_EMAIL_EXPIRATION_MINUTES`, so a
-  long-stalled outbox also makes the link stale.
+- **Auth mail is sent immediately, with the worker as its retry path.**
+  Verification, password-reset, restore, and email-change emails are first
+  written to the `Notification` outbox. The same request then claims and sends
+  that row right away, so it does not wait for a scheduler tick. If SMTP fails
+  the request still succeeds; the row stays `pending` and the
+  `notifications:send` job retries it with backoff. With
+  `WORKER_INPROCESS_ENABLED=true` (the default), the API process runs that job
+  every minute after it starts listening. If you disable the in-process
+  scheduler, a platform cron must run `node scripts/run-worker.js` every minute;
+  without either trigger a failed immediate attempt stays `pending` until you
+  intervene. The verification token expires after
+  `JWT_VERIFY_EMAIL_EXPIRATION_MINUTES` (60 by default).
+
+Every notification email carries a branded HTML alternative and a plain-text
+fallback. The shared layout is mobile-friendly, uses inline styles and
+presentation tables, and includes the Zim Tourism wordmark. Text-only templates
+published through the notification-template admin receive the same branded
+layout; templates with an `html` body keep their authored HTML.
 
 Run `NODE_ENV=production node scripts/diagnose-email.js` (or
 `yarn diagnose:email` with the same environment) to check SMTP reachability,
@@ -401,8 +423,8 @@ Production notes:
 - Set `STRIPE_SECRET_KEY`/`STRIPE_WEBHOOK_SECRET` or the `PAYNOW_*` credentials
   before accepting payments, and point the provider result URL at the public API
   host. Keep `PAYMENTS_MOCK=false` in production.
-- Run the worker runtime (`node scripts/run-worker.js`) from the platform
-  scheduler after payments are enabled; see
+- Leave the default `WORKER_INPROCESS_ENABLED=true`, or disable it and run
+  `node scripts/run-worker.js` from the platform scheduler every minute; see
   [OPERATIONS.md](./OPERATIONS.md#scheduled-maintenance-jobs).
 - Set `METRICS_ENABLED=true` and a random `METRICS_TOKEN` (≥ 16 chars) only
   when Prometheus is configured to scrape `/metrics`.
