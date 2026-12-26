@@ -1,0 +1,112 @@
+name: Deploy Staging (AWS ECS)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Published immutable release version to deploy to AWS ECS staging (for example v1.0.0-rc.1)'
+        required: true
+        type: string
+      reason:
+        description: 'Staging deployment reason/ticket'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: ecs-staging-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy immutable release to AWS ECS staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment:
+      name: staging
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+
+      - name: Download published release evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::version must be a published semver-like release tag such as v1.0.0-rc.1"
+            exit 1
+          fi
+          mkdir -p deployment-artifacts
+          gh release download "$VERSION" --pattern release-manifest.json --dir deployment-artifacts
+          test -s deployment-artifacts/release-manifest.json
+
+      - name: Configure AWS credentials
+        env:
+          AWS_REGION: ${{ secrets.AWS_REGION }}
+          AWS_ROLE_ARN: ${{ secrets.AWS_STAGING_DEPLOY_ROLE_ARN }}
+          STATIC_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          STATIC_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -n "${STATIC_ACCESS_KEY_ID:-}" ]; then
+            # Fallback for runners without OIDC: long-lived staging keys.
+            echo "::add-mask::$STATIC_ACCESS_KEY_ID"
+            echo "::add-mask::$STATIC_SECRET_ACCESS_KEY"
+            echo "AWS_ACCESS_KEY_ID=$STATIC_ACCESS_KEY_ID" >> "$GITHUB_ENV"
+            echo "AWS_SECRET_ACCESS_KEY=$STATIC_SECRET_ACCESS_KEY" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          if [ -z "${AWS_ROLE_ARN:-}" ]; then
+            echo "::error::set AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY or AWS_STAGING_DEPLOY_ROLE_ARN in the staging environment"
+            exit 1
+          fi
+          # Preferred: exchange the GitHub OIDC token for short-lived STS credentials.
+          TOKEN="$(curl -fsSL -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com" | jq -r '.value')"
+          CREDS="$(aws sts assume-role-with-web-identity \
+            --role-arn "$AWS_ROLE_ARN" \
+            --role-session-name "gha-ecs-staging-${GITHUB_RUN_ID}" \
+            --web-identity-token "$TOKEN" \
+            --duration-seconds 3600 \
+            --region "$AWS_REGION" \
+            --output json)"
+          echo "::add-mask::$(jq -r '.Credentials.AccessKeyId' <<<"$CREDS")"
+          echo "::add-mask::$(jq -r '.Credentials.SecretAccessKey' <<<"$CREDS")"
+          echo "::add-mask::$(jq -r '.Credentials.SessionToken' <<<"$CREDS")"
+          echo "AWS_ACCESS_KEY_ID=$(jq -r '.Credentials.AccessKeyId' <<<"$CREDS")" >> "$GITHUB_ENV"
+          echo "AWS_SECRET_ACCESS_KEY=$(jq -r '.Credentials.SecretAccessKey' <<<"$CREDS")" >> "$GITHUB_ENV"
+          echo "AWS_SESSION_TOKEN=$(jq -r '.Credentials.SessionToken' <<<"$CREDS")" >> "$GITHUB_ENV"
+
+      - name: Trigger ECS staging deploy and verify readiness
+        env:
+          AWS_REGION: ${{ secrets.AWS_REGION }}
+          ECS_CLUSTER: ${{ secrets.ECS_CLUSTER }}
+          ECS_SERVICE: ${{ secrets.ECS_SERVICE }}
+          ECS_TASK_DEFINITION: ${{ secrets.ECS_TASK_DEFINITION }}
+          ECS_WORKER_TASK_DEFINITION: ${{ secrets.ECS_WORKER_TASK_DEFINITION }}
+          ECS_CONTAINER_NAME: api
+          STAGING_BASE_URL: ${{ secrets.STAGING_BASE_URL }}
+          RELEASE_MANIFEST: deployment-artifacts/release-manifest.json
+          RELEASE_VERSION: ${{ inputs.version }}
+          REASON: ${{ inputs.reason }}
+          ECS_DEPLOY_REPORT_PATH: ecs-staging-deploy.json
+        run: |
+          set -euo pipefail
+          echo "Staging deploy reason: ${REASON:-not supplied}"
+          node scripts/ecs-staging-deploy.js
+
+      - name: Upload staging deploy evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ecs-staging-deploy
+          path: ecs-staging-deploy.json
+          retention-days: 90
+          if-no-files-found: warn
