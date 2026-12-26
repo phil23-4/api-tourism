@@ -332,6 +332,11 @@ const envVarsSchema = Joi.object()
       .default(60000)
       .description('timeout for SMTP socket inactivity in milliseconds'),
     EMAIL_FROM: Joi.string().description('the from field in the emails sent by the app'),
+    MAILTRAP_TOKEN: Joi.string()
+      .empty('')
+      .optional()
+      .description('Mailtrap Email API token; when set, the Mailtrap transport is used instead of SMTP'),
+    MAILTRAP_CATEGORY: Joi.string().empty('').optional().description('Mailtrap category label attached to API sends'),
     CLOUD_NAME: Joi.string().description('the cloud storage provider'),
     CLOUD_API_KEY: Joi.string().description('Cloudinary API Key'),
     CLOUD_API_SECRET: Joi.string().description('Cloudinary Secret'),
@@ -591,6 +596,10 @@ module.exports = {
         user: envVars.SMTP_USERNAME,
         pass: envVars.SMTP_PASSWORD,
       },
+    },
+    mailtrap: {
+      token: envVars.MAILTRAP_TOKEN,
+      category: envVars.MAILTRAP_CATEGORY,
     },
     from: envVars.EMAIL_FROM,
   },

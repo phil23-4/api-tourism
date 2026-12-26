@@ -84,7 +84,7 @@ configured `NAME_FILE` that is missing or empty fails startup.
 
 Credentials covered by file loading: `MONGODB_URL`, `MONGODB_ATLAS_URL`,
 `JWT_SECRET`, `MFA_ENCRYPTION_KEY`, `MFA_ENCRYPTION_PREVIOUS_KEYS`,
-`SMTP_PASSWORD`, `CLOUD_API_KEY`, `CLOUD_API_SECRET`, `STRIPE_SECRET_KEY`,
+`SMTP_PASSWORD`, `MAILTRAP_TOKEN`, `CLOUD_API_KEY`, `CLOUD_API_SECRET`, `STRIPE_SECRET_KEY`,
 `STRIPE_WEBHOOK_SECRET`, `PAYNOW_INTEGRATION_ID`, `PAYNOW_INTEGRATION_KEY`,
 `TWILIO_AUTH_TOKEN`, `WHATSAPP_ACCESS_TOKEN`, `METRICS_TOKEN`, and `SENTRY_DSN`.
 Do not put production credentials in a committed `.env`; the reviewed template is
@@ -316,6 +316,17 @@ checklist.
 | `SMTP_CONNECTION_TIMEOUT_MS` | No | `30000` | Maximum time for DNS, connection and TLS negotiation |
 | `SMTP_GREETING_TIMEOUT_MS` | No | `30000` | Maximum wait for the SMTP greeting |
 | `SMTP_SOCKET_TIMEOUT_MS` | No | `60000` | Maximum SMTP socket inactivity |
+| `MAILTRAP_TOKEN` | No | — | Mailtrap Email API token (Sending permission) |
+| `MAILTRAP_CATEGORY` | No | — | Optional label shown per message in the Mailtrap email logs |
+
+Email sending uses the generic SMTP transport by default. An alternative is the
+Mailtrap Email API via the `mailtrap` SDK (`MailtrapTransport`): set
+`MAILTRAP_TOKEN` (from [Mailtrap API
+Tokens](https://mailtrap.io/settings/api-tokens), created with **Sending**
+permission) and the API transport takes over; the SMTP variables above are then
+ignored. `EMAIL_FROM` must be an address on a domain verified in Mailtrap.
+Delivery for every message can be inspected at
+https://mailtrap.io/sending/email_logs.
 
 If SMTP is unreachable, the process logs a warning and continues to start;
 password-reset, verification, and restore emails will then fail at send time.

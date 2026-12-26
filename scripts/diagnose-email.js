@@ -63,6 +63,9 @@ const main = async () => {
   const json = args.includes('--json');
   const sendTestTo = optionValue(args, '--send-test');
   const checks = [];
+  // When MAILTRAP_TOKEN is set the Mailtrap Email API transport is used and the
+  // SMTP settings are bypassed, so SMTP-specific checks do not apply.
+  const usesMailtrapApi = Boolean(config.email.mailtrap && config.email.mailtrap.token);
 
   const record = (name, status, message) => {
     checks.push({ name, status, message });
@@ -79,7 +82,13 @@ const main = async () => {
   }
 
   // 1. Configuration and SMTP reachability.
-  if (!config.email.smtp.host) {
+  if (usesMailtrapApi) {
+    record(
+      'email-transport',
+      'pass',
+      'Mailtrap Email API transport is active (MAILTRAP_TOKEN set); SMTP settings are bypassed'
+    );
+  } else if (!config.email.smtp.host) {
     record('smtp-host', 'fail', 'SMTP_HOST is not set, so queued emails can never be sent');
   } else if (emailService.isCaptureOnlySmtpHost(config.email.smtp.host)) {
     record(
@@ -113,11 +122,19 @@ const main = async () => {
     record('client-url', 'pass', `Verification links use ${config.clientUrl}`);
   }
 
-  try {
-    await emailService.transport.verify();
-    record('smtp-connection', 'pass', 'SMTP connection and authentication succeeded');
-  } catch (error) {
-    record('smtp-connection', 'fail', `SMTP verify failed: ${error.response || error.message}`);
+  if (usesMailtrapApi) {
+    record(
+      'smtp-connection',
+      'warn',
+      'Skipped: the Mailtrap API transport has no SMTP verify step; use --send-test=<address> instead'
+    );
+  } else {
+    try {
+      await emailService.transport.verify();
+      record('smtp-connection', 'pass', 'SMTP connection and authentication succeeded');
+    } catch (error) {
+      record('smtp-connection', 'fail', `SMTP verify failed: ${error.response || error.message}`);
+    }
   }
 
   // 2. Outbox and worker state.

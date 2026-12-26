@@ -1,4 +1,5 @@
 const nodemailer = require('nodemailer');
+const { MailtrapTransport } = require('mailtrap');
 const config = require('../config/config');
 const logger = require('../config/logger');
 const { renderCodeTemplate } = require('./notifications/templateRegistry');
@@ -13,9 +14,18 @@ const isPlaceholderFromAddress = (from) => {
   return placeholderFromPatterns.some((pattern) => pattern.test(address));
 };
 
-const transport = nodemailer.createTransport(config.email.smtp);
+const mailtrap = config.email.mailtrap || {};
+// When MAILTRAP_TOKEN is set the Mailtrap Email API transport is used; otherwise
+// the generic SMTP transport from config.email.smtp is used. The API token is a
+// secret (environment); the category is an ordinary setup value from config.
+const usesMailtrapApi = Boolean(mailtrap.token);
+
+const transport = usesMailtrapApi
+  ? nodemailer.createTransport(MailtrapTransport({ token: mailtrap.token }))
+  : nodemailer.createTransport(config.email.smtp);
+
 /* istanbul ignore next */
-if (config.env !== 'test') {
+if (config.env !== 'test' && !usesMailtrapApi && typeof transport.verify === 'function') {
   transport
     .verify()
     .then(() => logger.info('Connected to email server'))
@@ -25,7 +35,7 @@ if (config.env !== 'test') {
 // A sandbox mailbox accepts and captures messages but never forwards them to
 // the recipient; warn loudly so a capture-only host is not mistaken for a
 // working production mail path.
-if (config.env === 'production' && isCaptureOnlySmtpHost(config.email.smtp.host)) {
+if (config.env === 'production' && !usesMailtrapApi && isCaptureOnlySmtpHost(config.email.smtp.host)) {
   logger.warn(
     'SMTP points at a capture-only Mailtrap sandbox. Messages are accepted but will not reach recipient mailboxes. ' +
       'Use a live SMTP host and a verified sender domain in production.'
@@ -46,6 +56,7 @@ if (config.env === 'production' && isPlaceholderFromAddress(config.email.from)) 
 const sendEmail = async (to, subject, text, html) => {
   const msg = { from: config.email.from, to, subject, text };
   if (html) msg.html = html;
+  if (usesMailtrapApi && mailtrap.category) msg.category = mailtrap.category;
   await transport.sendMail(msg);
 };
 
