@@ -10,12 +10,22 @@ production-readiness review into small, reviewable work items.
   and link the PR in the same change that completes it.
 - Keep PRs focused: one P0 theme per PR where possible.
 
-Last reviewed: 2026-12-25 (OPS-1 through OPS-5 plus VAL-1 validation-kit updates). The remaining checklist is due for a
-full reconciliation in `VAL-3`; work-package implementation evidence is tracked
-in [PRODUCTION_READINESS_REMEDIATION_PLAN.md](./PRODUCTION_READINESS_REMEDIATION_PLAN.md).
+Last reviewed: 2026-12-26 (checkbox reconciliation against the AUTH-1–4,
+DATA-1–2, FIN-1–5, OPS-1–5 and VAL-1 implementation notes). Staging/operator
+evidence and the open product items below remain; the formal `VAL-3` go/no-go
+decision is still pending. Work-package implementation evidence is tracked in
+[PRODUCTION_READINESS_REMEDIATION_PLAN.md](./PRODUCTION_READINESS_REMEDIATION_PLAN.md).
 
 ## Progress log
 
+- **2026-12-26 — checklist reconciliation:** re-checked the written items
+  against current code, tests and the work-package implementation notes.
+  Marked done: multer 2.x, admin MFA + login lockout, shared rate-limit state
+  (Mongo-backed), global API quota/429 documentation, proxy and Express
+  timeouts, transactional cascades, the combined admin MFA/session item, and
+  the Mongo-backed worker runtime. Recorded partial evidence for migrations,
+  data protection, load/DR and SDK/contracts. Staging/operator evidence and the
+  remaining P0–P3 items are still open.
 - **2026-12-25 — VAL-1:** reviewed 34-check staging acceptance matrix across
   auth, data, Stripe, Paynow, messaging, and operations; guarded live staging
   probe for health/readiness/headers/public read/metrics/all 12 scheduler
@@ -190,9 +200,8 @@ migration.
       date-library migration remains optional follow-up work.
 - [ ] Replace deprecated `xss-clean` with a maintained sanitizer or rely on
       output encoding plus a strict CSP (deferred; not audit-flagged).
-- [ ] Follow-up from the image scan: upgrade `multer` 1.4.5-lts.2 to 2.x. Trivy
-      reports multiple high-severity DoS advisories fixed in 2.x; the current
-      audit gate does not surface them.
+- [x] Upgrade `multer` from 1.4.5-lts.2 to 2.x (`package.json` now uses 2.5.0)
+      to remove the DoS advisories the audit gate did not surface.
 - [x] Make `yarn audit:prod` a blocking CI gate for production critical/high
       advisories.
 - [x] Add Dependabot for weekly dependency PRs.
@@ -220,7 +229,10 @@ until 2027-03-31 and are not on the HTTP request path.
 - [~] Add `JWT_ISSUER`/`JWT_AUDIENCE` to the production template and verify
       them in staging. The optional values are now in the reviewed template;
       staging verification is still pending.
-- [ ] Add an admin MFA and per-account login-lockout design.
+- [x] Add admin MFA and per-account login-lockout semantics. TOTP MFA and
+      recovery codes are enforced for admins in production, and persistent
+      account/IP backoff covers login, MFA, reset and resend attempts; see
+      [AUTH_4_IMPLEMENTATION.md](./AUTH_4_IMPLEMENTATION.md).
 
 **Acceptance:** a production process with a short/default `JWT_SECRET`, an
 invalid `CORS_ORIGINS`, or a negative `TRUST_PROXY` fails fast with a clear
@@ -250,10 +262,16 @@ repository.
 - [x] Key upload limits by authenticated user, falling back to IP.
 - [x] Return the API's JSON error envelope for `429` responses.
 - [x] Keep all limiters disabled outside production.
-- [ ] Move rate-limit state to Redis so limits are shared across PM2 workers
-      and containers.
-- [ ] Add a global per-IP/per-key API quota and document 429 client behaviour.
-- [ ] Add request timeouts and body-size limits at the proxy and in Express.
+- [x] Share rate-limit state across PM2 workers and containers. Implemented
+      with the shared MongoDB `RateLimitCounter` store; Redis for distributed
+      state remains P3 platform hardening.
+- [x] Add a global per-IP/per-key API quota and document 429 client behaviour.
+      `/v1` and authenticated routes have 600-request/15-minute quotas, and
+      [API.md](./API.md) documents the `429 RATE_LIMITED`/`Retry-After`
+      contract.
+- [x] Add request timeouts and body-size limits at the proxy and in Express:
+      `src/utils/httpServer.js`, `HTTP_BODY_LIMIT` and
+      `deploy/reverse-proxy-limits.example.nginx.conf`.
 
 **Acceptance:** upload routes are limited independently of read routes; a failed
 `GET /v1/tours` never consumes an upload quota; multi-instance deployments use a
@@ -271,8 +289,11 @@ shared store before launch.
 - [x] Add integration tests for missing targets, new records, and last-review
       deletion.
 - [ ] Add a scheduled rating-cache reconciliation job.
-- [ ] Use MongoDB transactions (replica set) for cascades before introducing
-      financial records.
+- [x] Use MongoDB transactions (replica set) for cascades and financial
+      records. Restore/purge, booking, payment, payout, invoice and gift-card
+      paths use `withTransaction`; see
+      [DATA_1_IMPLEMENTATION.md](./DATA_1_IMPLEMENTATION.md) and
+      [FIN_1_IMPLEMENTATION.md](./FIN_1_IMPLEMENTATION.md).
 
 **Acceptance:** orphan reviews are impossible through the HTTP API; unrated
 content reports `0` with `ratingsQuantity: 0`; deleting the last review leaves
@@ -353,8 +374,9 @@ until the staging baseline and restore-drill result are attached.
 - [~] Publish a static OpenAPI document at `/v1/openapi.json` and generate
       TypeScript schema types in `sdk/`; a full generated client wrapper is still
       open.
-- [x] Add `Idempotency-Key` support (wired to review creation and reusable for
-      future booking/payment POSTs).
+- [x] Add `Idempotency-Key` support. Actor-scoped keys now cover review,
+      booking, payment, refund, payout and export creation; see
+      [DATA_2_IMPLEMENTATION.md](./DATA_2_IMPLEMENTATION.md).
 - [x] Fix the unusable root profile routes and the flat `POST /v1/reviews` path.
 - [ ] Add cursor pagination for large collections.
 
@@ -372,8 +394,9 @@ All of these must be true before calling the API production-ready:
 - [ ] Staging smoke test: login, refresh, verified-email flow, one read, one
       protected write, one upload, one soft delete + restore.
 - [ ] Production backup taken and a restore drill completed.
-- [ ] Secrets rotated from every example/default value; `.env` is not in the
-      image.
+- [~] Secrets rotated from every example/default value; `.env` is not in the
+      image. `.dockerignore` excludes `.env` and `.env.*`, so the build context
+      does not contain them; rotation of live values is still pending.
 - [ ] `/ready` alerting and on-call ownership are live.
 - [ ] Rollback path tested for the current image and the last migration.
 - [ ] Load test at 2× expected launch traffic.
@@ -411,6 +434,7 @@ All of these must be true before calling the API production-ready:
       cancellation, refund, and review requests.
 - [x] Outbox/worker retries with dead-letter handling and stale-lock recovery.
 - [x] Notification preferences, opt-outs, and signed unsubscribe links.
+- [ ] Verify live Twilio/Meta sends and approved WhatsApp templates in staging.
 
 ### P1-04 — Money and locale correctness
 
@@ -429,9 +453,11 @@ All of these must be true before calling the API production-ready:
 - [ ] Guide/operator verification: licence, languages, specialties,
       availability, and ratings.
 - [ ] Favourites/wishlists, itineraries, and recently viewed.
-- [~] Admin MFA, session listing/revocation, and refresh-token reuse detection.
-      Session listing/revocation (self-service and admin) and refresh-token
-      reuse detection are implemented; admin MFA remains open.
+- [x] Admin MFA, session listing/revocation, and refresh-token reuse detection.
+      Sessions and reuse detection are in
+      [AUTH_2_IMPLEMENTATION.md](./AUTH_2_IMPLEMENTATION.md); admin MFA and
+      account-abuse backoff are in
+      [AUTH_4_IMPLEMENTATION.md](./AUTH_4_IMPLEMENTATION.md).
 - [x] Audit events for auth and admin actions, not only content lifecycle.
 
 ## P3 — Platform and scale
@@ -439,13 +465,26 @@ All of these must be true before calling the API production-ready:
 - [ ] API keys/OAuth client credentials, scopes, quotas, and per-key usage
       dashboards for partners.
 - [ ] Signed outbound webhooks with retries and an event log.
-- [ ] Redis for distributed rate limits, cache, and sessions.
-- [ ] BullMQ (or equivalent) for purge/reconcile/email/webhook jobs.
-- [ ] Migrations framework and a schema-change runbook.
-- [ ] Data export/DSAR, consent records, and retention policy aligned with
-      Zimbabwe's Cyber and Data Protection Act.
-- [ ] Load/soak testing, capacity plan, and disaster-recovery runbook.
-- [ ] OpenAPI-generated SDK and contract tests for external consumers.
+- [ ] Redis for distributed rate limits, cache, and sessions. Limiter state is
+      already shared via MongoDB; Redis remains optional platform hardening.
+- [x] BullMQ (or equivalent) for purge/reconcile/email/webhook jobs. The
+      Mongo-backed single worker runtime in
+      [ADR 0002](./adr/0002-worker-runtime.md) provides leases, fencing,
+      retries and job accounting; no Redis/BullMQ broker is used.
+- [~] Migrations framework and a schema-change runbook. `yarn migrate:indexes`,
+      `migrate:refunds` and `migrate:fin4` are one-off scripts with a deployment
+      checklist in [OPERATIONS.md](./OPERATIONS.md); no migration framework
+      exists yet.
+- [~] Data export/DSAR, consent records, and retention policy aligned with
+      Zimbabwe's Cyber and Data Protection Act. Soft-delete, audit, export and
+      webhook retention windows are configurable, but there is no DSAR/consent
+      implementation or legal-alignment review yet.
+- [~] Load/soak testing, capacity plan, and disaster-recovery runbook. The k6
+      load harness and the backup/DR runbook exist; soak results, a capacity
+      plan and the pre-launch load evidence are still missing.
+- [~] OpenAPI-generated SDK and contract tests for external consumers.
+      Generated schema types and an OpenAPI artifact test exist; the generated
+      client wrapper and an external-consumer contract suite remain open.
 
 ## Explicitly deferred
 
