@@ -69,6 +69,16 @@ describe('email.service links', () => {
 });
 
 describe('email.service delivery safeguards', () => {
+  test('passes the bounded SMTP timeouts to the transport', () => {
+    expect(nodemailer.createTransport).toHaveBeenCalledWith(
+      expect.objectContaining({
+        connectionTimeout: config.email.smtp.connectionTimeout,
+        greetingTimeout: config.email.smtp.greetingTimeout,
+        socketTimeout: config.email.smtp.socketTimeout,
+      })
+    );
+  });
+
   test('detects the capture-only Mailtrap sandbox host', () => {
     expect(emailService.isCaptureOnlySmtpHost('sandbox.smtp.mailtrap.io')).toBe(true);
     expect(emailService.isCaptureOnlySmtpHost('live.smtp.mailtrap.io')).toBe(false);

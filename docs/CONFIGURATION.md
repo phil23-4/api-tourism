@@ -313,9 +313,9 @@ checklist.
 | `SMTP_USERNAME` | For email features | — | SMTP username |
 | `SMTP_PASSWORD` | For email features | — | SMTP password |
 | `EMAIL_FROM` | For email features | — | `From` address on outgoing mail |
-| `SMTP_CONNECTION_TIMEOUT_MS` | No | `10000` | Maximum time to open an SMTP connection |
-| `SMTP_GREETING_TIMEOUT_MS` | No | `10000` | Maximum wait for the SMTP greeting |
-| `SMTP_SOCKET_TIMEOUT_MS` | No | `30000` | Maximum SMTP socket inactivity |
+| `SMTP_CONNECTION_TIMEOUT_MS` | No | `30000` | Maximum time for DNS, connection and TLS negotiation |
+| `SMTP_GREETING_TIMEOUT_MS` | No | `30000` | Maximum wait for the SMTP greeting |
+| `SMTP_SOCKET_TIMEOUT_MS` | No | `60000` | Maximum SMTP socket inactivity |
 
 If SMTP is unreachable, the process logs a warning and continues to start;
 password-reset, verification, and restore emails will then fail at send time.
@@ -324,6 +324,9 @@ environment does not connect to SMTP. For local development, use a fake SMTP
 inbox such as [Ethereal](https://ethereal.email/create). Auth email is attempted
 immediately after the outbox write, so keep the SMTP timeouts bounded; a failed
 attempt never fails the auth request.
+The connection timeout covers DNS lookup, TCP connection and TLS negotiation,
+not only the TCP handshake; do not lower it below a few seconds per network
+hop. The defaults (30s / 30s / 60s) tolerate a slow hosted-container handshake.
 
 Two production gotchas:
 

@@ -815,7 +815,9 @@ arriving, check these in order:
    attempt stays `pending` until retries are exhausted (then `failed`; use
    `POST /v1/admin/notification-outbox/:id/retry` after fixing SMTP). The SMTP
    connect/greeting/socket timeouts are bounded by `SMTP_CONNECTION_TIMEOUT_MS`,
-   `SMTP_GREETING_TIMEOUT_MS`, and `SMTP_SOCKET_TIMEOUT_MS`.
+   `SMTP_GREETING_TIMEOUT_MS`, and `SMTP_SOCKET_TIMEOUT_MS`. The connection
+   timeout includes DNS resolution and TLS negotiation; lowering it below the
+   30s defaults can make auth mail fail on slower container networks.
 3. **The retry worker runs.** With the default
    `WORKER_INPROCESS_ENABLED=true`, the API process starts the same worker
    runtime in-process and runs `notifications:send` every minute. If you set

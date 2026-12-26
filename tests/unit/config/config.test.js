@@ -42,7 +42,7 @@ describe('production config validation', () => {
     expect(result.status).toBe(0);
     const config = readConfig(result);
     expect(config.verifyEmailExpirationMinutes).toBe(60);
-    expect(config.smtp).toEqual({ connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 30000 });
+    expect(config.smtp).toEqual({ connectionTimeout: 30000, greetingTimeout: 30000, socketTimeout: 60000 });
   });
 
   test('rejects a short JWT secret', () => {
