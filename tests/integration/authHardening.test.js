@@ -2,17 +2,20 @@
 const request = require('supertest');
 const httpStatus = require('http-status');
 const bcrypt = require('bcryptjs');
+const moment = require('moment');
 const app = require('../../src/app');
 const config = require('../../src/config/config');
 const setupTestDB = require('../utils/setupTestDB');
-const { AuthThrottle, JobLock, Notification, SecurityPolicy, User } = require('../../src/models');
+const { AuthThrottle, JobLock, Notification, SecurityPolicy, Token, User } = require('../../src/models');
 const {
   authAbuseService,
   notificationService,
   securityPolicyService,
   softDeleteService,
+  tokenService,
   userService,
 } = require('../../src/services');
+const { tokenTypes } = require('../../src/config/tokens');
 const emailService = require('../../src/services/email.service');
 const { MongoRateLimitStore } = require('../../src/utils/mongoRateLimitStore');
 const { hotp } = require('../../src/utils/mfa');
@@ -166,6 +169,56 @@ describe('Auth hardening controls', () => {
     expect(result).toMatchObject({ sent: 1, processed: 1 });
     expect((await Notification.findById(notification._id)).status).toBe('sent');
     expect(sendEmail).toHaveBeenCalledTimes(2);
+  });
+
+  test('the outbox skips auth links whose token has already expired', async () => {
+    await insertUsers([userOne]);
+    const sendEmail = jest.spyOn(emailService, 'sendEmail').mockResolvedValue();
+    const expires = moment().subtract(1, 'minute');
+    const token = tokenService.generateToken(userOne._id, expires, tokenTypes.VERIFY_EMAIL);
+    await tokenService.saveToken(token, userOne._id, expires, tokenTypes.VERIFY_EMAIL);
+    const notification = await Notification.create({
+      type: 'auth.verify_email',
+      channel: 'email',
+      recipient: userOne.email,
+      template: 'auth.verify_email',
+      payload: { token },
+      dedupeKey: 'test:expired-auth-link',
+      respectPreferences: false,
+      user: userOne._id,
+    });
+
+    const result = await notificationService.processPending();
+
+    expect(result).toMatchObject({ sent: 0, skipped: 1 });
+    expect(sendEmail).not.toHaveBeenCalled();
+    const skipped = await Notification.findById(notification._id);
+    expect(skipped.status).toBe('skipped');
+    expect(skipped.lastError).toContain('expired or no longer valid');
+  });
+
+  test('the outbox skips auth links whose single-use token was already consumed', async () => {
+    await insertUsers([userOne]);
+    const sendEmail = jest.spyOn(emailService, 'sendEmail').mockResolvedValue();
+    const user = await User.findById(userOne._id);
+    const token = await tokenService.generateVerifyEmailToken(user);
+    await Token.deleteMany({ user: userOne._id, type: tokenTypes.VERIFY_EMAIL });
+    const notification = await Notification.create({
+      type: 'auth.verify_email',
+      channel: 'email',
+      recipient: userOne.email,
+      template: 'auth.verify_email',
+      payload: { token },
+      dedupeKey: 'test:consumed-auth-link',
+      respectPreferences: false,
+      user: userOne._id,
+    });
+
+    const result = await notificationService.processPending();
+
+    expect(result).toMatchObject({ sent: 0, skipped: 1 });
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect((await Notification.findById(notification._id)).status).toBe('skipped');
   });
 
   test('MFA failures persist across new challenges and a successful re-enrollment clears them', async () => {

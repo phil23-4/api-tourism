@@ -85,6 +85,26 @@ const verifyToken = async (token, type) => {
 };
 
 /**
+ * Find the active single-use token row for a signed, unexpired token. Unlike
+ * verifyToken this returns null for a missing, expired, wrong-type, or
+ * already-consumed token instead of throwing, so delivery workers can drop
+ * stale links before sending them. Database errors still propagate.
+ * @param {string} token
+ * @param {string} type
+ * @returns {Promise<Token|null>}
+ */
+const findUsableToken = async (token, type) => {
+  if (!token || !type) return null;
+  let payload;
+  try {
+    payload = jwt.verify(token, config.jwt.secret, getVerifyOptions());
+  } catch (error) {
+    return null;
+  }
+  return Token.findOne({ token, type, user: payload.sub, blacklisted: false });
+};
+
+/**
  * Return true when a token was issued for the user's current password.
  * Legacy tokens without a pwdAt claim are allowed through; they are still
  * subject to the refresh-token deletion that happens on password change.
@@ -400,6 +420,7 @@ module.exports = {
   generateToken,
   saveToken,
   verifyToken,
+  findUsableToken,
   isTokenPasswordCurrent,
   verifyRefreshToken,
   findRefreshSession,

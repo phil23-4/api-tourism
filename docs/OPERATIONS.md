@@ -806,6 +806,10 @@ arriving, check these in order:
    reached the delivery attempt. Inspect
    `GET /v1/admin/notification-outbox?type=auth.verify_email` for `status`,
    `attempts`, `lastError`, and `nextAttemptAt`.
+   Rows whose embedded token is expired, consumed, or otherwise no longer
+   usable are marked `skipped` with
+   `lastError: Auth link is expired or no longer valid`; they are never
+   delivered. Request a fresh link after upgrading.
 2. **SMTP accepts the message.** Verify the host/port/credentials
    (`transport.verify` runs at startup and logs a warning on failure). A failed
    attempt stays `pending` until retries are exhausted (then `failed`; use

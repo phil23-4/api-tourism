@@ -6,7 +6,9 @@ const config = require('../config/config');
 const logger = require('../config/logger');
 const ApiError = require('../utils/ApiError');
 const { assertLeaseWritable } = require('../utils/jobLeaseContext');
+const { tokenTypes } = require('../config/tokens');
 const emailService = require('./email.service');
+const tokenService = require('./token.service');
 const smsProvider = require('./notifications/sms.provider');
 const whatsappProvider = require('./notifications/whatsapp.provider');
 const templateResolver = require('./notifications/templateResolver');
@@ -17,6 +19,16 @@ const PREFERENCE_BY_TYPE = {
   'booking.reminder': 'reminders',
   'booking.review_request': 'reviewRequests',
   announcement: 'marketing',
+};
+// Auth emails carry a single-use link. Check the same token row the consuming
+// endpoint will require immediately before delivery so a late retry or an old
+// outbox backlog cannot send a link that is already dead.
+const AUTH_TOKEN_TYPE_BY_TEMPLATE = {
+  'auth.verify_email': tokenTypes.VERIFY_EMAIL,
+  'auth.password_reset': tokenTypes.RESET_PASSWORD,
+  'auth.account_exists': tokenTypes.RESET_PASSWORD,
+  'auth.account_restore': tokenTypes.RESTORE_ACCOUNT,
+  'auth.email_change_verification': tokenTypes.EMAIL_CHANGE,
 };
 const DEFAULT_PREFERENCES = {
   bookingUpdates: true,
@@ -475,6 +487,19 @@ const claimNext = (lockId) =>
  */
 const deliverClaimedNotification = async (notification, lockId) => {
   try {
+    const authTokenType = AUTH_TOKEN_TYPE_BY_TEMPLATE[notification.template || notification.type];
+    if (authTokenType) {
+      const token = notification.payload && notification.payload.token;
+      const tokenDoc = await tokenService.findUsableToken(token, authTokenType);
+      if (!tokenDoc || (notification.user && String(tokenDoc.user) !== String(notification.user))) {
+        await Notification.updateOne(
+          { _id: notification._id, status: 'processing', lockId },
+          { $set: { status: 'skipped', lockedAt: null, lockId: null, lastError: 'Auth link is expired or no longer valid' } }
+        );
+        return 'skipped';
+      }
+    }
+
     if (
       notification.respectPreferences !== false &&
       notification.user &&
