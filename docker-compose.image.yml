@@ -1,0 +1,9 @@
+# Pins the deployed container to the released image digest. It is combined after
+# the base and production overlays when a prebuilt image is used instead of a
+# local build:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.image.yml ...
+# IMAGE_REF must be a digest-pinned reference, for example
+#   ghcr.io/phil23-4/api-tourism@sha256:<64 hex>
+services:
+  node-app:
+    image: ${IMAGE_REF:?IMAGE_REF must be the released digest-pinned image reference}
