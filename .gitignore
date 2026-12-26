@@ -14,6 +14,11 @@ yarn-error.log
 # Code coverage
 coverage
 
+# AWS CDK infra build output
+infra/cdk.out/
+infra/dist/
+infra/cdk.context.json
+
 # public file uploads
 src/public/assets/*
 src/update.code.js
