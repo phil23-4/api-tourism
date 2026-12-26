@@ -317,19 +317,19 @@ const envVarsSchema = Joi.object()
       .integer()
       .min(100)
       .max(120000)
-      .default(10000)
+      .default(30000)
       .description('timeout for opening an SMTP connection in milliseconds'),
     SMTP_GREETING_TIMEOUT_MS: Joi.number()
       .integer()
       .min(100)
       .max(120000)
-      .default(10000)
+      .default(30000)
       .description('timeout for the SMTP greeting in milliseconds'),
     SMTP_SOCKET_TIMEOUT_MS: Joi.number()
       .integer()
       .min(100)
       .max(300000)
-      .default(30000)
+      .default(60000)
       .description('timeout for SMTP socket inactivity in milliseconds'),
     EMAIL_FROM: Joi.string().description('the from field in the emails sent by the app'),
     CLOUD_NAME: Joi.string().description('the cloud storage provider'),
