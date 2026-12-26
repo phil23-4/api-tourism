@@ -1,0 +1,15 @@
+{
+  "app": "npx ts-node --prefer-ts-exts bin/staging.ts",
+  "watch": {
+    "include": ["**"],
+    "exclude": ["README.md", "cdk*.json", "**/*.d.ts", "**/*.js", "tsconfig.json", "package*.json", "node_modules", "dist"]
+  },
+  "context": {
+    "appName": "zim-tourism",
+    "environmentName": "staging",
+    "account": "341907317944",
+    "region": "af-south-1",
+    "@aws-cdk/aws-logs:defaultLogGroupRetentionDays": 30,
+    "@aws-cdk/core:enablePartitionLiterals": true
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "name": "zim-tourism-infra",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AWS CDK app that provisions the zim-tourism AWS staging environment (ECS Fargate, ADR 0001 topology)",
+  "bin": {
+    "staging": "bin/staging.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "synth": "cdk synth",
+    "diff": "cdk diff",
+    "deploy": "cdk deploy",
+    "destroy": "cdk destroy",
+    "seed-secrets": "node scripts/seed-secrets.js"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "aws-cdk": "^2.170.0",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.6.3"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "^2.170.0",
+    "constructs": "^10.4.2"
+  }
+}
