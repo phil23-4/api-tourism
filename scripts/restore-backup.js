@@ -3,6 +3,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
+const mongoose = require('mongoose');
 const { loadRuntimeSecrets } = require('../src/config/runtimeSecrets');
 const { sha256File, decryptBackupFile } = require('../src/utils/backupCrypto');
 
@@ -119,13 +120,15 @@ const run = async () => {
     };
 
     if (process.env.RESTORE_DRILL_KEEP !== 'true') {
-      const drop = spawnSync('mongosh', [targetUrl, '--quiet', '--eval', 'db.dropDatabase()'], {
-        encoding: 'utf8',
-        maxBuffer: 16 * 1024 * 1024,
-      });
-      if (drop.error) throw new Error(`Unable to run mongosh: ${drop.error.message}`);
-      if (drop.status !== 0) throw new Error(`Unable to drop restore drill database: ${(drop.stderr || '').trim()}`);
-      result.dropped = true;
+      const dropConnection = await mongoose.createConnection(targetUrl, { serverSelectionTimeoutMS: 10000 }).asPromise();
+      try {
+        await dropConnection.dropDatabase();
+        result.dropped = true;
+      } catch (dropError) {
+        throw new Error(`Unable to drop restore drill database: ${dropError.message}`);
+      } finally {
+        await dropConnection.close().catch(() => {});
+      }
     }
     console.log(JSON.stringify(result, null, 2));
   } catch (error) {
