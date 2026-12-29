@@ -421,7 +421,14 @@ export class StagingStack extends cdk.Stack {
     );
     githubDeployRole.addToPolicy(
       new iam.PolicyStatement({
-        actions: ['ecs:DescribeTaskDefinition', 'ecs:RegisterTaskDefinition', 'ecs:TagResource'],
+        // DescribeTaskDefinition is not resource-scoped by ECS when called by family.
+        actions: ['ecs:DescribeTaskDefinition'],
+        resources: ['*'],
+      })
+    );
+    githubDeployRole.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ['ecs:RegisterTaskDefinition', 'ecs:TagResource'],
         resources: taskDefinitionFamilies.flatMap((arn) => [arn, `${arn}:*`]),
       })
     );
