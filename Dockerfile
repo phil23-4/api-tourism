@@ -28,7 +28,13 @@ RUN yarn install --frozen-lockfile --production --ignore-scripts
 
 # Runtime image: no npm/Yarn, no caches, no devDependencies.
 FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS runtime
-RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
+# MongoDB Database Tools (mongodump/mongorestore) are needed by the backup and
+# restore scripts that run inside the worker/backup ECS task.
+RUN set -eux; \
+    ALPINE_VERSION="$(cut -d. -f1,2 /etc/alpine-release)"; \
+    grep -q '/community' /etc/apk/repositories || echo "https://dl-cdn.alpinelinux.org/alpine/v${ALPINE_VERSION}/community" >> /etc/apk/repositories; \
+    apk add --no-cache mongodb-tools; \
+    rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 
 RUN mkdir -p /usr/src/zim-tourism-app && chown node:node /usr/src/zim-tourism-app
 
