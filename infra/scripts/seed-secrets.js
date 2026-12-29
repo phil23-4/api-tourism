@@ -11,7 +11,7 @@
  * Usage:
  *   node scripts/seed-secrets.js --env-file .env.staging \
  *     [--secret-id zim-tourism-staging/runtime] \
- *     [--region af-south-1] [--profile zim-tourism] \
+ *     [--region eu-north-1] [--profile zim-tourism] \
  *     [--ghcr-user <github-user> --ghcr-token <read:packages token>]
  */
 /* eslint-disable no-console, security/detect-non-literal-fs-filename */

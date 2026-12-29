@@ -5,6 +5,8 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawnSync } = require('child_process');
 const mongoose = require('mongoose');
+const { S3Client } = require('@aws-sdk/client-s3');
+const { Upload } = require('@aws-sdk/lib-storage');
 const { loadRuntimeSecrets } = require('../src/config/runtimeSecrets');
 const { sha256File, encryptBackupFile } = require('../src/utils/backupCrypto');
 const JobHeartbeat = require('../src/models/jobHeartbeat.model');
@@ -22,6 +24,41 @@ const databaseName = (uri) => {
 };
 
 const format = (value) => value.toISOString().replace(/[-:.]/g, '');
+
+const isS3Uri = (value) => typeof value === 'string' && value.startsWith('s3://');
+
+const parseS3Uri = (uri) => {
+  const value = String(uri || '');
+  if (!value.startsWith('s3://')) throw new Error('Invalid S3 URI; expected s3://bucket/prefix');
+  const rest = value.slice('s3://'.length);
+  const slashIndex = rest.indexOf('/');
+  const bucket = slashIndex === -1 ? rest : rest.slice(0, slashIndex);
+  const rawPrefix = slashIndex === -1 ? '' : rest.slice(slashIndex + 1);
+  if (!bucket || /\s/.test(bucket)) throw new Error('Invalid S3 URI; expected s3://bucket/prefix');
+  return { bucket, prefix: rawPrefix.replace(/^\/+/, '').replace(/\/+$/, '') };
+};
+
+const resolveOutputTarget = (raw) => {
+  if (isS3Uri(raw)) {
+    const { bucket, prefix } = parseS3Uri(raw);
+    return { type: 's3', bucket, prefix, destination: raw.replace(/\/+$/, '') };
+  }
+  return { type: 'filesystem', path: path.resolve(raw) };
+};
+
+const uploadFileToS3 = async ({ client, bucket, key, filePath, contentType }) => {
+  const upload = new Upload({
+    client,
+    params: {
+      Bucket: bucket,
+      Key: key,
+      Body: fs.createReadStream(filePath),
+      ContentType: contentType,
+      ServerSideEncryption: 'AES256',
+    },
+  });
+  await upload.done();
+};
 
 const recordBackupHeartbeat = async ({ status, summary, error = null }) => {
   const statusUrl = process.env.BACKUP_STATUS_MONGODB_URL || process.env.MONGODB_URL;
@@ -82,10 +119,20 @@ const run = async () => {
     throw new Error('BACKUP_MONGODB_URL must use a dedicated backup-reader credential, not the application MONGODB_URL');
   }
 
-  const resolvedOutputDir = path.resolve(outputDir);
-  const repoRoot = path.resolve(__dirname, '..');
-  if (resolvedOutputDir === repoRoot || resolvedOutputDir.startsWith(`${repoRoot}${path.sep}`)) {
-    throw new Error('BACKUP_OUTPUT_DIR must be outside the repository');
+  const outputTarget = resolveOutputTarget(outputDir);
+  let resolvedOutputDir;
+  let s3Output = null;
+  if (outputTarget.type === 'filesystem') {
+    resolvedOutputDir = outputTarget.path;
+    const repoRoot = path.resolve(__dirname, '..');
+    if (resolvedOutputDir === repoRoot || resolvedOutputDir.startsWith(`${repoRoot}${path.sep}`)) {
+      throw new Error('BACKUP_OUTPUT_DIR must be outside the repository');
+    }
+  } else {
+    // S3 output stages files locally in the ephemeral task filesystem and
+    // uploads the encrypted archive + manifest before the heartbeat is written.
+    s3Output = outputTarget;
+    resolvedOutputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'zim-tourism-backup-output-'));
   }
 
   const sourceDatabase = databaseName(sourceUrl);
@@ -96,6 +143,7 @@ const run = async () => {
   const ciphertextPath = path.join(resolvedOutputDir, `${backupId}.archive.gz.enc`);
   const manifestPath = path.join(resolvedOutputDir, `${backupId}.manifest.json`);
   let heartbeatRecorded = true;
+  let uploadedKeys = [];
 
   try {
     fs.mkdirSync(resolvedOutputDir, { recursive: true });
@@ -126,12 +174,36 @@ const run = async () => {
       ciphertext: { file: path.basename(ciphertextPath), sha256: ciphertextSha256, bytes: ciphertextBytes },
       encryption: { ...cryptoInfo, keyId: process.env.BACKUP_ENCRYPTION_KEY_ID || 'v1' },
       retentionDays: Number(process.env.BACKUP_RETENTION_DAYS || 35),
-      destination: process.env.BACKUP_DESTINATION || 'mounted-offsite-backup-store',
+      destination: process.env.BACKUP_DESTINATION || (s3Output ? s3Output.destination : 'mounted-offsite-backup-store'),
       tool: 'mongodump',
     };
     const manifestTmp = `${manifestPath}.tmp`;
     fs.writeFileSync(manifestTmp, `${JSON.stringify(manifest, null, 2)}\n`, { mode: 0o600 });
     fs.renameSync(manifestTmp, manifestPath);
+
+    if (s3Output) {
+      const region = process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION;
+      if (!region) throw new Error('AWS_REGION is required when BACKUP_OUTPUT_DIR is an S3 URI');
+      const client = new S3Client({ region });
+      const keyFor = (fileName) => (s3Output.prefix ? `${s3Output.prefix}/${fileName}` : fileName);
+      const ciphertextKey = keyFor(path.basename(ciphertextPath));
+      const manifestKey = keyFor(path.basename(manifestPath));
+      await uploadFileToS3({
+        client,
+        bucket: s3Output.bucket,
+        key: ciphertextKey,
+        filePath: ciphertextPath,
+        contentType: 'application/octet-stream',
+      });
+      await uploadFileToS3({
+        client,
+        bucket: s3Output.bucket,
+        key: manifestKey,
+        filePath: manifestPath,
+        contentType: 'application/json',
+      });
+      uploadedKeys = [ciphertextKey, manifestKey];
+    }
 
     const summary = {
       backupId,
@@ -142,6 +214,7 @@ const run = async () => {
       ciphertextSha256,
       plaintextBytes,
       durationMs: completedAt.getTime() - startedAt.getTime(),
+      ...(s3Output ? { uploadedTo: s3Output.destination, uploadedKeys } : {}),
     };
     heartbeatRecorded = await recordBackupHeartbeat({ status: 'succeeded', summary });
     if (!heartbeatRecorded) process.exitCode = 1;
@@ -154,10 +227,15 @@ const run = async () => {
     throw error;
   } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });
+    if (s3Output) fs.rmSync(resolvedOutputDir, { recursive: true, force: true });
   }
 };
 
-run().catch((error) => {
-  console.error(`MongoDB backup failed: ${error.message}`);
-  process.exit(1);
-});
+module.exports = { isS3Uri, parseS3Uri, resolveOutputTarget };
+
+if (require.main === module) {
+  run().catch((error) => {
+    console.error(`MongoDB backup failed: ${error.message}`);
+    process.exit(1);
+  });
+}

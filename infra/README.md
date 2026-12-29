@@ -31,7 +31,7 @@ CloudFormation template.
 ## Prerequisites
 
 - AWS CLI with credentials for the target account (the project uses the
-  `zim-tourism` profile in `af-south-1`).
+  `zim-tourism` profile in `eu-north-1`).
 - Node 26 (already required by the app).
 - A MongoDB Atlas M10-class cluster with continuous backup/PITR in the same
   region, and a least-privilege app user. Atlas is billed separately and is
@@ -45,7 +45,7 @@ CloudFormation template.
 ## Deploy
 
 `account` and `region` resolve in this order: `-c account` / `-c region` (CLI), then
-[cdk.json](./cdk.json) context (defaults `341907317944` / `af-south-1`), then the
+[cdk.json](./cdk.json) context (defaults `341907317944` / `eu-north-1`), then the
 environment (`CDK_DEFAULT_ACCOUNT`/`CDK_DEFAULT_REGION`, `AWS_REGION`), then the active
 AWS profile in `~/.aws/config` (`AWS_PROFILE`, defaulting to `zim-tourism`).
 
@@ -54,7 +54,7 @@ cd infra
 npm install                        # or: yarn install
 
 # one-time per account/region
-npx cdk bootstrap aws://341907317944/af-south-1
+npx cdk bootstrap aws://341907317944/eu-north-1
 
 # create the environment
 AWS_PROFILE=zim-tourism npx cdk deploy \
@@ -66,8 +66,13 @@ Pass `-c account=<id>` to override the resolved account explicitly. Use
 `-c certificateArn=arn:aws:acm:...` instead of `-c hostedZoneId` to attach an
 existing certificate. Other useful context values (`natGateways`,
 `initialDesiredCount`, `imageReference`, `privateRegistry`, `clientUrl`,
-`corsOrigins`, `otelEndpoint`, `backupRetentionDays`) are documented in
-[lib/config.ts](./lib/config.ts) and default to sensible staging values.
+`corsOrigins`, `otelEndpoint`, `backupRetentionDays`, `schedulesEnabled`,
+`emailFrom`, `mailtrapCategory`, `cloudName`, `cloudProject`,
+`stripeCaptureMethod`, `stripeSupportedCurrencies`, `paynowSupportedCurrencies`) are documented in
+[lib/config.ts](./lib/config.ts) and default to sensible staging values. To
+bootstrap before a MongoDB URL exists, deploy with
+`-c initialDesiredCount=0 -c schedulesEnabled=false`, seed `MONGODB_URL`, then
+re-deploy with `-c initialDesiredCount=2 -c schedulesEnabled=true`.
 
 Then seed the credentials (values copied from
 [deploy/production.env.example](../deploy/production.env.example), replacing every
@@ -76,7 +81,7 @@ Then seed the credentials (values copied from
 ```bash
 cp ../deploy/production.env.example .env.staging   # git-ignored; fill it in
 node scripts/seed-secrets.js --env-file .env.staging \
-  --region af-south-1 --profile zim-tourism \
+  --region eu-north-1 --profile zim-tourism \
   --ghcr-user <github-user> --ghcr-token <read:packages token>
 ```
 
@@ -95,9 +100,9 @@ After `cdk deploy`, copy the stack outputs into **Settings → Environments →
 | `ApiTaskDefinitionFamily` | `ECS_TASK_DEFINITION` |
 | `WorkerTaskDefinitionFamily` | `ECS_WORKER_TASK_DEFINITION` |
 | `StagingBaseUrl` | `STAGING_BASE_URL` |
-| region (`af-south-1`) | `AWS_REGION` |
+| region (`eu-north-1`) | `AWS_REGION` |
 | seeded `METRICS_TOKEN` | `STAGING_METRICS_TOKEN` |
-| OIDC role ARN | `AWS_STAGING_DEPLOY_ROLE_ARN` |
+| `GitHubDeployRoleArn` | `AWS_STAGING_DEPLOY_ROLE_ARN` |
 
 Also set `STAGING_ADMIN_TOKEN`, `STAGING_ALERTMANAGER_URL` and
 `STAGING_ALERTMANAGER_TOKEN`, plus Atlas and Sentry access where the app needs it.

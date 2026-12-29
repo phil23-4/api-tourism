@@ -183,7 +183,10 @@ export class StagingStack extends cdk.Stack {
     }
 
     if (config.certificateArn || config.hostedZoneId) {
-      alb.addListener('HttpRedirectListener', {
+      // Reuse the HTTP listener's logical ID so enabling TLS updates the
+      // existing port-80 listener in place instead of creating a conflicting
+      // listener before the old one is deleted.
+      alb.addListener('HttpListener', {
         port: 80,
         defaultAction: elbv2.ListenerAction.redirect({ protocol: 'HTTPS', port: '443', permanent: true }),
       });
@@ -252,11 +255,29 @@ export class StagingStack extends cdk.Stack {
       OTEL_SAMPLE_RATE: '0.1',
       SENTRY_ENVIRONMENT: config.environmentName,
       RELEASE: config.release,
+      AWS_REGION: this.region,
+      BACKUP_OUTPUT_DIR: `s3://${backupBucket.bucketName}/mongodb`,
       BACKUP_DESTINATION: `s3://${backupBucket.bucketName}/mongodb`,
       BACKUP_RETENTION_DAYS: String(config.backupRetentionDays),
     };
     if (config.otelEndpoint) {
       environment.OTEL_EXPORTER_OTLP_ENDPOINT = config.otelEndpoint;
+    }
+    // Non-secret provider settings come from CDK context so the task
+    // definitions carry them; credentials stay in Secrets Manager.
+    const optionalEnvironment: { [key: string]: string | undefined } = {
+      EMAIL_FROM: config.emailFrom,
+      MAILTRAP_CATEGORY: config.mailtrapCategory,
+      CLOUD_NAME: config.cloudName,
+      CLOUD_PROJECT: config.cloudProject,
+      STRIPE_CAPTURE_METHOD: config.stripeCaptureMethod,
+      STRIPE_SUPPORTED_CURRENCIES: config.stripeSupportedCurrencies,
+      PAYNOW_SUPPORTED_CURRENCIES: config.paynowSupportedCurrencies,
+    };
+    for (const [key, value] of Object.entries(optionalEnvironment)) {
+      if (value) {
+        environment[key] = value;
+      }
     }
 
     const image = ecs.ContainerImage.fromRegistry(config.imageReference, {
@@ -323,13 +344,13 @@ export class StagingStack extends cdk.Stack {
       assumedBy: new iam.ServicePrincipal('scheduler.amazonaws.com'),
       description: 'Lets EventBridge Scheduler run the staging worker and backup tasks',
     });
+    // Family ARN without a revision so EventBridge Scheduler always runs the
+    // latest worker revision registered by CI.
+    const workerTaskFamilyArn = `arn:${this.partition}:ecs:${this.region}:${this.account}:task-definition/${namePrefix}-worker`;
     schedulerRole.addToPolicy(
       new iam.PolicyStatement({
         actions: ['ecs:RunTask'],
-        // Targets the worker family (any revision) so CI-registered revisions run.
-        resources: [
-          `arn:${this.partition}:ecs:${this.region}:${this.account}:task-definition/${namePrefix}-worker:*`,
-        ],
+        resources: [workerTaskFamilyArn, `${workerTaskFamilyArn}:*`],
       })
     );
     schedulerRole.addToPolicy(
@@ -340,33 +361,34 @@ export class StagingStack extends cdk.Stack {
       })
     );
 
-    const runWorkerTask = (command: string[]): string =>
-      JSON.stringify({
-        TaskDefinition: `${namePrefix}-worker`,
-        Cluster: cluster.clusterArn,
-        LaunchType: 'FARGATE',
-        NetworkConfiguration: {
+    // EventBridge Scheduler's templated ECS target takes the cluster ARN as the
+    // target ARN and the task/network settings in ecsParameters. The raw RunTask
+    // request body is not accepted in `input` (it rejects awsvpcConfiguration).
+    const scheduleTarget = (command: string[]): scheduler.CfnSchedule.TargetProperty => ({
+      arn: cluster.clusterArn,
+      roleArn: schedulerRole.roleArn,
+      ecsParameters: {
+        taskDefinitionArn: workerTaskFamilyArn,
+        launchType: 'FARGATE',
+        networkConfiguration: {
           awsvpcConfiguration: {
-            Subnets: vpc.privateSubnets.map((subnet) => subnet.subnetId),
-            SecurityGroups: [workerSecurityGroup.securityGroupId],
-            AssignPublicIp: 'DISABLED',
+            subnets: vpc.privateSubnets.map((subnet) => subnet.subnetId),
+            securityGroups: [workerSecurityGroup.securityGroupId],
+            assignPublicIp: 'DISABLED',
           },
         },
-        Overrides: { ContainerOverrides: [{ Name: CONTAINER_NAME, Command: command }] },
-        PropagateTags: 'TASK_DEFINITION',
-      });
+        propagateTags: 'TASK_DEFINITION',
+      },
+      input: JSON.stringify({ containerOverrides: [{ name: CONTAINER_NAME, command }] }),
+    });
 
     new scheduler.CfnSchedule(this, 'WorkerSchedule', {
       name: `${namePrefix}-worker`,
       description: 'Runs the worker runtime every minute to populate every job heartbeat',
       scheduleExpression: 'rate(1 minute)',
       flexibleTimeWindow: { mode: 'OFF' },
-      state: 'ENABLED',
-      target: {
-        arn: `arn:${this.partition}:scheduler:::aws-sdk:ecs:runTask`,
-        roleArn: schedulerRole.roleArn,
-        input: runWorkerTask(['node', 'scripts/run-worker.js']),
-      },
+      state: config.schedulesEnabled ? 'ENABLED' : 'DISABLED',
+      target: scheduleTarget(['node', 'scripts/run-worker.js']),
     });
 
     new scheduler.CfnSchedule(this, 'BackupSchedule', {
@@ -374,13 +396,53 @@ export class StagingStack extends cdk.Stack {
       description: 'Writes the encrypted MongoDB backup archive to S3 for the OPS-4 restore rehearsal',
       scheduleExpression: 'cron(30 2 * * ? *)',
       flexibleTimeWindow: { mode: 'OFF' },
-      state: 'ENABLED',
-      target: {
-        arn: `arn:${this.partition}:scheduler:::aws-sdk:ecs:runTask`,
-        roleArn: schedulerRole.roleArn,
-        input: runWorkerTask(['node', 'scripts/backup-mongo.js']),
-      },
+      state: config.schedulesEnabled ? 'ENABLED' : 'DISABLED',
+      target: scheduleTarget(['node', 'scripts/backup-mongo.js']),
     });
+
+    // ------------------------------------------------------------------ GitHub OIDC deploy role
+    const githubProvider = new iam.OpenIdConnectProvider(this, 'GitHubOidcProvider', {
+      url: 'https://token.actions.githubusercontent.com',
+      clientIds: ['sts.amazonaws.com'],
+    });
+    const githubDeployRole = new iam.Role(this, 'GitHubDeployRole', {
+      roleName: `${namePrefix}-github-deploy`,
+      description: 'Lets the GitHub staging environment deploy immutable releases to ECS via OIDC',
+      maxSessionDuration: cdk.Duration.hours(1),
+      assumedBy: new iam.WebIdentityPrincipal(githubProvider.openIdConnectProviderArn, {
+        StringEquals: {
+          'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
+          'token.actions.githubusercontent.com:sub': `repo:${config.githubRepository}:environment:${config.githubEnvironment}`,
+        },
+      }),
+    });
+    const taskDefinitionFamilies = [`${namePrefix}-api`, `${namePrefix}-worker`].map(
+      (family) => `arn:${this.partition}:ecs:${this.region}:${this.account}:task-definition/${family}`
+    );
+    githubDeployRole.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ['ecs:DescribeTaskDefinition', 'ecs:RegisterTaskDefinition', 'ecs:TagResource'],
+        resources: taskDefinitionFamilies.flatMap((arn) => [arn, `${arn}:*`]),
+      })
+    );
+    githubDeployRole.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ['ecs:DescribeServices', 'ecs:UpdateService'],
+        resources: [service.serviceArn],
+      })
+    );
+    githubDeployRole.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ['iam:PassRole'],
+        resources: [
+          apiTask.taskRole.roleArn,
+          apiTask.executionRole!.roleArn,
+          workerTask.taskRole.roleArn,
+          workerTask.executionRole!.roleArn,
+        ],
+        conditions: { StringEquals: { 'iam:PassedToService': 'ecs-tasks.amazonaws.com' } },
+      })
+    );
 
     // ------------------------------------------------------------------ outputs
     new cdk.CfnOutput(this, 'ClusterName', { value: cluster.clusterName, description: 'GitHub staging secret ECS_CLUSTER' });
@@ -398,5 +460,9 @@ export class StagingStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'RuntimeSecretName', { value: runtimeSecret.secretName });
     new cdk.CfnOutput(this, 'GhcrSecretName', { value: ghcrSecret.secretName });
     new cdk.CfnOutput(this, 'BackupBucketName', { value: backupBucket.bucketName });
+    new cdk.CfnOutput(this, 'GitHubDeployRoleArn', {
+      value: githubDeployRole.roleArn,
+      description: 'GitHub staging secret AWS_STAGING_DEPLOY_ROLE_ARN',
+    });
   }
 }
