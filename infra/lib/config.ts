@@ -32,8 +32,21 @@ export interface StagingConfig {
   readonly initialDesiredCount: number;
   readonly natGateways: number;
   readonly backupRetentionDays: number;
+  /** Set false for a placeholder-secret bootstrap so schedules do not launch tasks before MongoDB exists. */
+  readonly schedulesEnabled: boolean;
   readonly otelEndpoint?: string;
   readonly release: string;
+  readonly emailFrom?: string;
+  readonly mailtrapCategory?: string;
+  readonly cloudName?: string;
+  readonly cloudProject?: string;
+  readonly stripeCaptureMethod?: string;
+  readonly stripeSupportedCurrencies?: string;
+  readonly paynowSupportedCurrencies?: string;
+  /** GitHub repository (owner/name) allowed to assume the staging deploy role via OIDC. */
+  readonly githubRepository: string;
+  /** GitHub environment whose deployments may assume the staging deploy role. */
+  readonly githubEnvironment: string;
 }
 
 const contextString = (app: cdk.App, key: string, fallback?: string): string | undefined => {
@@ -52,6 +65,18 @@ const contextNumber = (app: cdk.App, key: string, fallback: number): number => {
   const parsed = Number(value);
   if (!Number.isFinite(parsed) || parsed <= 0) {
     throw new Error(`Context "${key}" must be a positive number, received "${value}"`);
+  }
+  return parsed;
+};
+
+const contextNonNegativeNumber = (app: cdk.App, key: string, fallback: number): number => {
+  const value = contextString(app, key);
+  if (value === undefined) {
+    return fallback;
+  }
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    throw new Error(`Context "${key}" must be a non-negative number, received "${value}"`);
   }
   return parsed;
 };
@@ -180,10 +205,20 @@ export const loadConfig = (app: cdk.App): StagingConfig => {
       'imageReference is required'
     ),
     privateRegistry: contextBoolean(app, 'privateRegistry', true),
-    initialDesiredCount: contextNumber(app, 'initialDesiredCount', 2),
+    initialDesiredCount: contextNonNegativeNumber(app, 'initialDesiredCount', 2),
     natGateways: contextNumber(app, 'natGateways', 1),
     backupRetentionDays: contextNumber(app, 'backupRetentionDays', 35),
+    schedulesEnabled: contextBoolean(app, 'schedulesEnabled', true),
     otelEndpoint: contextString(app, 'otelEndpoint'),
     release: contextString(app, 'release', 'staging-bootstrap')!,
+    emailFrom: contextString(app, 'emailFrom'),
+    mailtrapCategory: contextString(app, 'mailtrapCategory'),
+    cloudName: contextString(app, 'cloudName'),
+    cloudProject: contextString(app, 'cloudProject'),
+    stripeCaptureMethod: contextString(app, 'stripeCaptureMethod'),
+    stripeSupportedCurrencies: contextString(app, 'stripeSupportedCurrencies'),
+    paynowSupportedCurrencies: contextString(app, 'paynowSupportedCurrencies'),
+    githubRepository: contextString(app, 'githubRepository', 'phil23-4/api-tourism')!,
+    githubEnvironment: contextString(app, 'githubEnvironment', 'staging')!,
   };
 };
