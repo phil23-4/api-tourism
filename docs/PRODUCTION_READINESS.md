@@ -21,6 +21,17 @@ pending. Work-package implementation evidence is tracked in
 
 ## Progress log
 
+- **2026-12-30 — readiness quick wins (PR
+  [#99](https://github.com/phil23-4/api-tourism/pull/99)):** added the CI
+  `infra` job (`npm ci`, `tsc --noEmit`, `cdk synth` with no AWS credentials
+  and a committed `infra/cdk.context.json`); removed deprecated `xss-clean` in
+  favour of schema validation, client output encoding and Helmet's CSP; added
+  the 6-hourly `reconcile-ratings` worker job (13 scheduled heartbeats total)
+  with unit tests, backlog/metrics and VAL-1 probe coverage; and activated
+  `JWT_ISSUER`/`JWT_AUDIENCE` in both production env templates and the CDK
+  task environment with token-service unit tests. Staging verification of the
+  JWT claims and the new job heartbeat remains pending until the staging stack
+  is redeployed.
 - **2026-12-30 — AWS staging deployed and validation probe green:** the ECS
   Fargate stack is live in `eu-north-1` behind the custom HTTPS domain
   `staging-api.phillipchapita.com` (ACM certificate attached; port 80 → 443
