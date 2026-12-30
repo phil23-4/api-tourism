@@ -13,7 +13,7 @@ production-readiness review into small, reviewable work items.
 Last reviewed: 2026-12-30 (AWS staging deployment and backup-persistence update
 on top of the 2026-12-29 change review). The staging ECS stack is deployed
 behind HTTPS, the encrypted MongoDB backup now uploads to S3, and the live
-staging probe passes 8 of 9 checks (optional Alertmanager visibility skipped).
+staging probe passes all 9 checks, including Alertmanager visibility.
 The full 34-check VAL-1 evidence record, VAL-2 load/rollback/restore evidence,
 the open product items below and the formal `VAL-3` go/no-go decision remain
 pending. Work-package implementation evidence is tracked in
@@ -31,10 +31,12 @@ pending. Work-package implementation evidence is tracked in
   `deploy-staging-ecs.yml`. Encrypted backups now upload to S3
   (`BACKUP_OUTPUT_DIR=s3://…/mongodb`); the one-off backup task exited 0 and
   wrote an archive + manifest, and all 12 job heartbeats are healthy.
-  `staging-validation.yml` run `52570391639` passed 8 checks with 1 skipped
-  (`operations.alertmanager_visibility`, optional because
-  `STAGING_ALERTMANAGER_URL` is unset). The 34-check VAL-1 evidence record,
-  VAL-2 soak/rollback/restore evidence and the `VAL-3` decision remain open.
+  `staging-validation.yml` run `52570391639` initially passed 8 checks with
+  the optional Alertmanager check skipped; after adding a
+  bearer-token-gated Alertmanager service to the staging stack and setting
+  `STAGING_ALERTMANAGER_URL`/`STAGING_ALERTMANAGER_TOKEN`, run `52708406898`
+  passed all 9 live checks. The 34-check VAL-1 evidence record, VAL-2
+  soak/rollback/restore evidence and the `VAL-3` decision remain open.
   Merged follow-ups: PRs
   [#93](https://github.com/phil23-4/api-tourism/pull/93) (backup S3 upload +
   staging stack fixes), [#94](https://github.com/phil23-4/api-tourism/pull/94)
@@ -42,7 +44,8 @@ pending. Work-package implementation evidence is tracked in
   [#95](https://github.com/phil23-4/api-tourism/pull/95) (release promote
   checkout) and [#96](https://github.com/phil23-4/api-tourism/pull/96) (OIDC
   deploy role permission, runtime MongoDB tools, restore-drill drop via the
-  Node driver).
+  Node driver) and [#98](https://github.com/phil23-4/api-tourism/pull/98)
+  (bearer-token-gated Alertmanager service).
 - **2026-12-29 — change review (launch verdict unchanged):** reviewed
   `7fa0248..82989d5` plus the current working-tree changes. Mailtrap Email API
   sending is now an optional transport (PR
@@ -480,12 +483,12 @@ does not change the launch verdict.
   HTTP → HTTPS redirect. Release `v1.0.0-rc.3` was published and deployed to
   ECS by `deploy-staging-ecs.yml` using the GitHub OIDC deploy role; the
   service runs two healthy API tasks and all 12 job heartbeats are healthy.
-  `staging-validation.yml` run `52570391639` passed 8 checks with 1 skipped
-  (`operations.alertmanager_visibility`; `STAGING_ALERTMANAGER_URL` unset).
-  The explicitly throwaway EC2/Compose path remains setup tooling only. A
-  rollback drill and a real restore rehearsal against a staging backup are
-  still unrecorded, so VAL-2 and the full 34-check VAL-1 evidence record
-  remain open.
+  `staging-validation.yml` run `52570391639` passed 8 checks with the optional
+  Alertmanager check skipped; after the bearer-token-gated Alertmanager service
+  was added, run `52708406898` passed all 9 live checks. The explicitly
+  throwaway EC2/Compose path remains setup tooling only. A rollback drill and
+  a real restore rehearsal against a staging backup are still unrecorded, so
+  VAL-2 and the full 34-check VAL-1 evidence record remain open.
 - **Dependencies and docs:** Joi 18.3.2 and the 2026-12-26
   OpenTelemetry/Sentry updates are in; the focused Mailtrap/config/deploy
   suites pass (4 suites, 31 tests) and `infra` builds with `npm run build`
@@ -524,12 +527,20 @@ Open issues before relying on the AWS staging path:
       `ecsParameters` and `containerOverrides` input) and were live-tested:
       the worker schedule launched tasks every minute and the backup task ran
       successfully. No `ecs:TagResource` grant was needed for this path.
+- [x] **Alertmanager visibility — resolved 2026-12-30.** A pinned
+      `prom/alertmanager` Fargate service runs behind
+      `https://staging-api.phillipchapita.com/alertmanager`; the ALB listener
+      rule forwards only requests with `Authorization: Bearer <token>` and
+      falls through to the API otherwise. The token is stored in SSM parameter
+      `/zim-tourism/staging/alertmanager-token` and the GitHub secrets
+      `STAGING_ALERTMANAGER_URL`/`STAGING_ALERTMANAGER_TOKEN` are set.
+      `operations.alertmanager_visibility` passes (`activeCount: 0`). The
+      service uses the default Alertmanager config, so a real on-call
+      notification receiver (launch-gate alerting / `P0-07`) is still open.
 
 Remaining staging items before VAL-1/2 evidence is complete:
 
 - [ ] Run the full 34-check VAL-1 matrix and validate the evidence record.
-- [ ] Configure `STAGING_ALERTMANAGER_URL` (and token if required) so
-      `operations.alertmanager_visibility` runs instead of being skipped.
 - [ ] Record a rollback drill and a real restore rehearsal against the S3
       staging backup, then complete the VAL-2 load/soak evidence.
 - [ ] Refresh the short-lived `STAGING_ADMIN_TOKEN` (30-minute access token)
