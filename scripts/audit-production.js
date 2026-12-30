@@ -24,19 +24,25 @@ if (result.error) {
   process.exit(2);
 }
 
+const events = (result.stdout || '')
+  .split('\n')
+  .filter((line) => line.trim())
+  .map((line) => {
+    try {
+      return JSON.parse(line);
+    } catch (error) {
+      return null;
+    }
+  })
+  .filter(Boolean);
+const auditSummary = events.find((event) => event.type === 'auditSummary');
+const severityCounts =
+  auditSummary && auditSummary.data && auditSummary.data.vulnerabilities ? auditSummary.data.vulnerabilities : null;
+const blockingFromSummary = severityCounts ? (severityCounts.high || 0) + (severityCounts.critical || 0) : null;
 const advisories = [
   ...new Map(
-    (result.stdout || '')
-      .split('\n')
-      .filter((line) => line.trim())
-      .map((line) => {
-        try {
-          return JSON.parse(line);
-        } catch (error) {
-          return null;
-        }
-      })
-      .filter((event) => event && event.type === 'auditAdvisory')
+    events
+      .filter((event) => event.type === 'auditAdvisory')
       .map((event) => event.data.advisory)
       .filter((advisory) => ['critical', 'high'].includes(advisory.severity))
       .map((advisory) => [advisory.github_advisory_id || `${advisory.module_name}:${advisory.title}`, advisory])
@@ -44,10 +50,20 @@ const advisories = [
 ];
 
 if (advisories.length === 0) {
-  if (result.status !== 0) {
+  if (blockingFromSummary === null && result.status !== 0) {
     console.error('yarn audit failed without returning advisories:');
     console.error((result.stderr || '').trim());
     process.exit(2);
+  }
+  if (blockingFromSummary > 0) {
+    console.error('yarn audit reported critical/high advisories without advisory details:');
+    console.error((result.stderr || '').trim());
+    process.exit(2);
+  }
+  if (result.status !== 0) {
+    console.log(
+      `yarn audit exited ${result.status} with no critical/high advisories (summary: ${JSON.stringify(severityCounts)}).`
+    );
   }
   console.log('No production critical/high advisories.');
   process.exit(0);
