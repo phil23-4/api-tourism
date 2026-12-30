@@ -137,8 +137,9 @@ patches/                   # patch-package patches applied on install
 A successful `POST /v1/attractions` (multipart) goes through:
 
 1. **`requestId`** assigns or validates `X-Request-Id` and sets the response header.
-2. **Security middleware** (`helmet`, `xss-clean`, `express-mongo-sanitize`,
-   `compression`, `cors`) runs globally.
+2. **Security middleware** (`helmet`, `express-mongo-sanitize`, `compression`,
+   `cors`) runs globally; request payloads are validated by schemas and
+   clients escape rendered output rather than being mutated in place.
 3. **Rate limiters** (production only) may reject the request with `429`.
 4. **Router** matches `/v1/attractions` and runs, in order:
    - `auth('manageAttractions')` — verifies the JWT and rights.

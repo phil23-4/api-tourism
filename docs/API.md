@@ -2879,8 +2879,8 @@ These are current behaviors worth knowing before integrating:
    complete reference.
 8. **Payment webhooks use raw request bodies.** `/v1/webhooks/stripe` and
    `/v1/webhooks/paynow` are mounted before the JSON/urlencoded parsers and are
-   not subject to `xss-clean` or Mongo sanitization. They are public but verified
-   by signature/hash.
+   not subject to request-body sanitization or Mongo sanitization. They are
+   public but verified by signature/hash.
 9. **Review targets are verified.** Creating a review with an ObjectId for a
    missing tour or attraction returns `404` instead of creating an orphan
    review; a review cannot target both a tour and an attraction.

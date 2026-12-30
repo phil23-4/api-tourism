@@ -53,6 +53,9 @@ export interface StagingConfig {
   readonly alertmanagerImage: string;
   /** SSM String parameter holding the bearer token allowed to reach Alertmanager. */
   readonly alertmanagerTokenParameter: string;
+  /** Optional trusted JWT issuer/audience claims set on every API/worker task. */
+  readonly jwtIssuer?: string;
+  readonly jwtAudience?: string;
 }
 
 const contextString = (app: cdk.App, key: string, fallback?: string): string | undefined => {
@@ -233,5 +236,7 @@ export const loadConfig = (app: cdk.App): StagingConfig => {
       'prom/alertmanager@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36'
     )!,
     alertmanagerTokenParameter: contextString(app, 'alertmanagerTokenParameter', '/zim-tourism/staging/alertmanager-token')!,
+    jwtIssuer: contextString(app, 'jwtIssuer'),
+    jwtAudience: contextString(app, 'jwtAudience'),
   };
 };

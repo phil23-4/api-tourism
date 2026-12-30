@@ -20,7 +20,7 @@ exact resource names the CI deploy workflow
 | Worker task family | `zim-tourism-worker-staging` (container `api`) | workers + backups |
 | ECS service | `zim-tourism-api-staging-service` | rolling deploys via CI |
 | Alertmanager | `zim-tourism-staging-alertmanager-service` (when `alertmanagerEnabled`) | Alertmanager API/UI behind `/alertmanager`, gated by a bearer token |
-| EventBridge Scheduler | `zim-tourism-staging-worker` (`rate(1 minute)`), `zim-tourism-staging-backup` (`cron(30 2 * * ? *)`) | 12 job heartbeats + S3 backup |
+| EventBridge Scheduler | `zim-tourism-staging-worker` (`rate(1 minute)`), `zim-tourism-staging-backup` (`cron(30 2 * * ? *)`) | 13 job heartbeats + S3 backup |
 | S3 bucket | `zim-tourism-staging-backups-<account>-<region>` | encrypted backup archives (OPS-4) |
 | Secrets Manager | `zim-tourism-staging/runtime`, `zim-tourism-staging/ghcr` | runtime credentials + registry pull |
 | CloudWatch log groups | `/ecs/zim-tourism-staging-api`, `/ecs/zim-tourism-staging-worker` | task logs |
@@ -70,7 +70,8 @@ existing certificate. Other useful context values (`natGateways`,
 `corsOrigins`, `otelEndpoint`, `backupRetentionDays`, `schedulesEnabled`,
 `emailFrom`, `mailtrapCategory`, `cloudName`, `cloudProject`,
 `stripeCaptureMethod`, `stripeSupportedCurrencies`, `paynowSupportedCurrencies`,
-`alertmanagerEnabled`, `alertmanagerImage`, `alertmanagerTokenParameter`) are documented in
+`alertmanagerEnabled`, `alertmanagerImage`, `alertmanagerTokenParameter`,
+`jwtIssuer`, `jwtAudience`) are documented in
 [lib/config.ts](./lib/config.ts) and default to sensible staging values. To
 bootstrap before a MongoDB URL exists, deploy with
 `-c initialDesiredCount=0 -c schedulesEnabled=false`, seed `MONGODB_URL`, then

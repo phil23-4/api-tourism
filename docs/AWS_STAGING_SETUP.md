@@ -140,7 +140,7 @@ Both schedules run the worker task definition family (latest revision) with a
 container command override, so they always use the released digest.
 
 1. **Worker runtime** — every minute (`rate(1 minute)`):
-   `node scripts/run-worker.js`. This populates the 11 regular job heartbeats.
+   `node scripts/run-worker.js`. This populates the 12 regular job heartbeats.
 2. **Backup** — daily at 02:30 UTC (`cron(30 2 * * ? *)`):
    `node scripts/backup-mongo.js`, with `BACKUP_MONGODB_URL`,
    `BACKUP_STATUS_MONGODB_URL`, `BACKUP_ENCRYPTION_KEY`, `BACKUP_RETENTION_DAYS=35`,
@@ -148,8 +148,8 @@ container command override, so they always use the released digest.
    ephemeral, so the encrypted archive + manifest must go to S3 (this is also
    the archive used for the OPS-4 restore rehearsal).
 
-After both have run once, all **12** scheduler heartbeat series should be
-present (11 worker jobs plus `backup:mongodb`). Force the first worker pass with
+After both have run once, all **13** scheduler heartbeat series should be
+present (12 worker jobs plus `backup:mongodb`). Force the first worker pass with
 a one-off `node scripts/run-worker.js --all` and run `node scripts/backup-mongo.js`
 once before probing.
 

@@ -275,6 +275,8 @@ export class StagingStack extends cdk.Stack {
       STRIPE_CAPTURE_METHOD: config.stripeCaptureMethod,
       STRIPE_SUPPORTED_CURRENCIES: config.stripeSupportedCurrencies,
       PAYNOW_SUPPORTED_CURRENCIES: config.paynowSupportedCurrencies,
+      JWT_ISSUER: config.jwtIssuer,
+      JWT_AUDIENCE: config.jwtAudience,
     };
     for (const [key, value] of Object.entries(optionalEnvironment)) {
       if (value) {
