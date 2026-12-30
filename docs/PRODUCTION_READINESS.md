@@ -10,14 +10,64 @@ production-readiness review into small, reviewable work items.
   and link the PR in the same change that completes it.
 - Keep PRs focused: one P0 theme per PR where possible.
 
-Last reviewed: 2026-12-26 (checkbox reconciliation against the AUTH-1–4,
-DATA-1–2, FIN-1–5, OPS-1–5 and VAL-1 implementation notes). Staging/operator
-evidence and the open product items below remain; the formal `VAL-3` go/no-go
-decision is still pending. Work-package implementation evidence is tracked in
+Last reviewed: 2026-12-30 (AWS staging deployment and backup-persistence update
+on top of the 2026-12-29 change review). The staging ECS stack is deployed
+behind HTTPS, the encrypted MongoDB backup now uploads to S3, and the live
+staging probe passes 8 of 9 checks (optional Alertmanager visibility skipped).
+The full 34-check VAL-1 evidence record, VAL-2 load/rollback/restore evidence,
+the open product items below and the formal `VAL-3` go/no-go decision remain
+pending. Work-package implementation evidence is tracked in
 [PRODUCTION_READINESS_REMEDIATION_PLAN.md](./PRODUCTION_READINESS_REMEDIATION_PLAN.md).
 
 ## Progress log
 
+- **2026-12-30 — AWS staging deployed and validation probe green:** the ECS
+  Fargate stack is live in `eu-north-1` behind the custom HTTPS domain
+  `staging-api.phillipchapita.com` (ACM certificate attached; port 80 → 443
+  redirect), with Atlas `zim_tourism_staging`, two healthy API tasks and the
+  worker/backup EventBridge Scheduler schedules enabled. The GitHub OIDC
+  deploy role (`zim-tourism-staging-github-deploy`) was created and
+  live-tested; release `v1.0.0-rc.3` was published and deployed through
+  `deploy-staging-ecs.yml`. Encrypted backups now upload to S3
+  (`BACKUP_OUTPUT_DIR=s3://…/mongodb`); the one-off backup task exited 0 and
+  wrote an archive + manifest, and all 12 job heartbeats are healthy.
+  `staging-validation.yml` run `52570391639` passed 8 checks with 1 skipped
+  (`operations.alertmanager_visibility`, optional because
+  `STAGING_ALERTMANAGER_URL` is unset). The 34-check VAL-1 evidence record,
+  VAL-2 soak/rollback/restore evidence and the `VAL-3` decision remain open.
+  Merged follow-ups: PRs
+  [#93](https://github.com/phil23-4/api-tourism/pull/93) (backup S3 upload +
+  staging stack fixes), [#94](https://github.com/phil23-4/api-tourism/pull/94)
+  (release workflow `security-events` permission),
+  [#95](https://github.com/phil23-4/api-tourism/pull/95) (release promote
+  checkout) and [#96](https://github.com/phil23-4/api-tourism/pull/96) (OIDC
+  deploy role permission, runtime MongoDB tools, restore-drill drop via the
+  Node driver).
+- **2026-12-29 — change review (launch verdict unchanged):** reviewed
+  `7fa0248..82989d5` plus the current working-tree changes. Mailtrap Email API
+  sending is now an optional transport (PR
+  [#89](https://github.com/phil23-4/api-tourism/pull/89)); AWS ECS/EC2 staging
+  deployment paths and their digest-pinned deploy workflows were added (PR
+  [#87](https://github.com/phil23-4/api-tourism/pull/87)), followed by the CDK
+  stack (PR [#88](https://github.com/phil23-4/api-tourism/pull/88)); and Joi
+  18.3.2 plus the OpenTelemetry/Sentry dependency updates landed (PRs
+  [#78](https://github.com/phil23-4/api-tourism/pull/78) and
+  [#85](https://github.com/phil23-4/api-tourism/pull/85)). The focused suites
+  pass (4 suites, 31 tests), the `infra` project builds, and no live AWS
+  deployment had been performed at the time of that review (superseded by the
+  2026-12-30 entry). The review found open AWS-staging backup, secret
+  catalog, CI and scheduler-IAM issues; see
+  [Staging automation review](#staging-automation-review-2026-12-29). The
+  backup, secret-catalog and scheduler issues were resolved in the
+  2026-12-30 follow-up; the infra CI-check gap remains. No launch-gate
+  checkbox becomes complete from the 2026-12-29 review: real VAL-1/2 staging
+  evidence is still required.
+- **2026-12-29 — Mailtrap live delivery (operator confirmation):** the
+  operator confirmed that live Mailtrap Email API messages are being sent and
+  received at the intended mailbox addresses. This resolves the
+  transport-delivery question. It is operator confirmation without an attached
+  artifact, and it does not by itself confirm that the generated reset/
+  verification/restore links land on the deployed frontend.
 - **2026-12-26 — checklist reconciliation:** re-checked the written items
   against current code, tests and the work-package implementation notes.
   Marked done: multer 2.x, admin MFA + login lockout, shared rate-limit state
@@ -246,8 +296,16 @@ config error; a valid production config boots. `CORS_ORIGINS` defaults to
 - [x] Build verification links from `CLIENT_URL`, not
       `http://link-to-app/verify-email`.
 - [x] Cover both links with unit tests.
+- [x] Add an optional Mailtrap Email API transport (`MAILTRAP_TOKEN` selects
+      the Mailtrap SDK transport instead of SMTP; SMTP remains the fallback),
+      with config validation, runtime-secret file loading, doctor checks and
+      mocked tests. The Render staging guide also documents the free-tier SMTP
+      port block and the live SMTP port-2525 workaround. **Live operator
+      confirmation (2026-12-29):** Mailtrap API messages are being sent and
+      received at the intended mailbox addresses.
 - [ ] Send a real reset/verification/restore email in staging and confirm the
-      links land on the deployed frontend.
+      links land on the deployed frontend. Mailtrap delivery is confirmed, but
+      the deployed-frontend link target still needs explicit confirmation.
 
 **Acceptance:** the outgoing email body contains
 `${CLIENT_URL}/reset-password?token=…` and
@@ -360,7 +418,8 @@ a clean host can boot, migrate, and pass `/ready`.
       rebuild, app `/ready`, representative read/write, elapsed time, and
       data-loss-window evidence.
 - [ ] Execute the restore rehearsal against a real production-like staging
-      backup and record the result.
+      backup and record the result. The S3 staging backup path now works
+      (2026-12-30); running and recording the restore rehearsal remains open.
 
 **Acceptance:** a staging failure produces an alert and a trace; the load test
 meets the agreed p95 target at 2× expected launch traffic; a restore drill is
@@ -401,6 +460,82 @@ All of these must be true before calling the API production-ready:
 - [ ] Rollback path tested for the current image and the last migration.
 - [ ] Load test at 2× expected launch traffic.
 - [ ] Security review of auth, uploads, CORS, and proxy configuration.
+
+## Staging automation review (2026-12-29)
+
+Scope: changes since the 2026-12-26 reconciliation through `82989d5` plus the
+working-tree Render/Compose edits. This reviews repository automation only; it
+does not change the launch verdict.
+
+- **Mailtrap Email API transport (PR #89):** `MAILTRAP_TOKEN` selects the
+  Mailtrap SDK transport and skips the SMTP-only doctor checks; the SMTP path
+  remains the default fallback. Config validation, runtime-secret file loading,
+  documentation and mocked unit tests are present. On 2026-12-29 the operator
+  confirmed that live Mailtrap API messages are sent and received at the
+  intended mailbox addresses. This resolves the transport-delivery question;
+  the P0-03 check for links landing on the deployed frontend remains open.
+- **AWS staging paths (PRs #87–#88, follow-ups #93–#96):** the ECS Fargate CDK
+  stack (ADR 0001 topology) is deployed in `eu-north-1` behind the custom
+  HTTPS domain `staging-api.phillipchapita.com` with an ACM certificate and
+  HTTP → HTTPS redirect. Release `v1.0.0-rc.3` was published and deployed to
+  ECS by `deploy-staging-ecs.yml` using the GitHub OIDC deploy role; the
+  service runs two healthy API tasks and all 12 job heartbeats are healthy.
+  `staging-validation.yml` run `52570391639` passed 8 checks with 1 skipped
+  (`operations.alertmanager_visibility`; `STAGING_ALERTMANAGER_URL` unset).
+  The explicitly throwaway EC2/Compose path remains setup tooling only. A
+  rollback drill and a real restore rehearsal against a staging backup are
+  still unrecorded, so VAL-2 and the full 34-check VAL-1 evidence record
+  remain open.
+- **Dependencies and docs:** Joi 18.3.2 and the 2026-12-26
+  OpenTelemetry/Sentry updates are in; the focused Mailtrap/config/deploy
+  suites pass (4 suites, 31 tests) and `infra` builds with `npm run build`
+  (tsc); `cdk synth` and `cdk deploy` were completed against the staging
+  account on 2026-12-29/30. The Render staging guide explains the free-tier
+  SMTP port block and the Mailtrap live SMTP port-2525 option; the dev
+  Compose MongoDB host port is configurable via `MONGODB_HOST_PORT`.
+
+Open issues before relying on the AWS staging path:
+
+- [x] **Backup persistence — resolved 2026-12-30.**
+      `scripts/backup-mongo.js` now accepts `BACKUP_OUTPUT_DIR=s3://…` and
+      uploads the encrypted archive + manifest with `@aws-sdk/client-s3` +
+      `@aws-sdk/lib-storage` (multipart, SSE AES256) before recording the
+      `backup:mongodb` heartbeat. The CDK task definitions set
+      `BACKUP_OUTPUT_DIR=s3://<backup-bucket>/mongodb` and `AWS_REGION`; the
+      Alpine runtime image installs `mongodb-tools` for
+      `mongodump`/`mongorestore`; the restore drill drops its disposable
+      database via the MongoDB Node driver. Evidence (2026-12-30): the
+      one-off backup ECS task exited 0 and wrote
+      `mongodb/zim-tourism-20261229T170245307Z-030844b2.archive.gz.enc` and
+      `.manifest.json` to the staging backup bucket; `operations.metrics` and
+      `operations.scheduler_heartbeats` pass with all 12 heartbeats healthy.
+      **Still open:** the real staging restore rehearsal (`P0-07`) and its
+      recorded evidence.
+- [x] **AWS staging secret catalog drift — resolved 2026-12-29.**
+      `infra/secret-keys.json` now includes `MAILTRAP_TOKEN`; the runtime
+      secret was seeded with all 20 keys (Mongo app/backup/heartbeat URLs,
+      generated JWT/MFA/metrics/backup keys, provider credentials) and the
+      task definitions inject them.
+- [ ] **No CI check covers `infra`.** The CDK project is excluded from the root
+      ESLint run and has no `tsc`/`cdk synth` job in CI; the local and
+      2026-12-29/30 deployment runs are the only recorded validation.
+- [x] **Scheduler IAM / target shape — resolved 2026-12-30.** Both schedules
+      now use EventBridge Scheduler's templated ECS target (cluster ARN with
+      `ecsParameters` and `containerOverrides` input) and were live-tested:
+      the worker schedule launched tasks every minute and the backup task ran
+      successfully. No `ecs:TagResource` grant was needed for this path.
+
+Remaining staging items before VAL-1/2 evidence is complete:
+
+- [ ] Run the full 34-check VAL-1 matrix and validate the evidence record.
+- [ ] Configure `STAGING_ALERTMANAGER_URL` (and token if required) so
+      `operations.alertmanager_visibility` runs instead of being skipped.
+- [ ] Record a rollback drill and a real restore rehearsal against the S3
+      staging backup, then complete the VAL-2 load/soak evidence.
+- [ ] Refresh the short-lived `STAGING_ADMIN_TOKEN` (30-minute access token)
+      before validation runs; operator credentials are kept outside the repo.
+
+[ecs-events-role]: https://docs.aws.amazon.com/AmazonECS/latest/developerguide/CWE_IAM_role.html
 
 ## P1 — First product release: bookings and payments
 
