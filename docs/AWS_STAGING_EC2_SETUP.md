@@ -105,7 +105,7 @@ the internet. Mirror the app's body/timeout limits at the proxy — see
 Run the same released image for the workers and backup from the host:
 
 ```cron
-# Worker runtime: 11 regular job heartbeats.
+# Worker runtime: 12 regular job heartbeats.
 * * * * * cd /opt/zim-tourism && PRODUCTION_RUNTIME_ENV_FILE=/opt/zim-tourism/secrets/api-tourism.env docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.image.yml run --rm node-app node scripts/run-worker.js --all >> /var/log/zim-worker.log 2>&1
 
 # Encrypted backup to S3 (OPS-4 archive).
@@ -115,7 +115,7 @@ Run the same released image for the workers and backup from the host:
 Set `BACKUP_DESTINATION=s3://<bucket>/<prefix>`, `BACKUP_ENCRYPTION_KEY`,
 `BACKUP_RETENTION_DAYS=35`, and the backup-status Mongo URLs in the env file.
 The host's IAM instance profile needs write access to that bucket. Once both
-have run, all **12** heartbeat series should be present (11 worker jobs plus
+have run, all **13** heartbeat series should be present (12 worker jobs plus
 `backup:mongodb`).
 
 ## 6. GitHub `staging` environment

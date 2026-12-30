@@ -9,6 +9,10 @@ const JOB_SCHEDULES = {
   'purge-deleted': { intervalSeconds: 86400, description: 'Purge records past the deletion retention window' },
   'reconcile-soft-deletes': { intervalSeconds: 900, description: 'Retry failed or stale deletion batches' },
   'reconcile-payments': { intervalSeconds: 300, description: 'Reconcile stale payments, refunds, and ledger keys' },
+  'reconcile-ratings': {
+    intervalSeconds: 21600,
+    description: 'Recompute cached Tour and Attraction ratings from reviews',
+  },
   'financial:integrity': { intervalSeconds: 21600, description: 'Run the read-only financial integrity report' },
   'operations:process': { intervalSeconds: 60, description: 'Process bulk operations and expire approvals' },
   'exports:process': { intervalSeconds: 60, description: 'Generate export files and clean expired exports' },

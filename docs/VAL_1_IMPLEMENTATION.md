@@ -30,7 +30,7 @@ polls the deploy until `live` before checking `/health` and `/ready`.
 - [scripts/val1-staging-probe.js](../scripts/val1-staging-probe.js) — guarded
   black-box probe for a live staging deployment: `/health`, `/ready`, security
   headers, anonymous-route rejection, public read, `/metrics`, scheduler
-  heartbeats for all 12 jobs, and optional Alertmanager visibility. It refuses
+  heartbeats for all 13 jobs, and optional Alertmanager visibility. It refuses
   production (`VAL1_ENVIRONMENT=production`), requires HTTPS except for an
   explicitly allowed localhost rehearsal, and writes a JSON evidence report.
 - [.github/workflows/staging-validation.yml](../.github/workflows/staging-validation.yml)
@@ -94,7 +94,7 @@ The probe checks:
 | `http.https_redirect` | Plain HTTP returns 301/308 to HTTPS (internet-facing staging) |
 | `api.anonymous_protected_route_rejected` | anonymous `/v1/auth/sessions` returns 401 `UNAUTHORIZED` |
 | `api.public_read` | public `/v1/tours?limit=1` returns the documented success envelope |
-| `operations.metrics` | authenticated `/metrics` 200, database-ready 1, all 12 job interval series, success heartbeats, HTTP metrics |
+| `operations.metrics` | authenticated `/metrics` 200, database-ready 1, all 13 job interval series, success heartbeats, HTTP metrics |
 | `operations.scheduler_heartbeats` | `/v1/admin/jobs` lists every registered job with no stale/degraded/never-run state |
 | `operations.alertmanager_visibility` | optional active alert name is visible in Alertmanager |
 
@@ -107,10 +107,10 @@ failure, not a skip. The probe is read-only.
 
 On 2026-12-25 the probe ran against a local seeded MongoDB plus a local
 `NODE_ENV=test` API server with mock payment/notification providers, a
-temporary admin token, metrics token, and all 12 scheduler heartbeats populated:
+temporary admin token, metrics token, and all 13 scheduler heartbeats populated:
 
 - 7 checks passed: liveness, readiness, security headers, anonymous rejection,
-  public read, metrics, all 12 scheduler heartbeats healthy;
+  public read, metrics, all 13 scheduler heartbeats healthy;
 - 2 checks skipped by design: HTTPS redirect (local HTTP) and Alertmanager
   visibility (no Alertmanager);
 - no production/staging result is claimed. The record is
@@ -252,7 +252,7 @@ Local parity suites: `jobs.test.js`, `ops2WorkerRuntime.test.js`,
 
 Staging runbook:
 
-1. Run the live probe with `VAL1_REQUIRE_OPERATIONS=true`; require all 12 jobs
+1. Run the live probe with `VAL1_REQUIRE_OPERATIONS=true`; require all 13 jobs
    to be registered and healthy, required heartbeat metrics present, and
    database-ready 1.
 2. Force one stale job lock in staging (approved staging task/operator
@@ -301,7 +301,7 @@ Run on 2026-12-25 with Node.js 26 and isolated MongoDB:
 | `yarn audit:prod` | No production critical/high advisories |
 | Prettier on changed JS and `git diff --check` | Passed |
 | Local VAL-1 probe | 7 passed, 2 skipped (HTTPS redirect, Alertmanager unavailable locally) |
-| Local scheduler heartbeat probe | 12/12 jobs healthy, all expected metrics present |
+| Local scheduler heartbeat probe | 13/13 jobs healthy, all expected metrics present |
 | Provider/auth/data/messaging local parity | Existing Jest suites listed in the matrix passed |
 
 The full staging run with test-mode provider credentials, real proxy/network,

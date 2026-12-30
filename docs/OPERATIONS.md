@@ -198,7 +198,7 @@ failed booking transition. See the deployment checklist for migration order.
 The OPS-4 encrypted backup runner is a **separate platform task** (daily at
 02:30 UTC): `NODE_ENV=production node scripts/backup-mongo.js` with
 `deploy/backup.env.example` secrets. It is not one of `scripts/run-worker.js`'s
-11 jobs; its `backup:mongodb` heartbeat and failure/staleness alerts are
+12 jobs; its `backup:mongodb` heartbeat and failure/staleness alerts are
 registered in the job health view.
 
 Behavior to expect:

@@ -13,6 +13,8 @@
     "certificateArn": "arn:aws:acm:eu-north-1:341907317944:certificate/166f2cee-2aa6-4959-8e51-4f0c9477e0be",
     "alertmanagerEnabled": true,
     "alertmanagerTokenParameter": "/zim-tourism/staging/alertmanager-token",
+    "jwtIssuer": "zim-tourism-api",
+    "jwtAudience": "zim-tourism-client",
     "githubRepository": "phil23-4/api-tourism",
     "githubEnvironment": "staging",
     "emailFrom": "info@phillipchapita.com",

@@ -21,6 +21,17 @@ pending. Work-package implementation evidence is tracked in
 
 ## Progress log
 
+- **2026-12-30 — readiness quick wins (PR
+  [#99](https://github.com/phil23-4/api-tourism/pull/99)):** added the CI
+  `infra` job (`npm ci`, `tsc --noEmit`, `cdk synth` with no AWS credentials
+  and a committed `infra/cdk.context.json`); removed deprecated `xss-clean` in
+  favour of schema validation, client output encoding and Helmet's CSP; added
+  the 6-hourly `reconcile-ratings` worker job (13 scheduled heartbeats total)
+  with unit tests, backlog/metrics and VAL-1 probe coverage; and activated
+  `JWT_ISSUER`/`JWT_AUDIENCE` in both production env templates and the CDK
+  task environment with token-service unit tests. Staging verification of the
+  JWT claims and the new job heartbeat remains pending until the staging stack
+  is redeployed.
 - **2026-12-30 — AWS staging deployed and validation probe green:** the ECS
   Fargate stack is live in `eu-north-1` behind the custom HTTPS domain
   `staging-api.phillipchapita.com` (ACM certificate attached; port 80 → 443
@@ -251,8 +262,9 @@ migration.
       `yarn audit:prod` a blocking CI step.
 - [x] Upgrade `moment` to ≥ 2.29.4 as an interim step (2.31 installed); a native
       date-library migration remains optional follow-up work.
-- [ ] Replace deprecated `xss-clean` with a maintained sanitizer or rely on
-      output encoding plus a strict CSP (deferred; not audit-flagged).
+- [x] Replace deprecated `xss-clean` (removed from the dependency tree and
+      middleware). The JSON API relies on schema validation, client output
+      encoding and Helmet's strict CSP instead of mutating request payloads.
 - [x] Upgrade `multer` from 1.4.5-lts.2 to 2.x (`package.json` now uses 2.5.0)
       to remove the DoS advisories the audit gate did not surface.
 - [x] Make `yarn audit:prod` a blocking CI gate for production critical/high
@@ -280,8 +292,10 @@ until 2027-03-31 and are not on the HTTP request path.
       account/reviewer environment and staging rotation must be configured by
       the operator.
 - [~] Add `JWT_ISSUER`/`JWT_AUDIENCE` to the production template and verify
-      them in staging. The optional values are now in the reviewed template;
-      staging verification is still pending.
+      them in staging. Values are now active in both production env templates,
+      injected into the CDK task environment via `jwtIssuer`/`jwtAudience`,
+      and covered by token-service unit tests; staging verification is still
+      pending until the staging stack is redeployed.
 - [x] Add admin MFA and per-account login-lockout semantics. TOTP MFA and
       recovery codes are enforced for admins in production, and persistent
       account/IP backoff covers login, MFA, reset and resend attempts; see
@@ -349,7 +363,12 @@ shared store before launch.
 - [x] Reset `ratingsAverage` to `0` when the last review is removed.
 - [x] Add integration tests for missing targets, new records, and last-review
       deletion.
-- [ ] Add a scheduled rating-cache reconciliation job.
+- [x] Add a scheduled rating-cache reconciliation job. `reconcile-ratings`
+      recomputes `ratingsAverage`/`ratingsQuantity` for every Tour and
+      Attraction from visible, non-deleted reviews (rounded like the model
+      setter), is scheduled every 6 hours, has worker/metrics/backlog and
+      VAL-1 probe coverage, and has unit tests for drift, resets and no-op
+      runs.
 - [x] Use MongoDB transactions (replica set) for cascades and financial
       records. Restore/purge, booking, payment, payout, invoice and gift-card
       paths use `withTransaction`; see
@@ -519,9 +538,10 @@ Open issues before relying on the AWS staging path:
       secret was seeded with all 20 keys (Mongo app/backup/heartbeat URLs,
       generated JWT/MFA/metrics/backup keys, provider credentials) and the
       task definitions inject them.
-- [ ] **No CI check covers `infra`.** The CDK project is excluded from the root
-      ESLint run and has no `tsc`/`cdk synth` job in CI; the local and
-      2026-12-29/30 deployment runs are the only recorded validation.
+- [x] **No CI check covers `infra` — resolved 2026-12-30.** CI now has an
+      `infra` job that runs `npm ci`, `npx tsc --noEmit` and `npx cdk synth`
+      with no AWS credentials, using a committed `infra/cdk.context.json`;
+      the offline synth was verified locally.
 - [x] **Scheduler IAM / target shape — resolved 2026-12-30.** Both schedules
       now use EventBridge Scheduler's templated ECS target (cluster ARN with
       `ecsParameters` and `containerOverrides` input) and were live-tested:

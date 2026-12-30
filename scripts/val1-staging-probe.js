@@ -11,6 +11,7 @@ const JOB_NAMES = [
   'purge-deleted',
   'reconcile-soft-deletes',
   'reconcile-payments',
+  'reconcile-ratings',
   'financial:integrity',
   'operations:process',
   'exports:process',

@@ -11,6 +11,7 @@ const announcementService = require('./announcement.service');
 const financialIntegrityService = require('./financialIntegrity.service');
 const webhookService = require('./webhook.service');
 const dataMaintenanceService = require('./dataMaintenance.service');
+const ratingReconciliationService = require('./ratingReconciliation.service');
 const { withLock } = require('../utils/jobLock');
 const { runWithLease } = require('../utils/jobLeaseContext');
 const { recordJobRun, recordJobFailure } = require('../utils/jobHeartbeat');
@@ -167,6 +168,21 @@ const workerHandlers = {
         retrying: 0,
         deadLettered: 0,
         stale: result.reclaimed || 0,
+      },
+    };
+  },
+
+  'reconcile-ratings': async ({ options }) => {
+    const result = await ratingReconciliationService.reconcileRatingCaches({ batchSize: options.batchSize });
+    return {
+      result,
+      counts: {
+        claimed: result.checked,
+        succeeded: result.corrected,
+        failed: 0,
+        retrying: 0,
+        deadLettered: 0,
+        stale: 0,
       },
     };
   },

@@ -1,6 +1,5 @@
 const express = require('express');
 const helmet = require('helmet');
-const xss = require('xss-clean');
 const mongoSanitize = require('express-mongo-sanitize');
 const compression = require('compression');
 const cors = require('cors');
@@ -50,8 +49,9 @@ app.use(express.json({ limit: config.http.bodyLimit }));
 // parse urlencoded request body
 app.use(express.urlencoded({ extended: true, limit: config.http.bodyLimit, parameterLimit: config.http.parameterLimit }));
 
-// sanitize request data
-app.use(xss());
+// Request payloads stay unmodified: this is a JSON API whose clients escape
+// rendered values, schemas validate every input, and Helmet sets a strict CSP.
+// The deprecated xss-clean global HTML-escaping middleware was removed.
 app.use(mongoSanitize());
 
 // gzip compression

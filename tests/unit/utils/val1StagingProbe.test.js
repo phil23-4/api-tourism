@@ -13,6 +13,7 @@ const JOB_NAMES = [
   'purge-deleted',
   'reconcile-soft-deletes',
   'reconcile-payments',
+  'reconcile-ratings',
   'financial:integrity',
   'operations:process',
   'exports:process',
@@ -115,9 +116,9 @@ describe('VAL-1 staging live probe', () => {
     expect(report.ok).toBe(true);
     expect(report.summary.passed).toBe(7);
     expect(report.summary.skipped).toBe(2);
-    expect(report.checks.find((check) => check.id === 'operations.metrics').details.expectedJobSeries).toBe(12);
+    expect(report.checks.find((check) => check.id === 'operations.metrics').details.expectedJobSeries).toBe(13);
     expect(report.checks.find((check) => check.id === 'operations.scheduler_heartbeats').details.summary).toEqual({
-      healthy: 12,
+      healthy: 13,
     });
   });
 

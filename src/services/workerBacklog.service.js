@@ -107,6 +107,7 @@ const backlogQueries = {
     ]);
     return batches + destinations + attractions + tours + users;
   },
+  'reconcile-ratings': async () => 0,
   'purge-deleted': (now) => {
     const cutoff = new Date(now.getTime() - config.softDelete.retentionDays * DAY);
     return Promise.all(
