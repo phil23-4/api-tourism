@@ -19,6 +19,7 @@ exact resource names the CI deploy workflow
 | API task family | `zim-tourism-api-staging` (container `api`) | 2+ tasks behind the ALB |
 | Worker task family | `zim-tourism-worker-staging` (container `api`) | workers + backups |
 | ECS service | `zim-tourism-api-staging-service` | rolling deploys via CI |
+| Alertmanager | `zim-tourism-staging-alertmanager-service` (when `alertmanagerEnabled`) | Alertmanager API/UI behind `/alertmanager`, gated by a bearer token |
 | EventBridge Scheduler | `zim-tourism-staging-worker` (`rate(1 minute)`), `zim-tourism-staging-backup` (`cron(30 2 * * ? *)`) | 12 job heartbeats + S3 backup |
 | S3 bucket | `zim-tourism-staging-backups-<account>-<region>` | encrypted backup archives (OPS-4) |
 | Secrets Manager | `zim-tourism-staging/runtime`, `zim-tourism-staging/ghcr` | runtime credentials + registry pull |
@@ -68,11 +69,19 @@ existing certificate. Other useful context values (`natGateways`,
 `initialDesiredCount`, `imageReference`, `privateRegistry`, `clientUrl`,
 `corsOrigins`, `otelEndpoint`, `backupRetentionDays`, `schedulesEnabled`,
 `emailFrom`, `mailtrapCategory`, `cloudName`, `cloudProject`,
-`stripeCaptureMethod`, `stripeSupportedCurrencies`, `paynowSupportedCurrencies`) are documented in
+`stripeCaptureMethod`, `stripeSupportedCurrencies`, `paynowSupportedCurrencies`,
+`alertmanagerEnabled`, `alertmanagerImage`, `alertmanagerTokenParameter`) are documented in
 [lib/config.ts](./lib/config.ts) and default to sensible staging values. To
 bootstrap before a MongoDB URL exists, deploy with
 `-c initialDesiredCount=0 -c schedulesEnabled=false`, seed `MONGODB_URL`, then
 re-deploy with `-c initialDesiredCount=2 -c schedulesEnabled=true`.
+
+When `alertmanagerEnabled=true`, create the SSM String parameter named by
+`alertmanagerTokenParameter` (default `/zim-tourism/staging/alertmanager-token`)
+first. The `/alertmanager` ALB route only forwards requests whose
+`Authorization` header is exactly `Bearer <parameter value>`; set the GitHub
+`STAGING_ALERTMANAGER_URL` (`https://<domain>/alertmanager`) and
+`STAGING_ALERTMANAGER_TOKEN` secrets to the same values.
 
 Then seed the credentials (values copied from
 [deploy/production.env.example](../deploy/production.env.example), replacing every

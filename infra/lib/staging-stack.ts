@@ -10,6 +10,7 @@ import * as route53Targets from 'aws-cdk-lib/aws-route53-targets';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as scheduler from 'aws-cdk-lib/aws-scheduler';
 import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
+import * as ssm from 'aws-cdk-lib/aws-ssm';
 import { Construct } from 'constructs';
 
 import secretKeys from '../secret-keys.json';
@@ -140,9 +141,10 @@ export class StagingStack extends cdk.Stack {
     const apiOrigin = config.domainName ? `https://${config.domainName}` : `http://${alb.loadBalancerDnsName}`;
     const clientUrl = config.clientUrl ?? apiOrigin;
     const corsOrigins = config.corsOrigins ?? clientUrl;
+    let httpsListener: elbv2.ApplicationListener | undefined;
 
     if (config.certificateArn) {
-      alb.addListener('HttpsListener', {
+      httpsListener = alb.addListener('HttpsListener', {
         port: 443,
         certificates: [elbv2.ListenerCertificate.fromArn(config.certificateArn)],
         defaultTargetGroups: [targetGroup],
@@ -156,7 +158,7 @@ export class StagingStack extends cdk.Stack {
         domainName: config.domainName!,
         validation: acm.CertificateValidation.fromDns(zone),
       });
-      alb.addListener('HttpsListener', {
+      httpsListener = alb.addListener('HttpsListener', {
         port: 443,
         certificates: [certificate],
         defaultTargetGroups: [targetGroup],
@@ -337,6 +339,87 @@ export class StagingStack extends cdk.Stack {
       circuitBreaker: { rollback: true },
     });
     service.attachToApplicationTargetGroup(targetGroup);
+
+    // ------------------------------------------------------------------ alertmanager
+    if (config.alertmanagerEnabled) {
+      if (!httpsListener) {
+        throw new Error('alertmanagerEnabled requires domainName plus certificateArn or hostedZoneId (HTTPS listener).');
+      }
+      const alertmanagerSecurityGroup = new ec2.SecurityGroup(this, 'AlertmanagerSecurityGroup', {
+        vpc,
+        description: `${namePrefix} Alertmanager ingress`,
+        allowAllOutbound: true,
+      });
+      alertmanagerSecurityGroup.addIngressRule(albSecurityGroup, ec2.Port.tcp(9093), 'From the ALB only');
+
+      const alertmanagerTargetGroup = new elbv2.ApplicationTargetGroup(this, 'AlertmanagerTargetGroup', {
+        vpc,
+        port: 9093,
+        protocol: elbv2.ApplicationProtocol.HTTP,
+        targetType: elbv2.TargetType.IP,
+        targetGroupName: `${namePrefix}-am-tg`,
+        deregistrationDelay: cdk.Duration.seconds(30),
+        healthCheck: {
+          path: '/alertmanager/-/healthy',
+          healthyHttpCodes: '200',
+          interval: cdk.Duration.seconds(30),
+          timeout: cdk.Duration.seconds(5),
+          healthyThresholdCount: 2,
+          unhealthyThresholdCount: 3,
+        },
+      });
+
+      const alertmanagerLogGroup = new logs.LogGroup(this, 'AlertmanagerLogGroup', {
+        logGroupName: `/ecs/${namePrefix}-alertmanager`,
+        retention: logs.RetentionDays.ONE_MONTH,
+        removalPolicy: cdk.RemovalPolicy.DESTROY,
+      });
+      const alertmanagerTask = new ecs.FargateTaskDefinition(this, 'AlertmanagerTaskDefinition', {
+        family: `${namePrefix}-alertmanager`,
+        cpu: 256,
+        memoryLimitMiB: 512,
+      });
+      alertmanagerTask.addContainer('alertmanager', {
+        image: ecs.ContainerImage.fromRegistry(config.alertmanagerImage),
+        command: [
+          '--config.file=/etc/alertmanager/alertmanager.yml',
+          '--storage.path=/alertmanager',
+          '--web.route-prefix=/alertmanager',
+        ],
+        portMappings: [{ containerPort: 9093 }],
+        logging: ecs.LogDrivers.awsLogs({ streamPrefix: 'alertmanager', logGroup: alertmanagerLogGroup }),
+      });
+      const alertmanagerService = new ecs.FargateService(this, 'AlertmanagerService', {
+        cluster,
+        taskDefinition: alertmanagerTask,
+        serviceName: `${namePrefix}-alertmanager-service`,
+        desiredCount: 1,
+        securityGroups: [alertmanagerSecurityGroup],
+        vpcSubnets: { subnetType: ec2.SubnetType.PRIVATE_WITH_EGRESS },
+        assignPublicIp: false,
+        minHealthyPercent: 0,
+        maxHealthyPercent: 200,
+        healthCheckGracePeriod: cdk.Duration.seconds(60),
+        circuitBreaker: { rollback: true },
+      });
+      alertmanagerService.attachToApplicationTargetGroup(alertmanagerTargetGroup);
+
+      // Gate the Alertmanager route on an exact bearer token stored in SSM so
+      // requests without it fall through to the API's default listener action.
+      const alertmanagerToken = ssm.StringParameter.valueForStringParameter(this, config.alertmanagerTokenParameter);
+      httpsListener.addAction('AlertmanagerRoute', {
+        priority: 10,
+        conditions: [
+          elbv2.ListenerCondition.pathPatterns(['/alertmanager', '/alertmanager/*']),
+          elbv2.ListenerCondition.httpHeader('authorization', [`Bearer ${alertmanagerToken}`]),
+        ],
+        action: elbv2.ListenerAction.forward([alertmanagerTargetGroup]),
+      });
+      new cdk.CfnOutput(this, 'AlertmanagerUrl', {
+        value: `${apiOrigin}/alertmanager`,
+        description: 'Bearer-token-gated staging Alertmanager base URL',
+      });
+    }
 
     // ------------------------------------------------------------------ workers + backups
     const schedulerRole = new iam.Role(this, 'SchedulerRole', {
