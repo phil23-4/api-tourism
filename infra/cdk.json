@@ -11,6 +11,8 @@
     "region": "eu-north-1",
     "domainName": "staging-api.phillipchapita.com",
     "certificateArn": "arn:aws:acm:eu-north-1:341907317944:certificate/166f2cee-2aa6-4959-8e51-4f0c9477e0be",
+    "alertmanagerEnabled": true,
+    "alertmanagerTokenParameter": "/zim-tourism/staging/alertmanager-token",
     "githubRepository": "phil23-4/api-tourism",
     "githubEnvironment": "staging",
     "emailFrom": "info@phillipchapita.com",

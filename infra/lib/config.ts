@@ -47,6 +47,12 @@ export interface StagingConfig {
   readonly githubRepository: string;
   /** GitHub environment whose deployments may assume the staging deploy role. */
   readonly githubEnvironment: string;
+  /** Deploy the staging Alertmanager service and its bearer-token-gated ALB route. */
+  readonly alertmanagerEnabled: boolean;
+  /** Image reference for Alertmanager (pinned by default). */
+  readonly alertmanagerImage: string;
+  /** SSM String parameter holding the bearer token allowed to reach Alertmanager. */
+  readonly alertmanagerTokenParameter: string;
 }
 
 const contextString = (app: cdk.App, key: string, fallback?: string): string | undefined => {
@@ -220,5 +226,12 @@ export const loadConfig = (app: cdk.App): StagingConfig => {
     paynowSupportedCurrencies: contextString(app, 'paynowSupportedCurrencies'),
     githubRepository: contextString(app, 'githubRepository', 'phil23-4/api-tourism')!,
     githubEnvironment: contextString(app, 'githubEnvironment', 'staging')!,
+    alertmanagerEnabled: contextBoolean(app, 'alertmanagerEnabled', false),
+    alertmanagerImage: contextString(
+      app,
+      'alertmanagerImage',
+      'prom/alertmanager@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36'
+    )!,
+    alertmanagerTokenParameter: contextString(app, 'alertmanagerTokenParameter', '/zim-tourism/staging/alertmanager-token')!,
   };
 };
