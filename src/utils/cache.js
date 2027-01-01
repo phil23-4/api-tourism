@@ -1,9 +1,8 @@
-const crypto = require('crypto');
 const config = require('../config/config');
 const { getRedisClient } = require('./redisClient');
 
 const PREFIX = 'zta:cache:';
-const digestKey = (key) => crypto.createHmac('sha256', config.jwt.secret).update(String(key)).digest('hex');
+const digestKey = (key) => Buffer.from(String(key)).toString('base64url');
 
 const getJson = async (key) => {
   const client = await getRedisClient();

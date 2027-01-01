@@ -1,6 +1,4 @@
 /* eslint-disable global-require */
-const crypto = require('crypto');
-const config = require('../config/config');
 const { getRedisClient } = require('./redisClient');
 const { incrementRateLimitCounter } = require('./mongoRateLimitStore');
 
@@ -21,8 +19,7 @@ class RedisRateLimitStore {
   }
 
   scopedKey(key) {
-    const digest = crypto.createHmac('sha256', config.jwt.secret).update(`${this.namespace}:${key}`).digest('hex');
-    return `rate-limit:${digest}`;
+    return `rate-limit:${Buffer.from(`${this.namespace}:${key}`).toString('base64url')}`;
   }
 
   async increment(key) {
