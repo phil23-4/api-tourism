@@ -948,3 +948,117 @@ export interface LedgerTotals {
   netMinor?: number;
 }
 
+export interface ConsentUpdateRequest {
+  granted: boolean;
+}
+
+export interface ConsentHistoryEntry {
+  status?: "granted" | "withdrawn";
+  policyVersion?: string;
+  source?: string;
+  at?: string;
+}
+
+export interface ConsentRecord {
+  purpose?: "marketing_email" | "marketing_sms" | "marketing_whatsapp";
+  status?: "granted" | "withdrawn";
+  policyVersion?: string;
+  source?: string | null;
+  grantedAt?: string | null;
+  withdrawnAt?: string | null;
+  updatedAt?: string | null;
+  history?: ConsentHistoryEntry[];
+}
+
+export interface ConsentListResponse {
+  status?: string;
+  policyVersion?: string;
+  consents?: ConsentRecord[];
+}
+
+export interface ConsentResponse {
+  status?: string;
+  consent?: ConsentRecord;
+}
+
+export interface PrivacyErasureRequest {
+  currentPassword: string;
+  mfaCode?: string;
+  reason?: string;
+  confirm: true;
+}
+
+export interface PrivacyRequest {
+  id?: string;
+  user?: (string | Record<string, unknown>);
+  type?: "access" | "erasure";
+  status?: "pending" | "completed" | "rejected" | "cancelled";
+  reason?: string | null;
+  requestedAt?: string;
+  dueAt?: string;
+  expireAt?: string;
+  decision?: "approved" | "rejected";
+  decisionNote?: string | null;
+  processedBy?: (string | Record<string, unknown>);
+  processedAt?: string | null;
+  completedAt?: string | null;
+  exportFormatVersion?: string | null;
+  outcome?: Record<string, unknown> | null;
+}
+
+export interface PrivacyRequestResponse {
+  status?: string;
+  request?: PrivacyRequest;
+}
+
+export interface PrivacyRequestListResponse {
+  status?: string;
+  requests?: {
+    results?: PrivacyRequest[];
+    page?: number;
+    limit?: number;
+    totalPages?: number;
+    totalResults?: number;
+  };
+}
+
+export interface PrivacyExport {
+  generatedAt?: string;
+  formatVersion?: string;
+  subjectId?: string;
+  account?: Record<string, unknown>;
+  profile?: Record<string, unknown> | null;
+  bookings?: Record<string, unknown>[];
+  payments?: Record<string, unknown>[];
+  refunds?: Record<string, unknown>[];
+  invoices?: Record<string, unknown>[];
+  creditNotes?: Record<string, unknown>[];
+  payouts?: Record<string, unknown>[];
+  payoutAccounts?: Record<string, unknown>[];
+  reviews?: Record<string, unknown>[];
+  reviewReports?: Record<string, unknown>[];
+  favourites?: Record<string, unknown>[];
+  wishlists?: Record<string, unknown>[];
+  itineraries?: Record<string, unknown>[];
+  recentlyViewed?: Record<string, unknown>[];
+  guideProfile?: Record<string, unknown> | null;
+  notifications?: Record<string, unknown>[];
+  announcementDeliveries?: Record<string, unknown>[];
+  depositSchedules?: Record<string, unknown>[];
+  promoRedemptions?: Record<string, unknown>[];
+  approvalRequests?: Record<string, unknown>[];
+  supportTickets?: Record<string, unknown>[];
+  supportMessages?: Record<string, unknown>[];
+  consents?: ConsentListResponse;
+  privacyRequests?: Record<string, unknown>[];
+  sessions?: Record<string, unknown>[];
+  mfa?: Record<string, unknown> | null;
+  auditEvents?: Record<string, unknown>[];
+}
+
+export interface PrivacyAccessResponse {
+  status?: string;
+  request?: PrivacyRequest;
+  data?: PrivacyExport;
+}
+

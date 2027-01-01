@@ -13,6 +13,7 @@ const smsProvider = require('./notifications/sms.provider');
 const whatsappProvider = require('./notifications/whatsapp.provider');
 const templateResolver = require('./notifications/templateResolver');
 const { renderCodeTemplate } = require('./notifications/templateRegistry');
+const consentService = require('./consent.service');
 const { Booking, Notification, Profile, Refund, UnsubscribeToken: UserUnsubscribeToken, User } = require('../models');
 
 const PREFERENCE_BY_TYPE = {
@@ -73,13 +74,28 @@ const getPreferences = async (userId) => {
   return normalizePreferences(user.notificationPreferences);
 };
 
-const updatePreferences = async (userId, updates) => {
+const updatePreferences = async (userId, updates, { actor = null, requestId = null } = {}) => {
   const set = Object.keys(DEFAULT_PREFERENCES).reduce(
     (result, key) =>
-      typeof updates[key] === 'boolean' ? { ...result, [`notificationPreferences.${key}`]: updates[key] } : result,
+      key !== 'marketing' && typeof updates[key] === 'boolean'
+        ? { ...result, [`notificationPreferences.${key}`]: updates[key] }
+        : result,
     {}
   );
-  const user = await User.findByIdAndUpdate(userId, { $set: set }, { returnDocument: 'after', runValidators: true });
+  let user = null;
+  if (Object.keys(set).length) {
+    user = await User.findByIdAndUpdate(userId, { $set: set }, { returnDocument: 'after', runValidators: true });
+  }
+  if (typeof updates.marketing === 'boolean') {
+    await consentService.syncMarketingPreferenceConsent({
+      userId,
+      granted: updates.marketing,
+      actor,
+      requestId,
+    });
+    user = await User.findById(userId);
+  }
+  if (!user) user = await User.findById(userId);
   if (!user) throw new ApiError(httpStatus.NOT_FOUND, 'User not found', true, '', 'USER_NOT_FOUND');
   return normalizePreferences(user.notificationPreferences);
 };
@@ -161,6 +177,7 @@ const unsubscribe = async (token) => {
   );
   const user = await User.findByIdAndUpdate(decoded.uid, { $set: set }, { returnDocument: 'after' });
   if (!user) throw new ApiError(httpStatus.NOT_FOUND, 'User not found', true, '', 'USER_NOT_FOUND');
+  await consentService.withdrawForUnsubscribe({ userId: decoded.uid, scope: decoded.scope });
   return normalizePreferences(user.notificationPreferences);
 };
 

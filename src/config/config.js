@@ -53,6 +53,18 @@ const envVarsSchema = Joi.object()
     MONGODB_SERVER_SELECTION_TIMEOUT_MS: Joi.number().integer().min(1).default(5000),
     SHUTDOWN_TIMEOUT_MS: Joi.number().integer().min(1).default(10000),
     DELETED_RETENTION_DAYS: Joi.number().integer().min(1).default(90),
+    PRIVACY_REQUEST_DUE_DAYS: Joi.number()
+      .integer()
+      .min(1)
+      .max(90)
+      .default(30)
+      .description('Target response window in days for a data-subject privacy request'),
+    PRIVACY_REQUEST_RETENTION_DAYS: Joi.number()
+      .integer()
+      .min(30)
+      .max(3650)
+      .default(1095)
+      .description('Retention in days for privacy request records (TTL expireAt)'),
     BOOKING_HOLD_MINUTES: Joi.number().integer().min(1).default(15),
     BOOKING_FREE_CANCELLATION_HOURS: Joi.number().integer().min(0).default(48),
     BOOKING_REFUND_PERCENTAGE: Joi.number().min(0).max(100).default(100),
@@ -525,6 +537,10 @@ module.exports = {
   softDelete: {
     retentionDays: envVars.DELETED_RETENTION_DAYS,
     auditRetentionDays: envVars.AUDIT_RETENTION_DAYS,
+  },
+  privacy: {
+    requestDueDays: envVars.PRIVACY_REQUEST_DUE_DAYS,
+    requestRetentionDays: envVars.PRIVACY_REQUEST_RETENTION_DAYS,
   },
   operations: {
     maxItems: envVars.BULK_OPERATION_MAX_ITEMS,

@@ -58,3 +58,7 @@ guidance:
 The repository-level review of authentication, uploads, CORS, proxy
 configuration, and the production secrets baseline is in
 [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md).
+
+Privacy controls, consent records, DSAR access/erasure, retention, and the
+Cyber and Data Protection Act mapping are in
+[docs/PRIVACY.md](docs/PRIVACY.md).

@@ -61,6 +61,10 @@
       "description": "Email preferences and signed unsubscribe links"
     },
     {
+      "name": "Privacy",
+      "description": "Consent records, data-subject access exports, and erasure requests"
+    },
+    {
       "name": "Payments",
       "description": "Stripe and Paynow charges, webhooks, refunds, and the payment ledger"
     },
@@ -11604,6 +11608,491 @@
         }
       }
     },
+    "/privacy/consents": {
+      "get": {
+        "summary": "Current consent state and history",
+        "description": "Returns the current status, policy version, source, grant/withdraw timestamps, and recorded history for every consent purpose belonging to the authenticated user.",
+        "tags": [
+          "Privacy"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Consent state for the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/privacy/consents/{purpose}": {
+      "put": {
+        "summary": "Grant or withdraw a consent purpose",
+        "description": "Records a granular consent change for the authenticated user. Repeating the current status is idempotent. Marketing email consent is mirrored into the notification preference used by announcements. Other marketing purposes are recorded for future channels.",
+        "tags": [
+          "Privacy"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "purpose",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "marketing_email",
+                "marketing_sms",
+                "marketing_whatsapp"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsentUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated consent record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/privacy/access-requests": {
+      "post": {
+        "summary": "Create a completed DSAR access/portability export",
+        "description": "Builds and returns a machine-readable copy of the caller's personal data (allow-listed collections), records a completed access request, and writes a privacy.access_requested audit event. Credentials, tokens, MFA secrets, and other users' records are excluded. The response is marked Cache-Control private, no-store.",
+        "tags": [
+          "Privacy"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Access request completed with export data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyAccessResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/privacy/erasure-requests": {
+      "post": {
+        "summary": "Request erasure of the caller's account and personal data",
+        "description": "Reauthenticates the current password (and MFA code when enrolled), requires confirm=true, and creates one pending erasure request. An operator with privacy.manage approves or rejects it. A user with reviews is anonymized; otherwise the account and profile are deleted. Financial records required by law, audit events, and the request record remain under the retention policy.",
+        "tags": [
+          "Privacy"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrivacyErasureRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Pending erasure request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "description": "A pending erasure request already exists"
+          }
+        }
+      }
+    },
+    "/privacy/requests": {
+      "get": {
+        "summary": "List the caller's privacy requests",
+        "tags": [
+          "Privacy"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "completed",
+                "rejected",
+                "cancelled"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "access",
+                "erasure"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated privacy requests owned by the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/privacy/requests/{requestId}": {
+      "get": {
+        "summary": "Get one of the caller's privacy requests",
+        "tags": [
+          "Privacy"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PrivacyRequestId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Privacy request owned by the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request not found or not owned by the caller"
+          }
+        }
+      }
+    },
+    "/privacy/requests/{requestId}/cancel": {
+      "post": {
+        "summary": "Cancel a pending privacy request",
+        "tags": [
+          "Privacy"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PrivacyRequestId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cancelled request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request not found or not owned by the caller"
+          },
+          "409": {
+            "description": "Request is not pending"
+          }
+        }
+      }
+    },
+    "/admin/privacy/requests": {
+      "get": {
+        "summary": "List privacy requests for operators",
+        "description": "Requires the privacy.read permission.",
+        "tags": [
+          "Privacy"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "completed",
+                "rejected",
+                "cancelled"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "access",
+                "erasure"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated privacy requests with subject and processor details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestListResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/admin/privacy/requests/{requestId}": {
+      "get": {
+        "summary": "Get one privacy request for operators",
+        "description": "Requires the privacy.read permission.",
+        "tags": [
+          "Privacy"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PrivacyRequestId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Privacy request detail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request not found"
+          }
+        }
+      }
+    },
+    "/admin/privacy/requests/{requestId}/decision": {
+      "post": {
+        "summary": "Approve or reject a pending erasure request",
+        "description": "Requires privacy.manage. Approval performs account deletion/anonymization and personal-data cleanup immediately, records the outcome, and writes privacy.request_approved and privacy.erasure_completed audit events.",
+        "tags": [
+          "Privacy"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PrivacyRequestId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "decision"
+                ],
+                "properties": {
+                  "decision": {
+                    "type": "string",
+                    "enum": [
+                      "approve",
+                      "reject"
+                    ]
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 1000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Decided privacy request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "description": "Request is not a pending erasure request"
+          }
+        }
+      }
+    },
     "/gift-cards/products": {
       "get": {
         "summary": "List public gift-card products",
@@ -15626,6 +16115,15 @@
         "schema": {
           "type": "string"
         }
+      },
+      "PrivacyRequestId": {
+        "in": "path",
+        "name": "requestId",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{24}$"
+        }
       }
     },
     "schemas": {
@@ -18960,6 +19458,469 @@
           },
           "netMinor": {
             "type": "integer"
+          }
+        }
+      },
+      "ConsentUpdateRequest": {
+        "type": "object",
+        "required": [
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ConsentHistoryEntry": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "granted",
+              "withdrawn"
+            ]
+          },
+          "policyVersion": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ConsentRecord": {
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "marketing_email",
+              "marketing_sms",
+              "marketing_whatsapp"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "granted",
+              "withdrawn"
+            ]
+          },
+          "policyVersion": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "nullable": true
+          },
+          "grantedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "withdrawnAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConsentHistoryEntry"
+            }
+          }
+        }
+      },
+      "ConsentListResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "example": "success"
+          },
+          "policyVersion": {
+            "type": "string",
+            "example": "2027-01-01"
+          },
+          "consents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConsentRecord"
+            }
+          }
+        }
+      },
+      "ConsentResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "example": "success"
+          },
+          "consent": {
+            "$ref": "#/components/schemas/ConsentRecord"
+          }
+        }
+      },
+      "PrivacyErasureRequest": {
+        "type": "object",
+        "required": [
+          "currentPassword",
+          "confirm"
+        ],
+        "properties": {
+          "currentPassword": {
+            "type": "string",
+            "format": "password"
+          },
+          "mfaCode": {
+            "type": "string",
+            "minLength": 6,
+            "maxLength": 20
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "confirm": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        }
+      },
+      "PrivacyRequest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "user": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "access",
+              "erasure"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "completed",
+              "rejected",
+              "cancelled"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dueAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expireAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "approved",
+              "rejected"
+            ],
+            "nullable": true
+          },
+          "decisionNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "processedBy": {
+            "nullable": true,
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "processedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "completedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "exportFormatVersion": {
+            "type": "string",
+            "nullable": true
+          },
+          "outcome": {
+            "type": "object",
+            "nullable": true
+          }
+        }
+      },
+      "PrivacyRequestResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "example": "success"
+          },
+          "request": {
+            "$ref": "#/components/schemas/PrivacyRequest"
+          }
+        }
+      },
+      "PrivacyRequestListResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "example": "success"
+          },
+          "requests": {
+            "type": "object",
+            "properties": {
+              "results": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PrivacyRequest"
+                }
+              },
+              "page": {
+                "type": "integer"
+              },
+              "limit": {
+                "type": "integer"
+              },
+              "totalPages": {
+                "type": "integer"
+              },
+              "totalResults": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "PrivacyExport": {
+        "type": "object",
+        "description": "Allow-listed personal data export; credentials and other users' records are excluded.",
+        "properties": {
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "formatVersion": {
+            "type": "string",
+            "example": "1.0"
+          },
+          "subjectId": {
+            "type": "string"
+          },
+          "account": {
+            "type": "object"
+          },
+          "profile": {
+            "type": "object",
+            "nullable": true
+          },
+          "bookings": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "refunds": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "invoices": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "creditNotes": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "payouts": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "payoutAccounts": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "reviews": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "reviewReports": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "favourites": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "wishlists": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "itineraries": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "recentlyViewed": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "guideProfile": {
+            "type": "object",
+            "nullable": true
+          },
+          "notifications": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "announcementDeliveries": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "depositSchedules": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "promoRedemptions": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "approvalRequests": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "supportTickets": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "supportMessages": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "consents": {
+            "$ref": "#/components/schemas/ConsentListResponse"
+          },
+          "privacyRequests": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "mfa": {
+            "type": "object",
+            "nullable": true
+          },
+          "auditEvents": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "PrivacyAccessResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "example": "success"
+          },
+          "request": {
+            "$ref": "#/components/schemas/PrivacyRequest"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PrivacyExport"
           }
         }
       }

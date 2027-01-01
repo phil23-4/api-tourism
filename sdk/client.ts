@@ -436,6 +436,16 @@ export const createClient = (options: ApiClientOptions = {}) => {
     patchAdminOutboundWebhooksByWebhookId: (args: PatchAdminOutboundWebhooksByWebhookIdRequest): Promise<PatchAdminOutboundWebhooksByWebhookIdResponse> => request<PatchAdminOutboundWebhooksByWebhookIdResponse>('PATCH', '/admin/outbound-webhooks/{webhookId}', args),
     deleteAdminOutboundWebhooksByWebhookId: (args: DeleteAdminOutboundWebhooksByWebhookIdRequest): Promise<DeleteAdminOutboundWebhooksByWebhookIdResponse> => request<DeleteAdminOutboundWebhooksByWebhookIdResponse>('DELETE', '/admin/outbound-webhooks/{webhookId}', args),
     postAdminOutboundWebhooksByWebhookIdRotateSecret: (args: PostAdminOutboundWebhooksByWebhookIdRotateSecretRequest): Promise<PostAdminOutboundWebhooksByWebhookIdRotateSecretResponse> => request<PostAdminOutboundWebhooksByWebhookIdRotateSecretResponse>('POST', '/admin/outbound-webhooks/{webhookId}/rotate-secret', args),
+    getPrivacyConsents: (): Promise<GetPrivacyConsentsResponse> => request<GetPrivacyConsentsResponse>('GET', '/privacy/consents'),
+    putPrivacyConsentsByPurpose: (args: PutPrivacyConsentsByPurposeRequest): Promise<PutPrivacyConsentsByPurposeResponse> => request<PutPrivacyConsentsByPurposeResponse>('PUT', '/privacy/consents/{purpose}', args),
+    postPrivacyAccessRequests: (args?: PostPrivacyAccessRequestsRequest): Promise<PostPrivacyAccessRequestsResponse> => request<PostPrivacyAccessRequestsResponse>('POST', '/privacy/access-requests', args),
+    postPrivacyErasureRequests: (args: PostPrivacyErasureRequestsRequest): Promise<PostPrivacyErasureRequestsResponse> => request<PostPrivacyErasureRequestsResponse>('POST', '/privacy/erasure-requests', args),
+    getPrivacyRequests: (args?: GetPrivacyRequestsRequest): Promise<GetPrivacyRequestsResponse> => request<GetPrivacyRequestsResponse>('GET', '/privacy/requests', args),
+    getPrivacyRequestsByRequestId: (args: GetPrivacyRequestsByRequestIdRequest): Promise<GetPrivacyRequestsByRequestIdResponse> => request<GetPrivacyRequestsByRequestIdResponse>('GET', '/privacy/requests/{requestId}', args),
+    postPrivacyRequestsByRequestIdCancel: (args: PostPrivacyRequestsByRequestIdCancelRequest): Promise<PostPrivacyRequestsByRequestIdCancelResponse> => request<PostPrivacyRequestsByRequestIdCancelResponse>('POST', '/privacy/requests/{requestId}/cancel', args),
+    getAdminPrivacyRequests: (args?: GetAdminPrivacyRequestsRequest): Promise<GetAdminPrivacyRequestsResponse> => request<GetAdminPrivacyRequestsResponse>('GET', '/admin/privacy/requests', args),
+    getAdminPrivacyRequestsByRequestId: (args: GetAdminPrivacyRequestsByRequestIdRequest): Promise<GetAdminPrivacyRequestsByRequestIdResponse> => request<GetAdminPrivacyRequestsByRequestIdResponse>('GET', '/admin/privacy/requests/{requestId}', args),
+    postAdminPrivacyRequestsByRequestIdDecision: (args: PostAdminPrivacyRequestsByRequestIdDecisionRequest): Promise<PostAdminPrivacyRequestsByRequestIdDecisionResponse> => request<PostAdminPrivacyRequestsByRequestIdDecisionResponse>('POST', '/admin/privacy/requests/{requestId}/decision', args),
     getGiftCardsProducts: (): Promise<GetGiftCardsProductsResponse> => request<GetGiftCardsProductsResponse>('GET', '/gift-cards/products'),
     postGiftCardsOrders: (args: PostGiftCardsOrdersRequest): Promise<PostGiftCardsOrdersResponse> => request<PostGiftCardsOrdersResponse>('POST', '/gift-cards/orders', args),
     getGiftCardsOrdersByOrderId: (args: GetGiftCardsOrdersByOrderIdRequest): Promise<GetGiftCardsOrdersByOrderIdResponse> => request<GetGiftCardsOrdersByOrderIdResponse>('GET', '/gift-cards/orders/{orderId}', args),
@@ -3053,6 +3063,89 @@ export interface PostAdminOutboundWebhooksByWebhookIdRotateSecretRequest {
 }
 
 export type PostAdminOutboundWebhooksByWebhookIdRotateSecretResponse = unknown;
+
+export type GetPrivacyConsentsResponse = Schema.ConsentListResponse;
+
+export interface PutPrivacyConsentsByPurposeRequest {
+  path: {
+    purpose: "marketing_email" | "marketing_sms" | "marketing_whatsapp";
+  };
+  body: Schema.ConsentUpdateRequest;
+}
+
+export type PutPrivacyConsentsByPurposeResponse = Schema.ConsentResponse;
+
+export interface PostPrivacyAccessRequestsRequest {
+  body?: {
+    reason?: string;
+  };
+}
+
+export type PostPrivacyAccessRequestsResponse = Schema.PrivacyAccessResponse;
+
+export interface PostPrivacyErasureRequestsRequest {
+  body: Schema.PrivacyErasureRequest;
+}
+
+export type PostPrivacyErasureRequestsResponse = Schema.PrivacyRequestResponse;
+
+export interface GetPrivacyRequestsRequest {
+  query?: {
+    status?: "pending" | "completed" | "rejected" | "cancelled";
+    type?: "access" | "erasure";
+    page?: number;
+    limit?: number;
+  };
+}
+
+export type GetPrivacyRequestsResponse = Schema.PrivacyRequestListResponse;
+
+export interface GetPrivacyRequestsByRequestIdRequest {
+  path: {
+    requestId: string;
+  };
+}
+
+export type GetPrivacyRequestsByRequestIdResponse = Schema.PrivacyRequestResponse;
+
+export interface PostPrivacyRequestsByRequestIdCancelRequest {
+  path: {
+    requestId: string;
+  };
+}
+
+export type PostPrivacyRequestsByRequestIdCancelResponse = Schema.PrivacyRequestResponse;
+
+export interface GetAdminPrivacyRequestsRequest {
+  query?: {
+    status?: "pending" | "completed" | "rejected" | "cancelled";
+    type?: "access" | "erasure";
+    page?: number;
+    limit?: number;
+  };
+}
+
+export type GetAdminPrivacyRequestsResponse = Schema.PrivacyRequestListResponse;
+
+export interface GetAdminPrivacyRequestsByRequestIdRequest {
+  path: {
+    requestId: string;
+  };
+}
+
+export type GetAdminPrivacyRequestsByRequestIdResponse = Schema.PrivacyRequestResponse;
+
+export interface PostAdminPrivacyRequestsByRequestIdDecisionRequest {
+  path: {
+    requestId: string;
+  };
+  body: {
+    decision: "approve" | "reject";
+    note?: string;
+  };
+}
+
+export type PostAdminPrivacyRequestsByRequestIdDecisionResponse = Schema.PrivacyRequestResponse;
 
 export type GetGiftCardsProductsResponse = {
     status?: string;

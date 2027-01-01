@@ -870,3 +870,17 @@ expand/contract schema-change runbook, removed the stale
 tests. Reconciled [PRODUCTION_READINESS.md](./PRODUCTION_READINESS.md) with
 current evidence and merged PR links. The final go/no-go decision and the
 operator evidence items remain open.
+
+### 2027-01-01 — Bundle E privacy controls
+
+Implemented granular consent records with policy version/history and
+notification/unsubscribe synchronization; self-service DSAR access exports; an
+admin-reviewed erasure workflow with immediate anonymization/purge and
+documented financial/audit retention exceptions; configurable privacy request
+due/retention windows; and the consent backfill migration. The processing
+inventory, consent model, DSAR procedure, retention schedule, breach response,
+and CDPA compliance mapping are in [PRIVACY.md](./PRIVACY.md). Seven privacy
+integration tests and the full Jest suite (144 suites, 944 tests) pass.
+Legal/DPO review, controller registration, processor agreements, the public
+privacy notice, and the breach contact/register remain operator or counsel
+actions.

@@ -8,7 +8,10 @@ const getPreferences = catchAsync(async (req, res) => {
 });
 
 const updatePreferences = catchAsync(async (req, res) => {
-  const preferences = await notificationService.updatePreferences(req.user.id, req.body);
+  const preferences = await notificationService.updatePreferences(req.user.id, req.body, {
+    actor: req.user,
+    requestId: req.id,
+  });
   res.status(httpStatus.OK).json({ status: 'success', preferences });
 });
 

@@ -163,6 +163,16 @@ const auditActions = [
   'announcement.cancelled',
   'announcement.sent',
 
+  // Privacy, consent, and data-subject rights
+  'consent.granted',
+  'consent.withdrawn',
+  'privacy.access_requested',
+  'privacy.erasure_requested',
+  'privacy.request_cancelled',
+  'privacy.request_approved',
+  'privacy.request_rejected',
+  'privacy.erasure_completed',
+
   // Promotions, gift cards, and accounting documents
   'promo_code.created',
   'promo_code.updated',
@@ -252,6 +262,8 @@ const auditResourceTypes = [
   'guide_profile',
   'api_client',
   'outbound_webhook',
+  'consent_record',
+  'privacy_request',
 ];
 
 module.exports = { auditActions, auditResourceTypes };

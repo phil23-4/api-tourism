@@ -103,6 +103,18 @@ const partnerLimiter = rateLimitWithStore('partnerLimiter', {
   handler: handler('Too many partner API requests, please try again later'),
 });
 
+// Privacy endpoints expose personal data or change consent. Keep an explicit
+// per-account limiter in every chain so static analysis and operators can see
+// the protection alongside the broader authenticated API quota.
+const privacyLimiter = rateLimitWithStore('privacyLimiter', {
+  windowMs: 15 * 60 * 1000,
+  max: 120,
+  skipSuccessfulRequests: false,
+  skip: () => !isProduction(),
+  keyGenerator: (req) => (req.user ? `user:${req.user.id}` : ipKeyGenerator(req.ip)),
+  handler: handler('Too many privacy requests, please try again later'),
+});
+
 // Applied by the auth middleware after the JWT and account checks, so the
 // quota follows the authenticated user rather than a shared proxy IP.
 const authenticatedApiLimiter = rateLimitWithStore('authenticatedApiLimiter', {
@@ -190,6 +202,7 @@ module.exports = {
   uploadLimiter,
   apiLimiter,
   partnerLimiter,
+  privacyLimiter,
   authenticatedApiLimiter,
   idempotencyRequestLimiter,
   expensiveOperationLimiter,

@@ -23,6 +23,8 @@ and an append-only audit trail.
 | [docs/adr/0002-worker-runtime.md](docs/adr/0002-worker-runtime.md) | One leased scheduled-worker runtime for all maintenance jobs |
 | [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | Every environment variable, defaults, and validation rules |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | Setup, seeding, cron jobs, deployment, runbook, backups |
+| [docs/PRIVACY.md](docs/PRIVACY.md) | Consent, DSAR access/erasure, retention schedule, and CDPA compliance mapping |
+| [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md) | Reviewed auth, upload, CORS, proxy, and production-secret controls |
 | [monitoring/README.md](monitoring/README.md) | Metrics, SLOs, Prometheus alerts, and Grafana dashboard |
 | [docs/openapi.json](docs/openapi.json) / [sdk/README.md](sdk/README.md) | Generated OpenAPI document, TypeScript types and typed fetch client |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Local workflow, conventions, tests, review checklist |
@@ -88,6 +90,9 @@ and an append-only audit trail.
   retained webhook replays, media asset references and orphan cleanup,
   approval-gated deletion-batch restore/purge, versioned notification templates,
   and consent-filtered scheduled announcements.
+- Granular marketing consent records with policy versioning and history,
+  self-service DSAR access exports, and an admin-reviewed erasure workflow with
+  immediate anonymization/purge and documented financial-record exceptions.
 
 **Lifecycle**
 - `DELETE` soft deletes; records stay recoverable for 90 days by default.
