@@ -54,3 +54,7 @@ guidance:
 - Use a separate test database whose name ends in `_test`
 - Follow [CONTRIBUTING.md](CONTRIBUTING.md) and
   [docs/OPERATIONS.md](docs/OPERATIONS.md) for secure development and operations
+
+The repository-level review of authentication, uploads, CORS, proxy
+configuration, and the production secrets baseline is in
+[docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md).

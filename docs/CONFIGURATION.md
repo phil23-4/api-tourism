@@ -101,6 +101,7 @@ runbook is in [OPERATIONS.md](./OPERATIONS.md#credential-rotation-runbook).
 | `PUBLIC_API_URL` | No | `http://localhost:<PORT>/v1` | Public base URL of the API; used for provider webhook defaults |
 | `CORS_ORIGINS` | No | `*` (dev/test); `CLIENT_URL` (production) | Comma-separated browser origins allowed by CORS |
 | `TRUST_PROXY` | No | `0` | Number of reverse proxies in front of Express; set `1` behind nginx/ALB/PaaS |
+| `SECRETS_DIR` | No | `/run/secrets` in production | Directory of lowercase credential files read at startup; an explicit `<NAME>_FILE` overrides the directory |
 | `OPENAPI_SERVER_URL` | No | `http://localhost:<PORT>/v1` | Server URL embedded in `docs/openapi.json` |
 | `SHUTDOWN_TIMEOUT_MS` | No | `10000` | Graceful shutdown grace period before a forced exit |
 | `HTTP_REQUEST_TIMEOUT_MS` | No | `30000` | Maximum time to receive a complete HTTP request |
@@ -408,10 +409,24 @@ See [OPERATIONS.md](./OPERATIONS.md#seed-data) for usage.
 
 ## Example files
 
-`.env.example` is the canonical local development/test template. Use
-[`deploy/production.env.example`](../deploy/production.env.example) as the
-reviewed production template; copy its values into the secret store, never into
-a committed file. Minimum local setup:
+There is one reviewed template per environment. Both are checked against
+`src/config/config.js` and this document by
+`tests/unit/config/docsConfiguration.test.js`:
+
+| File | Use |
+| --- | --- |
+| [`.env.example`](../.env.example) | Canonical local development/test template. Copy it to a git-ignored `.env` for `yarn dev` or Jest only. |
+| [`deploy/production.env.example`](../deploy/production.env.example) | Canonical production template. Copy its values into the managed secret store, never into a committed file. |
+
+Production **does not read any repository `.env` file** (including
+`.env.production`, `.env.production.local`, or a copied template). The platform
+injects environment variables from its secret store or mounts credential files
+under `SECRETS_DIR` / `<NAME>_FILE`; see
+[Runtime secrets in production](#runtime-secrets-in-production). The old
+`.env.production.example` file was removed because it had drifted from this
+document and from config validation; do not recreate or deploy it.
+
+Minimum local setup:
 
 ```bash
 # NODE_ENV is optional here: `yarn dev` sets development automatically.

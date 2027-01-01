@@ -201,6 +201,7 @@ erDiagram
 | `audit_events` | Append-only trail | `action`, `resourceType`, `resourceId`, `batchId`, `expireAt` TTL index |
 | `job_locks` | Cross-process job locks | `key` unique, `expiresAt` TTL index |
 | `jobheartbeats` | Last successful/failed maintenance job | `name` unique, `lastSuccessAt`, `lastErrorAt` |
+| `schemamigrations` | Applied tracked schema migrations | `name` unique, SHA-256 `checksum`, `appliedAt`, `durationMs`, `executedBy` |
 | `idempotency_keys` | Replayable mutation responses | compound unique `{user,key}`, `requestHash`, `state` (`processing`/`completed`/`retryable`), TTL `expiresAt`; processing records are never auto-reclaimed to rerun an unknown outcome |
 | `bookings` | Tour reservations | user/tour ids, departure date, party size, minor-unit price snapshot, currency, status, hold expiry; actor-scoped idempotency key partial unique index |
 | `tour_departures` | Per-date capacity ledger | unique `{tour,date}`, `capacity`, `remaining` |
@@ -777,6 +778,8 @@ Registered jobs:
 | `reconcile-soft-deletes` | Retry failed/stale deletion batches and orphaned-child cleanup |
 | `purge-deleted` | Purge records past retention |
 | `financial:integrity` | Run the read-only financial-integrity report |
+| `reconcile-ratings` | Recompute cached Tour and Attraction ratings from reviews |
+| `backup:mongodb` | Record the heartbeat of the separate encrypted offsite backup task (not run by the worker) |
 
 Lease semantics: `job_locks` rows are renewable leases with `owner`,
 `fencingToken`, `expiresAt`, and `heartbeatAt`. The runtime renews a live lease
@@ -797,8 +800,10 @@ dead-lettered item marks the run failed rather than a clean success. The
 timestamp. Prometheus alerts cover missing/stale heartbeats, dead-lettered work,
 and backlog growth.
 
-One-off operations such as `scripts/migrate-indexes.js`, backfills, the capacity
-check, and the seed script are not part of the worker schedule.
+One-off operations such as `scripts/migrate.js` (tracked schema migrations),
+`scripts/migrate-indexes.js`, backfills, the capacity check, and the seed
+script are not part of the worker schedule. See
+[the schema migrations runbook](./OPERATIONS.md#schema-migrations).
 
 ## Deployment topology
 

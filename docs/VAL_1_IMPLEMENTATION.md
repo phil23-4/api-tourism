@@ -30,7 +30,7 @@ polls the deploy until `live` before checking `/health` and `/ready`.
 - [scripts/val1-staging-probe.js](../scripts/val1-staging-probe.js) — guarded
   black-box probe for a live staging deployment: `/health`, `/ready`, security
   headers, anonymous-route rejection, public read, `/metrics`, scheduler
-  heartbeats for all 13 jobs, and optional Alertmanager visibility. It refuses
+  heartbeats for all 14 scheduled jobs, and optional Alertmanager visibility. It refuses
   production (`VAL1_ENVIRONMENT=production`), requires HTTPS except for an
   explicitly allowed localhost rehearsal, and writes a JSON evidence report.
 - [.github/workflows/staging-validation.yml](../.github/workflows/staging-validation.yml)
@@ -94,7 +94,7 @@ The probe checks:
 | `http.https_redirect` | Plain HTTP returns 301/308 to HTTPS (internet-facing staging) |
 | `api.anonymous_protected_route_rejected` | anonymous `/v1/auth/sessions` returns 401 `UNAUTHORIZED` |
 | `api.public_read` | public `/v1/tours?limit=1` returns the documented success envelope |
-| `operations.metrics` | authenticated `/metrics` 200, database-ready 1, all 13 job interval series, success heartbeats, HTTP metrics |
+| `operations.metrics` | authenticated `/metrics` 200, database-ready 1, all 14 job interval series, success heartbeats, HTTP metrics |
 | `operations.scheduler_heartbeats` | `/v1/admin/jobs` lists every registered job with no stale/degraded/never-run state |
 | `operations.alertmanager_visibility` | optional active alert name is visible in Alertmanager |
 
@@ -252,7 +252,7 @@ Local parity suites: `jobs.test.js`, `ops2WorkerRuntime.test.js`,
 
 Staging runbook:
 
-1. Run the live probe with `VAL1_REQUIRE_OPERATIONS=true`; require all 13 jobs
+1. Run the live probe with `VAL1_REQUIRE_OPERATIONS=true`; require all 14 jobs
    to be registered and healthy, required heartbeat metrics present, and
    database-ready 1.
 2. Force one stale job lock in staging (approved staging task/operator
