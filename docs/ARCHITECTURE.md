@@ -513,9 +513,19 @@ Design points:
 ## API contract artifacts
 
 - `docs/openapi.json` is generated from the route annotations and
-  `src/docs/*.yml`, served at `/v1/openapi.json`, and checked by CI for drift.
-- `sdk/schema.d.ts` is generated from the OpenAPI component schemas by
-  `scripts/generate-sdk.js`; it provides TypeScript interfaces for API clients.
+  `src/docs/*.yml`, served at `/v1/openapi.json` and `/v2/openapi.json`, and
+  checked by CI for drift.
+- `sdk/schema.d.ts`, `sdk/client.ts`, and `sdk/index.ts` are generated from the
+  OpenAPI document by `scripts/generate-sdk.js`; they provide TypeScript types
+  and a dependency-free typed fetch client. `yarn sdk:typecheck` type-checks the
+  generated client in CI.
+- `/v2` mounts the same routes behind `src/middlewares/v2Envelope.js`, which
+  normalizes JSON success responses to `{ status: 'success', data, meta? }` and
+  errors to `{ status: 'fail' | 'error', error: { code, message, details? } }`.
+  `/v1` keeps its historical per-controller shapes.
+- Large list endpoints support opt-in keyset pagination (`pagination=cursor`,
+  then `cursor=<opaque>`), implemented in `src/utils/cursor.js` and the
+  `paginate` model plugin; offset pagination remains the default.
 - Error responses carry a stable `errorCode` such as `VALIDATION_ERROR`,
   `NOT_FOUND`, `DUPLICATE_KEY`, or `IDEMPOTENCY_KEY_REUSED` in addition to the
   numeric `code`.

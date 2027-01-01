@@ -118,7 +118,7 @@ const getTours = catchAsync(async (req, res) => {
     ]);
   }
   applyRangeFilter(filter, ['ratingsAverage']);
-  const options = pick(req.query, ['sortBy', 'limit', 'page']);
+  const options = pick(req.query, ['sortBy', 'limit', 'page', 'cursor', 'pagination']);
   const tour = await factoryService.queryAll(Tour, filter, options);
   res.status(httpStatus.OK).json({ status: 'success', tour });
 });

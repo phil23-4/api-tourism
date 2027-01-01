@@ -8,8 +8,11 @@ const list = {
     resourceType: Joi.string().valid(...auditResourceTypes),
     resourceId: Joi.string().custom(objectId),
     batchId: Joi.string(),
+    sortBy: Joi.string().valid('createdAt', '-createdAt'),
     page: Joi.number().integer().min(1),
     limit: Joi.number().integer().min(1).max(100),
+    cursor: Joi.string().max(2048),
+    pagination: Joi.string().valid('page', 'cursor'),
   }),
 };
 

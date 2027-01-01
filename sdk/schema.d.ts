@@ -320,7 +320,7 @@ export interface GeoPoint {
   day?: number;
 }
 
-export interface Coordinates number[]
+export type Coordinates = number[];
 
 export interface EffectivePermissions {
   subjectId: string;
@@ -585,6 +585,36 @@ export interface PaginationMeta {
   limit?: number;
   totalPages?: number;
   totalResults?: number;
+}
+
+export interface CursorPaginationMeta {
+  limit: number;
+  /** Opaque cursor for the next page, or null on the last page. */
+  nextCursor: string | null;
+}
+
+export interface V2EnvelopeMeta {
+  pagination?: (PaginationMeta | CursorPaginationMeta);
+  message?: string;
+}
+
+export interface V2SuccessEnvelope {
+  status: "success";
+  /** Resource payload, list results, or null. */
+  data: unknown;
+  meta?: V2EnvelopeMeta;
+}
+
+export interface V2ErrorEnvelope {
+  status: "fail" | "error";
+  error: {
+    code: string;
+    message: string;
+    /** Optional structured validation details. */
+    details?: unknown;
+    /** Present only in development mode. */
+    stack?: string;
+  };
 }
 
 export interface Token {

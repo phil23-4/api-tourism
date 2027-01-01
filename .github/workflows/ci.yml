@@ -58,7 +58,7 @@ jobs:
         run: |
           yarn openapi:generate
           yarn sdk:generate
-          git diff --exit-code -- docs/openapi.json sdk/schema.d.ts
+          git diff --exit-code -- docs/openapi.json sdk/schema.d.ts sdk/client.ts sdk/index.ts
 
       - name: Audit production dependencies
         run: yarn audit:prod
@@ -88,6 +88,9 @@ jobs:
 
       - name: Type-check CDK
         run: npx tsc --noEmit
+
+      - name: Type-check generated SDK
+        run: node_modules/.bin/tsc -p ../sdk/tsconfig.json --noEmit
 
       - name: Synth CDK
         run: npx cdk synth

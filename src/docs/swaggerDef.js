@@ -1,6 +1,8 @@
 const { version } = require('../../package.json');
 const config = require('../config/config');
 
+const v2ServerUrl = config.openapi.serverUrl.replace(/\/v1\/?$/, '/v2');
+
 const swaggerDef = {
   openapi: '3.0.0',
   info: {
@@ -17,6 +19,10 @@ const swaggerDef = {
       'This interactive spec covers authentication, users, profiles, content, bookings,',
       'payments, refunds, payouts, restore requests, and audit events. The repository file',
       '`docs/API.md` is the complete reference and documents response shapes and edge cases in detail.',
+      '',
+      'Every JSON route is also mounted under `/v2`, which normalizes responses to',
+      '`{ status: "success", data, meta? }` and errors to `{ status: "fail" | "error", error: { code, message, details? } }`.',
+      'List endpoints accept `page`/`limit` (offset) or `pagination=cursor` plus an opaque `cursor` for keyset pagination.',
     ].join('\n'),
     license: {
       name: 'MIT',
@@ -30,8 +36,11 @@ const swaggerDef = {
   servers: [
     {
       url: config.openapi.serverUrl,
-      description: 'Configured API server',
+      description: 'Configured API server (v1 response envelopes)',
     },
+    ...(v2ServerUrl !== config.openapi.serverUrl
+      ? [{ url: v2ServerUrl, description: 'Same routes with the normalized v2 envelope' }]
+      : []),
   ],
   tags: [
     { name: 'Auth', description: 'Registration, login, tokens, and account recovery' },

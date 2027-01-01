@@ -76,7 +76,7 @@ const getReviews = catchAsync(async (req, res) => {
   } else {
     filter.status = { $ne: 'hidden' };
   }
-  const options = pick(req.query, ['sortBy', 'limit', 'page']);
+  const options = pick(req.query, ['sortBy', 'limit', 'page', 'cursor', 'pagination']);
   const review = await factoryService.queryAll(Review, filter, options);
   res.status(httpStatus.OK).json({ status: 'success', review });
 });

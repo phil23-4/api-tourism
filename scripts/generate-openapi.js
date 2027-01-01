@@ -1,5 +1,9 @@
 /* eslint-disable no-console */
 process.env.NODE_ENV = process.env.NODE_ENV || 'development';
+// Keep the committed artifact deterministic: a developer's .env may point at a
+// deployed server, but the spec's default server stays localhost unless the
+// caller explicitly exports OPENAPI_SERVER_URL.
+process.env.OPENAPI_SERVER_URL = process.env.OPENAPI_SERVER_URL || 'http://localhost:3000/v1';
 
 const fs = require('fs');
 const path = require('path');

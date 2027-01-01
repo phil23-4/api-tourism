@@ -236,13 +236,35 @@ paths:
           schema:
             type: string
         - in: query
+          name: sortBy
+          schema:
+            type: string
+            enum: [createdAt, '-createdAt']
+            default: '-createdAt'
+        - in: query
           name: page
           schema:
             type: integer
+            default: 1
         - in: query
           name: limit
           schema:
             type: integer
+            maximum: 100
+            default: 25
+        - in: query
+          name: cursor
+          schema:
+            type: string
+            maxLength: 2048
+          description: Opaque cursor returned as nextCursor in cursor pagination mode
+        - in: query
+          name: pagination
+          schema:
+            type: string
+            enum: [page, cursor]
+            default: page
+          description: Set to cursor to start keyset pagination without a page count
       responses:
         '200':
           description: Audit events

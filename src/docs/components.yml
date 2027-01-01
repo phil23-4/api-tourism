@@ -938,6 +938,63 @@ components:
           type: integer
           example: 25
 
+    CursorPaginationMeta:
+      type: object
+      required: [limit, nextCursor]
+      properties:
+        limit:
+          type: integer
+          example: 20
+        nextCursor:
+          type: string
+          nullable: true
+          description: Opaque cursor for the next page, or null on the last page.
+
+    V2EnvelopeMeta:
+      type: object
+      properties:
+        pagination:
+          oneOf:
+            - $ref: '#/components/schemas/PaginationMeta'
+            - $ref: '#/components/schemas/CursorPaginationMeta'
+        message:
+          type: string
+      additionalProperties: true
+
+    V2SuccessEnvelope:
+      type: object
+      required: [status, data]
+      properties:
+        status:
+          type: string
+          enum: [success]
+        data:
+          description: Resource payload, list results, or null.
+        meta:
+          $ref: '#/components/schemas/V2EnvelopeMeta'
+
+    V2ErrorEnvelope:
+      type: object
+      required: [status, error]
+      properties:
+        status:
+          type: string
+          enum: [fail, error]
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              example: VALIDATION_ERROR
+            message:
+              type: string
+            details:
+              description: Optional structured validation details.
+            stack:
+              type: string
+              description: Present only in development mode.
+
     Token:
       type: object
       properties:

@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const { auditActions, auditResourceTypes } = require('../config/audit');
+const { paginate } = require('./plugins');
 
 const { Schema } = mongoose;
 
@@ -33,6 +34,8 @@ auditEventSchema.index({ batchId: 1 });
 auditEventSchema.index({ action: 1, createdAt: -1 });
 auditEventSchema.index({ actorId: 1, createdAt: -1 });
 auditEventSchema.index({ expireAt: 1 }, { expireAfterSeconds: 0 });
+
+auditEventSchema.plugin(paginate);
 
 const AuditEvent = mongoose.model('AuditEvent', auditEventSchema);
 module.exports = AuditEvent;
