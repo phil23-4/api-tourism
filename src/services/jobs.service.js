@@ -18,6 +18,10 @@ const JOB_SCHEDULES = {
   'exports:process': { intervalSeconds: 60, description: 'Generate export files and clean expired exports' },
   'announcements:process': { intervalSeconds: 60, description: 'Queue and send due announcements' },
   'webhooks:reclaim': { intervalSeconds: 60, description: 'Reclaim stale webhook processing leases' },
+  'outbound-webhooks:deliver': {
+    intervalSeconds: 60,
+    description: 'Deliver signed outbound webhook events with retries',
+  },
   'backup:mongodb': { intervalSeconds: 86400, description: 'Create encrypted offsite MongoDB archive backup' },
 };
 

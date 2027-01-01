@@ -12,6 +12,7 @@ const financialIntegrityService = require('./financialIntegrity.service');
 const webhookService = require('./webhook.service');
 const dataMaintenanceService = require('./dataMaintenance.service');
 const ratingReconciliationService = require('./ratingReconciliation.service');
+const outboundWebhookService = require('./outboundWebhook.service');
 const { withLock } = require('../utils/jobLock');
 const { runWithLease } = require('../utils/jobLeaseContext');
 const { recordJobRun, recordJobFailure } = require('../utils/jobHeartbeat');
@@ -168,6 +169,21 @@ const workerHandlers = {
         retrying: 0,
         deadLettered: 0,
         stale: result.reclaimed || 0,
+      },
+    };
+  },
+
+  'outbound-webhooks:deliver': async ({ options }) => {
+    const result = await outboundWebhookService.processDueDeliveries({ limit: options.limit || 50 });
+    return {
+      result,
+      counts: {
+        claimed: result.claimed,
+        succeeded: result.delivered,
+        failed: result.failed,
+        retrying: result.retrying,
+        deadLettered: result.deadLettered,
+        stale: 0,
       },
     };
   },

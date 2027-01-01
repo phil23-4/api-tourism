@@ -508,9 +508,11 @@ fields are nested: `{ "status": "fail" | "error", "error": { "code", "message",
 | --- | --- | --- |
 | `400` | `VALIDATION_ERROR`, `BAD_REQUEST`, `INVALID_ID`, `IDEMPOTENCY_KEY_INVALID`, `INVALID_CURSOR` | Joi validation failure, invalid ObjectId, missing token, upload/image rules, password rules, bad idempotency key, malformed or mismatched pagination cursor |
 | `401` | `UNAUTHORIZED` | Missing/expired/stale access token, invalid refresh/reset/verify token, bad login |
-| `403` | `FORBIDDEN`, `REVIEW_BOOKING_REQUIRED`, `REVIEW_ACTIVITY_NOT_COMPLETED` | Authenticated but missing right or ownership, no completed booking for the review target, or the booked activity has not ended yet |
-| `404` | `NOT_FOUND`, `PROFILE_NOT_FOUND` | Document, route, or caller profile not found |
-| `409` | `CONFLICT`, `DUPLICATE_KEY`, `EMAIL_TAKEN`, `USERNAME_TAKEN`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS` | Duplicate review target, duplicate key, taken email or username, idempotency conflict, restore conflict |
+| `400` | `INVALID_SCOPES`, `INVALID_WEBHOOK_URL`, `INVALID_WEBHOOK_EVENTS` | API client scope or outbound webhook URL/event validation failed |
+| `401` | `INVALID_CLIENT` | Unknown/inactive API client or wrong client secret/token |
+| `403` | `FORBIDDEN`, `REVIEW_BOOKING_REQUIRED`, `REVIEW_ACTIVITY_NOT_COMPLETED`, `INSUFFICIENT_SCOPE` | Authenticated but missing right or ownership, no completed booking for the review target, the booked activity has not ended yet, or the API client lacks a required scope |
+| `404` | `NOT_FOUND`, `PROFILE_NOT_FOUND`, `API_CLIENT_NOT_FOUND`, `WEBHOOK_NOT_FOUND`, `WEBHOOK_DELIVERY_NOT_FOUND` | Document, route, caller profile, API client, outbound webhook or delivery not found |
+| `409` | `CONFLICT`, `DUPLICATE_KEY`, `EMAIL_TAKEN`, `USERNAME_TAKEN`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`, `WEBHOOK_DELIVERY_NOT_RETRYABLE` | Duplicate review target, duplicate key, taken email or username, idempotency conflict, restore conflict, or only dead-lettered outbound deliveries can be retried |
 | `413` | `REQUEST_ERROR` | Upload exceeds the size limit (5 MB; 4 MB for profile photos) or file count |
 | `415` | `REQUEST_ERROR` | Unsupported or undecodable uploaded image |
 | `429` | `RATE_LIMITED` | Rate limit exceeded (production only) |
@@ -781,6 +783,27 @@ refer to the matrix above.
 | PATCH | `/v1/admin/report-views/:viewId` | Auth | `analytics.read` (owner) |
 | DELETE | `/v1/admin/report-views/:viewId` | Auth | `analytics.read` (owner) |
 | GET | `/v1/admin/report-views/:viewId/run` | Auth | `analytics.read` (owner) |
+| POST | `/v1/oauth/token` | Public (client credentials) | — |
+| GET | `/v1/partner/me` | API client | — |
+| GET | `/v1/partner/me/usage` | API client | `usage:read` |
+| GET | `/v1/partner/tours` | API client | `catalog:read` |
+| GET | `/v1/partner/tours/:tourId` | API client | `catalog:read` |
+| GET | `/v1/partner/attractions` | API client | `catalog:read` |
+| GET | `/v1/partner/attractions/:attractionId` | API client | `catalog:read` |
+| GET | `/v1/partner/destinations` | API client | `catalog:read` |
+| GET | `/v1/partner/destinations/:destinationId` | API client | `catalog:read` |
+| GET | `/v1/partner/guides` | API client | `guides:read` |
+| GET/POST | `/v1/admin/api-clients` | Auth | `apiClients.read` / `apiClients.manage` |
+| GET/PATCH | `/v1/admin/api-clients/:clientId` | Auth | `apiClients.read` / `apiClients.manage` |
+| POST | `/v1/admin/api-clients/:clientId/rotate-secret` | Auth | `apiClients.manage` |
+| POST | `/v1/admin/api-clients/:clientId/deactivate` | Auth | `apiClients.manage` |
+| GET | `/v1/admin/api-clients/:clientId/usage` | Auth | `apiClients.read` |
+| GET/POST | `/v1/admin/outbound-webhooks` | Auth | `webhooks.outbound.read` / `webhooks.outbound.manage` |
+| GET/PATCH/DELETE | `/v1/admin/outbound-webhooks/:webhookId` | Auth | `webhooks.outbound.read` / `webhooks.outbound.manage` |
+| POST | `/v1/admin/outbound-webhooks/:webhookId/rotate-secret` | Auth | `webhooks.outbound.manage` |
+| GET | `/v1/admin/outbound-webhooks/deliveries` | Auth | `webhooks.outbound.read` |
+| GET | `/v1/admin/outbound-webhooks/deliveries/:deliveryId` | Auth | `webhooks.outbound.read` |
+| POST | `/v1/admin/outbound-webhooks/deliveries/:deliveryId/retry` | Auth | `webhooks.outbound.manage` |
 
 Geo endpoints are listed in their resource sections; nested tours/reviews share
 the same handlers as their flat counterparts.
@@ -3050,6 +3073,105 @@ languages, specialties, availability, verified timestamp, and derived
 `ratings: { average, quantity, toursCount }`; they never expose the reviewer,
 private reason, or user email.
 
+## Partner API clients and OAuth
+
+API clients are admin-managed machine credentials for partners. Scopes are
+`catalog:read`, `guides:read`, and `usage:read`; each client has per-minute and
+per-day request quotas (defaults `60`/`10000`).
+
+### Token exchange
+
+`POST /v1/oauth/token` (JSON or `application/x-www-form-urlencoded`) implements
+the OAuth 2.0 client-credentials grant:
+
+| Field | Notes |
+| --- | --- |
+| `grant_type` | Required, `client_credentials` |
+| `client_id`, `client_secret` | Required in the body or via `Authorization: Basic base64(client_id:client_secret)` |
+| `scope` | Optional space-separated subset of the client's scopes; omitted means all client scopes |
+
+```json
+{
+  "access_token": "eyJ…",
+  "token_type": "Bearer",
+  "expires_in": 3600,
+  "scope": "catalog:read usage:read"
+}
+```
+
+Unknown/inactive clients and wrong secrets return `401 INVALID_CLIENT`; a scope
+outside the client's allowlist returns `400 INVALID_SCOPES`. Tokens carry a
+client token version, so rotating the secret, deactivating, or disabling the
+client invalidates existing tokens immediately.
+
+Partner endpoints accept either `Authorization: Bearer <access_token>` or
+`X-API-Key: <clientId>.<clientSecret>`. Missing credentials return
+`401 UNAUTHORIZED`; a missing scope returns `403 INSUFFICIENT_SCOPE`; exceeding
+either quota returns `429 RATE_LIMITED` with `Retry-After`.
+
+| Method | Path | Scope | Behavior |
+| --- | --- | --- | --- |
+| GET | `/v1/partner/me` | none | Client metadata |
+| GET | `/v1/partner/me/usage` | `usage:read` | Daily usage for the caller (optional `days` 1–90) |
+| GET | `/v1/partner/tours` / `:tourId` | `catalog:read` | Public tour catalogue using the standard v1 envelopes |
+| GET | `/v1/partner/attractions` / `:attractionId` | `catalog:read` | Public attraction catalogue |
+| GET | `/v1/partner/destinations` / `:destinationId` | `catalog:read` | Public destination catalogue |
+| GET | `/v1/partner/guides` | `guides:read` | Verified guide directory |
+
+### Admin client management
+
+All routes require authentication plus `apiClients.read` or `apiClients.manage`.
+
+| Method | Path | Behavior |
+| --- | --- | --- |
+| GET | `/v1/admin/api-clients` | Paginated list; filters `active`, `scope`, `page`, `limit` |
+| POST | `/v1/admin/api-clients` | Body `{ name, description?, scopes?, quotaPerMinute?, quotaPerDay? }`; returns `apiClient` and one-time `clientSecret` |
+| GET | `/v1/admin/api-clients/:clientId` | Client metadata (never the secret hash) |
+| PATCH | `/v1/admin/api-clients/:clientId` | Update name/description/scopes/quotas/active; deactivating bumps the token version |
+| POST | `/v1/admin/api-clients/:clientId/rotate-secret` | Returns a new one-time `clientSecret` and invalidates existing tokens |
+| POST | `/v1/admin/api-clients/:clientId/deactivate` | Sets `active=false` and invalidates existing tokens |
+| GET | `/v1/admin/api-clients/:clientId/usage?days=` | Per-key dashboard: daily `requests`, `clientErrors`, `serverErrors`, `totalDurationMs`, plus range summary and `averageDurationMs` |
+
+Usage rows are retained for 180 days; the response zero-fills days without
+traffic and never includes another client's data. All admin mutations write
+`api_client.*` audit events.
+
+## Outbound webhooks
+
+Admins manage signed webhook endpoints under `/v1/admin/outbound-webhooks`
+(`webhooks.outbound.read`/`webhooks.outbound.manage`). Supported event types:
+`booking.created`, `booking.confirmed`, `booking.cancelled`,
+`booking.completed`, `booking.no_show`, `payment.succeeded`, `payment.failed`,
+`refund.completed`, and `guide.verified`.
+
+| Method | Path | Behavior |
+| --- | --- | --- |
+| GET | `/v1/admin/outbound-webhooks` | Paginated endpoints; filters `active`, `event`, `page`, `limit` |
+| POST | `/v1/admin/outbound-webhooks` | Body `{ name, url, events, active? }`; returns `webhook` and one-time signing `secret` (`whsec_…`) |
+| GET | `/v1/admin/outbound-webhooks/:webhookId` | Endpoint metadata |
+| PATCH | `/v1/admin/outbound-webhooks/:webhookId` | Update `name`, `url`, `events`, `active` |
+| POST | `/v1/admin/outbound-webhooks/:webhookId/rotate-secret` | New one-time signing secret |
+| DELETE | `/v1/admin/outbound-webhooks/:webhookId` | Delete endpoint and its deliveries (`204`) |
+| GET | `/v1/admin/outbound-webhooks/deliveries` | Event log; filters `webhook`, `eventType`, `status`, `eventId` |
+| GET | `/v1/admin/outbound-webhooks/deliveries/:deliveryId` | One delivery with `attemptsLog` |
+| POST | `/v1/admin/outbound-webhooks/deliveries/:deliveryId/retry` | Requeue only `dead_letter` deliveries (`409 WEBHOOK_DELIVERY_NOT_RETRYABLE` otherwise) |
+
+**Delivery and signing.** The `outbound-webhooks:deliver` worker job processes
+due deliveries every minute. Requests are `POST` JSON with headers
+`X-Webhook-Id`, `X-Webhook-Event`, `X-Webhook-Attempt`, `X-Webhook-Timestamp`,
+and `X-Webhook-Signature: t=<unix>,v1=<hex>`, where `v1` is
+`HMAC-SHA256(secret, "<t>.<raw body>")`. A receiver should reject stale
+timestamps and compare signatures in constant time.
+
+**Retries.** Failed attempts (network errors, timeouts, or non-2xx responses)
+retry with exponential backoff starting at `OUTBOUND_WEBHOOK_RETRY_BASE_SECONDS`
+(default 60) up to `OUTBOUND_WEBHOOK_MAX_ATTEMPTS` (default 8), then enter
+`dead_letter`. Deliveries are locked while processing so concurrent workers do
+not duplicate sends; an expired lock is reclaimed. Delivery rows and attempts
+are retained for `OUTBOUND_WEBHOOK_RETENTION_DAYS` (default 90) via a TTL index.
+Endpoint URLs must be `http(s)` without embedded credentials; production
+requires `https` and rejects private/loopback hosts.
+
 ## Route mounting and aliases
 
 The routers are mounted in `src/routes/v1/index.js`:
@@ -3082,6 +3204,10 @@ The routers are mounted in `src/routes/v1/index.js`:
 | `/v1/users/me/wishlists` | `wishlist.route.js` |
 | `/v1/users/me/itineraries` | `itinerary.route.js` |
 | `/v1/users/me/recently-viewed` | `recentlyViewed.route.js` |
+| `/v1/oauth` | `oauth.route.js` — OAuth client-credentials token endpoint |
+| `/v1/partner` | `partner.route.js` — API-client catalog and usage endpoints |
+| `/v1/admin/api-clients` | `apiClient.route.js` — partner API client management |
+| `/v1/admin/outbound-webhooks` | `outboundWebhook.route.js` — outbound webhook endpoints and event log |
 
 Aliases:
 

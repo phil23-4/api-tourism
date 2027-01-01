@@ -21,6 +21,7 @@ const promoCodeService = require('./promoCode.service');
 const giftCardService = require('./giftCard.service');
 const depositScheduleService = require('./depositSchedule.service');
 const ledgerService = require('./ledger.service');
+const outboundWebhookService = require('./outboundWebhook.service');
 
 const HOLD_MS = config.booking.holdMinutes * 60 * 1000;
 
@@ -35,6 +36,18 @@ const normalizeDate = (value) => {
 const dateKey = (value) => normalizeDate(value).toISOString().slice(0, 10);
 
 const isAdmin = (actor) => actor.role === 'admin';
+
+const bookingEventData = (booking) => ({
+  bookingId: String(booking._id),
+  userId: booking.user ? String(booking.user) : null,
+  tourId: booking.tour ? String(booking.tour) : null,
+  status: booking.status,
+  departureDate: booking.departureDate instanceof Date ? booking.departureDate.toISOString() : booking.departureDate,
+  partySize: booking.partySize,
+  totalPriceMinor: booking.totalPriceMinor,
+  currency: booking.currency,
+  reason: booking.cancellationReason || null,
+});
 
 const populateBooking = (query) =>
   query.populate([
@@ -335,6 +348,7 @@ const createBooking = async (actor, payload, requestId, idempotencyKey = null) =
         .enqueueBookingNotification(booking._id, 'booking.confirmed')
         .catch((error) => logger.warn(`Unable to enqueue booking-confirmed notification: ${error.message}`));
     }
+    await outboundWebhookService.emitEventSafe({ type: 'booking.created', data: bookingEventData(booking) });
     return populateBooking(Booking.findById(booking._id));
   } catch (error) {
     if (schedule) await DepositSchedule.deleteOne({ _id: schedule._id }).catch(() => {});
@@ -436,6 +450,7 @@ const cancelBooking = async (actor, bookingId, reason, requestId) => {
   await notificationService
     .enqueueBookingNotification(booking._id, 'booking.cancelled')
     .catch((error) => logger.warn(`Unable to enqueue booking-cancelled notification: ${error.message}`));
+  await outboundWebhookService.emitEventSafe({ type: 'booking.cancelled', data: bookingEventData(booking) });
   return populateBooking(Booking.findById(booking._id));
 };
 
@@ -508,6 +523,7 @@ const confirmBooking = async (actor, bookingId, requestId) => {
   await notificationService
     .enqueueBookingNotification(claimed._id, 'booking.confirmed')
     .catch((error) => logger.warn(`Unable to enqueue booking-confirmed notification: ${error.message}`));
+  await outboundWebhookService.emitEventSafe({ type: 'booking.confirmed', data: bookingEventData(claimed) });
   return populateBooking(Booking.findById(claimed._id));
 };
 
@@ -530,6 +546,7 @@ const completeBooking = async (actor, bookingId, requestId) => {
     );
   }
   await auditBooking(booking, 'booking.completed', actor, requestId);
+  await outboundWebhookService.emitEventSafe({ type: 'booking.completed', data: bookingEventData(booking) });
   return populateBooking(Booking.findById(booking._id));
 };
 
@@ -551,6 +568,7 @@ const markNoShow = async (actor, bookingId, requestId) => {
     );
   }
   await auditBooking(booking, 'booking.no_show', actor, requestId);
+  await outboundWebhookService.emitEventSafe({ type: 'booking.no_show', data: bookingEventData(booking) });
   return populateBooking(Booking.findById(booking._id));
 };
 

@@ -2,6 +2,8 @@ const httpStatus = require('http-status');
 const ApiError = require('../utils/ApiError');
 const { Token } = require('../models');
 const { tokenTypes } = require('../config/tokens');
+const config = require('../config/config');
+const cache = require('../utils/cache');
 
 const ACTIVE_SESSION_FILTER = (userId) => ({
   user: userId,
@@ -26,9 +28,22 @@ const toSession = (doc, currentSessionId) => ({
  * @param {string|ObjectId} [currentSessionId]
  * @returns {Promise<Array>}
  */
+const invalidateSessionCache = async (userId) => {
+  if (userId) await cache.del(`sessions:${String(userId)}`);
+};
+
 const listSessions = async (userId, currentSessionId = null) => {
-  const sessions = await Token.find(ACTIVE_SESSION_FILTER(userId)).sort({ createdAt: -1, _id: -1 });
-  return sessions.map((session) => toSession(session, currentSessionId));
+  const cacheKey = `sessions:${String(userId)}`;
+  let sessions = await cache.getJson(cacheKey);
+  if (!Array.isArray(sessions)) {
+    const docs = await Token.find(ACTIVE_SESSION_FILTER(userId)).sort({ createdAt: -1, _id: -1 });
+    sessions = docs.map((session) => toSession(session, null));
+    await cache.setJson(cacheKey, sessions, config.redis.sessionCacheSeconds);
+  }
+  return sessions.map((session) => ({
+    ...session,
+    current: Boolean(currentSessionId && String(session.id) === String(currentSessionId)),
+  }));
 };
 
 /**
@@ -46,6 +61,7 @@ const revokeSession = async (userId, sessionId) => {
   if (!session) {
     throw new ApiError(httpStatus.NOT_FOUND, 'Session not found', true, '', 'SESSION_NOT_FOUND');
   }
+  await invalidateSessionCache(userId);
   return session;
 };
 
@@ -60,6 +76,7 @@ const revokeAllSessions = async (userId, { exceptSessionId = null } = {}) => {
   const filter = { user: userId, type: tokenTypes.REFRESH };
   if (exceptSessionId) filter._id = { $ne: exceptSessionId };
   const result = await Token.deleteMany(filter);
+  await invalidateSessionCache(userId);
   return result.deletedCount || 0;
 };
 
@@ -70,4 +87,4 @@ const isIdleExpired = (session, idleTimeoutMinutes, now = new Date()) => {
   return now.getTime() - lastActivity > idleTimeoutMinutes * 60 * 1000;
 };
 
-module.exports = { listSessions, revokeSession, revokeAllSessions, isIdleExpired };
+module.exports = { listSessions, revokeSession, revokeAllSessions, isIdleExpired, invalidateSessionCache };

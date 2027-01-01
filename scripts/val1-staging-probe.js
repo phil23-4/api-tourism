@@ -17,6 +17,7 @@ const JOB_NAMES = [
   'exports:process',
   'announcements:process',
   'webhooks:reclaim',
+  'outbound-webhooks:deliver',
   'backup:mongodb',
 ];
 

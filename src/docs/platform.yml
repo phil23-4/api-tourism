@@ -1,0 +1,604 @@
+paths:
+  /oauth/token:
+    post:
+      summary: OAuth 2.0 client-credentials token
+      description: >-
+        Exchange API client credentials for a short-lived bearer token. Send
+        client_id/client_secret in the body or as HTTP Basic auth, with
+        grant_type=client_credentials. Optional scope must be a subset of the
+        client's scopes.
+      tags: [Partner API]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [grant_type]
+              properties:
+                grant_type:
+                  type: string
+                  enum: [client_credentials]
+                client_id:
+                  type: string
+                client_secret:
+                  type: string
+                scope:
+                  type: string
+                  example: catalog:read
+      responses:
+        '200':
+          description: Access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthToken'
+        '400':
+          description: Unsupported scope or invalid grant request
+        '401':
+          description: Invalid client credentials
+
+  /partner/me:
+    get:
+      summary: Current partner API client
+      tags: [Partner API]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Client identity, scopes, and quotas
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  client:
+                    $ref: '#/components/schemas/PartnerApiClient'
+
+  /partner/me/usage:
+    get:
+      summary: Current partner API client usage
+      tags: [Partner API]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: days
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 90
+            default: 30
+      responses:
+        '200':
+          description: Daily request, error, and latency usage
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  usage:
+                    $ref: '#/components/schemas/ApiClientUsage'
+
+  /partner/tours:
+    get:
+      summary: List tours for a partner API client
+      tags: [Partner API]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Paginated tours (requires catalog:read)
+
+  /partner/tours/{tourId}:
+    get:
+      summary: Read a tour for a partner API client
+      tags: [Partner API]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: tourId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Tour details (requires catalog:read)
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /partner/attractions:
+    get:
+      summary: List attractions for a partner API client
+      tags: [Partner API]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Paginated attractions (requires catalog:read)
+
+  /partner/attractions/{attractionId}:
+    get:
+      summary: Read an attraction for a partner API client
+      tags: [Partner API]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: attractionId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Attraction details (requires catalog:read)
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /partner/destinations:
+    get:
+      summary: List destinations for a partner API client
+      tags: [Partner API]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Paginated destinations (requires catalog:read)
+
+  /partner/destinations/{destinationId}:
+    get:
+      summary: Read a destination for a partner API client
+      tags: [Partner API]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: destinationId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Destination details (requires catalog:read)
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /partner/guides:
+    get:
+      summary: List verified guides for a partner API client
+      tags: [Partner API]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Verified guide directory (requires guides:read)
+
+  /admin/api-clients:
+    get:
+      summary: List partner API clients
+      tags: [Partner API]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: active
+          schema:
+            type: boolean
+        - in: query
+          name: scope
+          schema:
+            type: string
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: Paginated API clients
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      summary: Create a partner API client
+      description: Requires apiClients.manage. The client secret is returned once in clientSecret.
+      tags: [Partner API]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  maxLength: 100
+                description:
+                  type: string
+                  maxLength: 500
+                scopes:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/ApiClientScope'
+                quotaPerMinute:
+                  type: integer
+                  minimum: 1
+                  maximum: 10000
+                quotaPerDay:
+                  type: integer
+                  minimum: 1
+                  maximum: 1000000
+      responses:
+        '201':
+          description: Client created; clientSecret is shown once
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /admin/api-clients/{clientId}:
+    get:
+      summary: Read a partner API client
+      tags: [Partner API]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ApiClientId'
+      responses:
+        '200':
+          description: API client
+        '404':
+          description: API client not found
+    patch:
+      summary: Update a partner API client
+      tags: [Partner API]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ApiClientId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                description:
+                  type: string
+                scopes:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/ApiClientScope'
+                quotaPerMinute:
+                  type: integer
+                quotaPerDay:
+                  type: integer
+                active:
+                  type: boolean
+      responses:
+        '200':
+          description: API client updated
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /admin/api-clients/{clientId}/rotate-secret:
+    post:
+      summary: Rotate a partner API client secret
+      description: Returns the new secret once and invalidates existing tokens.
+      tags: [Partner API]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ApiClientId'
+      responses:
+        '200':
+          description: Secret rotated
+        '404':
+          description: API client not found
+
+  /admin/api-clients/{clientId}/deactivate:
+    post:
+      summary: Deactivate a partner API client
+      description: Disables the client and invalidates existing tokens.
+      tags: [Partner API]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ApiClientId'
+      responses:
+        '200':
+          description: Client deactivated
+
+  /admin/api-clients/{clientId}/usage:
+    get:
+      summary: Per-client API usage dashboard
+      tags: [Partner API]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ApiClientId'
+        - in: query
+          name: days
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 90
+            default: 30
+      responses:
+        '200':
+          description: Daily requests, errors and latency for the client
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  usage:
+                    $ref: '#/components/schemas/ApiClientUsage'
+
+  /admin/outbound-webhooks:
+    get:
+      summary: List outbound webhook endpoints
+      tags: [Outbound webhooks]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: active
+          schema:
+            type: boolean
+        - in: query
+          name: event
+          schema:
+            type: string
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: Paginated outbound webhook endpoints
+    post:
+      summary: Create a signed outbound webhook endpoint
+      description: Returns the signing secret once in secret. Events must be a non-empty subset of the documented catalogue.
+      tags: [Outbound webhooks]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, url, events]
+              properties:
+                name:
+                  type: string
+                  maxLength: 100
+                url:
+                  type: string
+                  format: uri
+                events:
+                  type: array
+                  items:
+                    type: string
+                active:
+                  type: boolean
+      responses:
+        '201':
+          description: Endpoint created; secret shown once
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /admin/outbound-webhooks/deliveries:
+    get:
+      summary: List outbound webhook deliveries and attempts
+      tags: [Outbound webhooks]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: webhook
+          schema:
+            type: string
+        - in: query
+          name: eventType
+          schema:
+            type: string
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [pending, processing, retrying, delivered, dead_letter]
+        - in: query
+          name: eventId
+          schema:
+            type: string
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: Paginated delivery event log
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  deliveries:
+                    type: object
+                    properties:
+                      results:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/OutboundWebhookDelivery'
+                      page:
+                        type: integer
+                      limit:
+                        type: integer
+                      totalPages:
+                        type: integer
+                      totalResults:
+                        type: integer
+
+  /admin/outbound-webhooks/deliveries/{deliveryId}:
+    get:
+      summary: Read one outbound webhook delivery
+      tags: [Outbound webhooks]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: deliveryId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Delivery with attempt history
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  delivery:
+                    $ref: '#/components/schemas/OutboundWebhookDelivery'
+        '404':
+          description: Delivery not found
+
+  /admin/outbound-webhooks/deliveries/{deliveryId}/retry:
+    post:
+      summary: Retry a dead-lettered outbound webhook delivery
+      tags: [Outbound webhooks]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: deliveryId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Delivery reset to pending for another attempt cycle
+        '409':
+          description: Delivery is not dead-lettered
+
+  /admin/outbound-webhooks/{webhookId}:
+    get:
+      summary: Read an outbound webhook endpoint
+      tags: [Outbound webhooks]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: webhookId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Webhook endpoint
+        '404':
+          description: Webhook not found
+    patch:
+      summary: Update an outbound webhook endpoint
+      tags: [Outbound webhooks]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: webhookId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                url:
+                  type: string
+                  format: uri
+                events:
+                  type: array
+                  items:
+                    type: string
+                active:
+                  type: boolean
+      responses:
+        '200':
+          description: Webhook updated
+        '404':
+          description: Webhook not found
+    delete:
+      summary: Delete an outbound webhook endpoint and its deliveries
+      tags: [Outbound webhooks]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: webhookId
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Deleted
+        '404':
+          description: Webhook not found
+
+  /admin/outbound-webhooks/{webhookId}/rotate-secret:
+    post:
+      summary: Rotate an outbound webhook signing secret
+      tags: [Outbound webhooks]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: webhookId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: New signing secret shown once
+        '404':
+          description: Webhook not found

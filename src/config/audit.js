@@ -194,6 +194,17 @@ const auditActions = [
   'guide_profile.rejected',
   'guide_profile.suspended',
   'guide_profile.verification_reset',
+
+  // Partner API clients and outbound webhooks
+  'api_client.created',
+  'api_client.updated',
+  'api_client.secret_rotated',
+  'api_client.deactivated',
+  'outbound_webhook.created',
+  'outbound_webhook.updated',
+  'outbound_webhook.secret_rotated',
+  'outbound_webhook.deleted',
+  'outbound_webhook.delivery_retried',
 ];
 
 const auditResourceTypes = [
@@ -239,6 +250,8 @@ const auditResourceTypes = [
   'deposit_schedule',
   'job_lock',
   'guide_profile',
+  'api_client',
+  'outbound_webhook',
 ];
 
 module.exports = { auditActions, auditResourceTypes };

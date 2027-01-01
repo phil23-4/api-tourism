@@ -56,3 +56,5 @@ module.exports.wishlistService = require('./wishlist.service');
 module.exports.itineraryService = require('./itinerary.service');
 module.exports.recentlyViewedService = require('./recentlyViewed.service');
 module.exports.guideService = require('./guide.service');
+module.exports.apiClientService = require('./apiClient.service');
+module.exports.outboundWebhookService = require('./outboundWebhook.service');

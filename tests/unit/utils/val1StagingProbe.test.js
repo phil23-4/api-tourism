@@ -19,6 +19,7 @@ const JOB_NAMES = [
   'exports:process',
   'announcements:process',
   'webhooks:reclaim',
+  'outbound-webhooks:deliver',
   'backup:mongodb',
 ];
 
@@ -116,9 +117,9 @@ describe('VAL-1 staging live probe', () => {
     expect(report.ok).toBe(true);
     expect(report.summary.passed).toBe(7);
     expect(report.summary.skipped).toBe(2);
-    expect(report.checks.find((check) => check.id === 'operations.metrics').details.expectedJobSeries).toBe(13);
+    expect(report.checks.find((check) => check.id === 'operations.metrics').details.expectedJobSeries).toBe(14);
     expect(report.checks.find((check) => check.id === 'operations.scheduler_heartbeats').details.summary).toEqual({
-      healthy: 13,
+      healthy: 14,
     });
   });
 

@@ -1,4 +1,3 @@
-const crypto = require('crypto');
 const { RateLimitCounter } = require('../models');
 
 const EPOCH = new Date(0);
@@ -50,8 +49,7 @@ class MongoRateLimitStore {
   }
 
   scopedKey(key) {
-    const digest = crypto.createHash('sha256').update(`${this.namespace}:${key}`).digest('hex');
-    return `rate-limit:${digest}`;
+    return `rate-limit:${Buffer.from(`${this.namespace}:${key}`).toString('base64url')}`;
   }
 
   async increment(key) {

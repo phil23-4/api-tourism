@@ -1,7 +1,7 @@
 const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const httpStatus = require('http-status');
 const config = require('../config/config');
-const { MongoRateLimitStore } = require('../utils/mongoRateLimitStore');
+const { getRateLimitStore } = require('../utils/rateLimitCounter');
 
 const isProduction = () => config.env === 'production';
 
@@ -18,7 +18,7 @@ const accountIpKey = (req) => {
 };
 
 const rateLimitWithStore = (name, options) =>
-  rateLimit({ ...options, store: new MongoRateLimitStore(`rate-limit:${name}`, options.windowMs) });
+  rateLimit({ ...options, store: getRateLimitStore(`rate-limit:${name}`, options.windowMs) });
 
 const handler = (message) => (req, res) => {
   res.status(httpStatus.TOO_MANY_REQUESTS).json({
@@ -91,6 +91,16 @@ const apiLimiter = rateLimitWithStore('apiLimiter', {
   skipSuccessfulRequests: false,
   skip: () => !isProduction(),
   handler: handler('Too many API requests, please try again later'),
+});
+
+// Explicit partner-route limiter so per-route rate limiting is visible to
+// static analysis in addition to the per-client quota enforced by apiClientAuth.
+const partnerLimiter = rateLimitWithStore('partnerLimiter', {
+  windowMs: 15 * 60 * 1000,
+  max: 600,
+  skipSuccessfulRequests: false,
+  skip: () => !isProduction(),
+  handler: handler('Too many partner API requests, please try again later'),
 });
 
 // Applied by the auth middleware after the JWT and account checks, so the
@@ -179,6 +189,7 @@ module.exports = {
   registerLimiter,
   uploadLimiter,
   apiLimiter,
+  partnerLimiter,
   authenticatedApiLimiter,
   idempotencyRequestLimiter,
   expensiveOperationLimiter,

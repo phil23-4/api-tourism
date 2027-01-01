@@ -21,6 +21,8 @@ const publicInvoiceRoute = require('./publicInvoice.route');
 const giftCardPublicRoute = require('./giftCardPublic.route');
 const searchRoute = require('./search.route');
 const guideRoute = require('./guide.route');
+const oauthRoute = require('./oauth.route');
+const partnerRoute = require('./partner.route');
 const payoutAccountRoute = require('./payoutAccount.route');
 const config = require('../../config/config');
 
@@ -111,6 +113,14 @@ const defaultRoutes = [
   {
     path: '/guides',
     route: guideRoute,
+  },
+  {
+    path: '/oauth',
+    route: oauthRoute,
+  },
+  {
+    path: '/partner',
+    route: partnerRoute,
   },
 ];
 
