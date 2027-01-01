@@ -107,7 +107,7 @@ const getAttractions = catchAsync(async (req, res) => {
   // if (req.params.attractionId) filter = pick(req.query, ['name', 'ratingsAverage'], { attraction: req.params.attractionId });
   const filter = pick(req.query, ['ratingsAverage', 'attractionName', 'slug', 'category', 'destination']);
   applyRangeFilter(filter, ['ratingsAverage']);
-  const options = pick(req.query, ['sortBy', 'limit', 'page']);
+  const options = pick(req.query, ['sortBy', 'limit', 'page', 'cursor', 'pagination']);
   const attractions = await factoryService.queryAll(Attraction, filter, options);
   res.status(httpStatus.OK).json({ status: 'success', attractions });
 });

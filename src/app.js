@@ -13,6 +13,7 @@ const routes = require('./routes/v1');
 const webhookRoutes = require('./routes/webhooks.route');
 const { errorConverter, errorHandler } = require('./middlewares/error');
 const requestId = require('./middlewares/requestId');
+const v2Envelope = require('./middlewares/v2Envelope');
 const healthController = require('./controllers/health.controller');
 const { metricsMiddleware, metricsEndpoint } = require('./observability/metrics');
 const ApiError = require('./utils/ApiError');
@@ -27,6 +28,10 @@ if (config.trustProxy > 0) {
 
 // attach a request id before any logging middleware
 app.use(requestId);
+
+// Every JSON response under /v2 uses the normalized success/error envelope.
+// Mount this early so body-parser, rate-limit and auth errors are normalized too.
+app.use('/v2', v2Envelope);
 
 // Prometheus metrics are recorded only when the endpoint is enabled.
 app.use(metricsMiddleware);
@@ -91,11 +96,14 @@ app.get('/metrics', apiLimiter, metricsEndpoint);
 // credential-attempt limits; authenticated routes also have a per-user quota
 // applied by the auth middleware.
 app.use('/v1/auth/restore-account', restoreLimiter);
+app.use('/v2/auth/restore-account', restoreLimiter);
 app.use('/v1/auth', authLimiter);
+app.use('/v2/auth', authLimiter);
 app.use(apiLimiter);
 
-// v1 api routes
+// v1 and v2 expose the same routes; v2 wraps responses in the normalized envelope.
 app.use('/v1', routes);
+app.use('/v2', routes);
 
 // send back a 404 error for any unknown api request
 app.use((req, res, next) => {

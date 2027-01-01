@@ -24,7 +24,7 @@ and an append-only audit trail.
 | [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | Every environment variable, defaults, and validation rules |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | Setup, seeding, cron jobs, deployment, runbook, backups |
 | [monitoring/README.md](monitoring/README.md) | Metrics, SLOs, Prometheus alerts, and Grafana dashboard |
-| [docs/openapi.json](docs/openapi.json) / [sdk/README.md](sdk/README.md) | Generated OpenAPI document and TypeScript types |
+| [docs/openapi.json](docs/openapi.json) / [sdk/README.md](sdk/README.md) | Generated OpenAPI document, TypeScript types and typed fetch client |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Local workflow, conventions, tests, review checklist |
 | [Swagger UI](#api-documentation) | Interactive spec at `/v1/docs` (development only) |
 
@@ -207,7 +207,8 @@ data anywhere real. See [docs/OPERATIONS.md#seed-data](docs/OPERATIONS.md#seed-d
 | `yarn restore:drill` | Dump a live source into a throwaway database, compare counts/indexes, boot the app, and verify `/ready` plus a representative read/write |
 | `yarn validate:staging` | Run the read-only VAL-1 staging probe (health, readiness, headers, metrics, scheduler heartbeats) |
 | `yarn validate:staging:evidence` | Emit the VAL-1 evidence template or validate a completed staging evidence record |
-| `yarn openapi:generate` / `yarn sdk:generate` | Regenerate `docs/openapi.json` / `sdk/schema.d.ts` |
+| `yarn openapi:generate` / `yarn sdk:generate` | Regenerate `docs/openapi.json` / `sdk/` (`schema.d.ts`, `client.ts`, `index.ts`) |
+| `yarn sdk:typecheck` | Type-check the generated SDK (uses root or `infra/` TypeScript) |
 | `k6 run loadtest/api.js` | Read/write load test against staging |
 
 Docker commands require Docker Compose v2 (`docker compose`). Bundled MongoDB is
@@ -322,7 +323,7 @@ requests are gated immediately; MFA enrollment remains reachable at
 ├── docs/                   # API, architecture, configuration, operations guides; OpenAPI JSON
 ├── monitoring/             # Prometheus rules, SLOs, Grafana dashboard
 ├── loadtest/               # k6 read/write load test
-├── sdk/                    # Generated TypeScript API types
+├── sdk/                    # Generated TypeScript API types and typed fetch client
 ├── patches/                # patch-package patches
 └── .github/workflows/      # CI + container security/SBOM workflows
 ```

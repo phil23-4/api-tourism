@@ -41,6 +41,7 @@
     "restore:backup": "node scripts/restore-backup.js",
     "openapi:generate": "node scripts/generate-openapi.js",
     "sdk:generate": "node scripts/generate-sdk.js",
+    "sdk:typecheck": "node scripts/sdk-typecheck.js",
     "bookings:expire-holds": "node scripts/expire-booking-holds.js",
     "bookings:check-capacity": "node scripts/check-booking-capacity.js",
     "payments:reconcile": "node scripts/reconcile-payments.js",

@@ -51,6 +51,8 @@ const getAttractions = {
     sortBy: Joi.string(),
     limit: Joi.number().integer().min(1).max(100),
     page: Joi.number().integer().min(1),
+    cursor: Joi.string().max(2048),
+    pagination: Joi.string().valid('page', 'cursor'),
   }),
 };
 

@@ -36,9 +36,9 @@ generated from `src/routes/v1/*.js` and `src/docs/*.yml`.
 | Item | Value |
 | --- | --- |
 | Base URL (local) | `http://localhost:3000` |
-| API prefix | `/v1` |
+| API prefix | `/v1` (legacy envelopes) and `/v2` (normalized envelope) |
 | Health probes | `/health`, `/ready` (unversioned) |
-| API docs | `/v1/docs` (development only); static spec at `/v1/openapi.json` |
+| API docs | `/v1/docs` (development only); static spec at `/v1/openapi.json` (also served at `/v2/openapi.json`) |
 | Default port | `3000` (`PORT`) |
 | Request/response format | JSON (`application/json`), multipart for uploads |
 | Auth scheme | JWT access token, `Authorization: Bearer <token>` |
@@ -46,13 +46,22 @@ generated from `src/routes/v1/*.js` and `src/docs/*.yml`.
 All versioned application routes live under `/v1`; `/health` and `/ready` are
 unversioned probes. Unknown routes return `404` with the standard error body.
 Breaking changes must be introduced under a new version prefix rather than
-mutating `/v1`.
+mutating `/v1`. The same JSON routes are also mounted under `/v2`, which
+normalizes every success and error body into one envelope while `/v1` keeps
+its historical per-endpoint shapes. Rate limits, authentication and idempotency
+behave identically on both prefixes; raw provider callbacks stay at
+`/v1/webhooks`.
 
 ## OpenAPI artifact
 
 The generated OpenAPI document is committed at `docs/openapi.json` and served at
-`GET /v1/openapi.json`. The TypeScript interfaces generated from it live in
-`sdk/schema.d.ts` (`yarn openapi:generate && yarn sdk:generate`).
+`GET /v1/openapi.json` (and `GET /v2/openapi.json`). Regenerate with
+`yarn openapi:generate && yarn sdk:generate`; CI rejects drift. The generated
+SDK lives in `sdk/`: `schema.d.ts` (TypeScript interfaces), `client.ts` (typed
+fetch client with one method per operation) and `index.ts` (barrel export).
+Run `yarn sdk:typecheck` to type-check the generated client. See
+[sdk/README.md](../sdk/README.md) for usage; the client is typed for the `/v1`
+responses described by the OpenAPI document.
 
 ## Authentication
 
@@ -270,6 +279,52 @@ The property name follows the controller's response key (`tour`, `tours`,
 `attractions`, `review`, `users`, `destinations`); each endpoint section states
 its exact shape.
 
+#### v2 normalized envelope
+
+Every JSON route is also mounted under `/v2` (for example `GET /v2/tours`). The
+`/v1` shapes above are unchanged; `/v2` wraps every successful JSON body in one
+envelope and every error in one error envelope.
+
+Success:
+
+```json
+{
+  "status": "success",
+  "data": [],
+  "meta": {
+    "pagination": { "page": 1, "limit": 10, "totalPages": 0, "totalResults": 0 }
+  }
+}
+```
+
+- `data` is the resource document, the list `results` array, or `null` for
+  message-only responses.
+- `meta` is omitted when there is nothing else to report. It carries
+  `pagination` (`page`/`limit`/`totalPages`/`totalResults` for offset mode, or
+  `limit`/`nextCursor` for cursor mode), `message` when the handler returned
+  one, and endpoint-specific extras such as ledger `totals` or inbox
+  `unreadCount`.
+- When a v1 handler returns several resource fields (for example `payment` and
+  `clientSecret`), `data` is an object containing those fields.
+- `204 No Content` responses stay empty, and non-JSON responses such as the
+  HTML unsubscribe pages are not enveloped.
+
+Errors:
+
+```json
+{
+  "status": "fail",
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "limit must be a number"
+  }
+}
+```
+
+`status` is `fail` for 4xx and `error` for 5xx. `error.code` is the same stable
+`errorCode` used by `/v1`; `error.details` is present when the handler supplied
+validation details, and `error.stack` appears only in development.
+
 ### Pagination
 
 Content and user list endpoints that accept `page`/`limit` default to a page size
@@ -280,11 +335,38 @@ of 10 (`GET /v1/audit-events` and `GET /v1/restore-requests/deleted` default to
 | --- | --- | --- | --- |
 | `page` | integer ≥ 1 | `1` | 1-based |
 | `limit` | integer ≥ 1 | `10` | Validated endpoints cap at `100` |
+| `pagination` | `page` \| `cursor` | `page` | `cursor` starts keyset pagination without a count query |
+| `cursor` | opaque string | — | Continuation token from `nextCursor`; enables cursor mode |
 
-The response always includes `page`, `limit`, `totalPages`, `totalResults`, and
-`results`. Sort order defaults to `createdAt` ascending. Every offset-paginated
-sort appends an `_id` tie-breaker in the same direction as its final sort key,
-so equal timestamps never reshuffle between pages.
+In default page mode the response always includes `page`, `limit`, `totalPages`,
+`totalResults`, and `results`. Sort order defaults to `createdAt` ascending.
+Every offset-paginated sort appends an `_id` tie-breaker in the same direction
+as its final sort key, so equal timestamps never reshuffle between pages.
+
+#### Cursor pagination
+
+The large list endpoints also offer opt-in keyset pagination. Send
+`pagination=cursor` (and optionally `limit`) to start, then pass the returned
+`nextCursor` as `cursor` on the next request. Sending `cursor` alone also enables
+cursor mode. Supported endpoints: `/v1/tours` (including nested tour routes),
+`/v1/attractions` (including nested routes), `/v1/destinations`, `/v1/reviews`,
+`/v1/users/me/reviews`, `/v1/users`, and `/v1/audit-events`; they are also
+available under `/v2`.
+
+Cursor mode returns `{ results, limit, nextCursor }` inside the endpoint's usual
+wrapper (or as `data` plus `meta.pagination` under `/v2`), skips the count
+query, and sets `nextCursor` to `null` on the last page. Keep the same `sortBy`
+between pages: the cursor encodes the sort fields and the server rejects a
+mismatch with `400 INVALID_CURSOR`. Malformed or oversized cursors, and sort
+fields that are not schema fields (including legacy `popularity`), also return
+`400 INVALID_CURSOR`. Combining `pagination=cursor` with `page` (or `cursor`
+with `pagination=page`) returns `400 VALIDATION_ERROR`. Filters are not encoded
+in the cursor, so keep them identical while walking a result set.
+
+The default sort is `createdAt` ascending with an `_id` tie-breaker; audit events
+default to `createdAt` descending. A row inserted or updated across a cursor
+boundary can be skipped or repeated once, which is the usual trade-off of
+keyset pagination.
 
 ### Sorting
 
@@ -418,11 +500,13 @@ Errors use a single body shape with a stable machine-readable `errorCode`:
 
 In development the body also includes `stack`. `message` may contain several
 validation messages joined with `, `. `errorCode` is stable across releases;
-clients should branch on it rather than on `message`.
+clients should branch on it rather than on `message`. Under `/v2` the same
+fields are nested: `{ "status": "fail" | "error", "error": { "code", "message",
+"details"?, "stack"? } }`.
 
 | Status | `errorCode` | When it occurs |
 | --- | --- | --- |
-| `400` | `VALIDATION_ERROR`, `BAD_REQUEST`, `INVALID_ID`, `IDEMPOTENCY_KEY_INVALID` | Joi validation failure, invalid ObjectId, missing token, upload/image rules, password rules, bad idempotency key |
+| `400` | `VALIDATION_ERROR`, `BAD_REQUEST`, `INVALID_ID`, `IDEMPOTENCY_KEY_INVALID`, `INVALID_CURSOR` | Joi validation failure, invalid ObjectId, missing token, upload/image rules, password rules, bad idempotency key, malformed or mismatched pagination cursor |
 | `401` | `UNAUTHORIZED` | Missing/expired/stale access token, invalid refresh/reset/verify token, bad login |
 | `403` | `FORBIDDEN`, `REVIEW_BOOKING_REQUIRED`, `REVIEW_ACTIVITY_NOT_COMPLETED` | Authenticated but missing right or ownership, no completed booking for the review target, or the booked activity has not ended yet |
 | `404` | `NOT_FOUND`, `PROFILE_NOT_FOUND` | Document, route, or caller profile not found |

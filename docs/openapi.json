@@ -3,7 +3,7 @@
   "info": {
     "title": "Zim Tourism API",
     "version": "1.0.0",
-    "description": "REST API for Zimbabwe tourism: destinations, attractions, guided tours, reviews, and user profiles.\n\nRegister with `POST /auth/register` (which emails next steps and never\nissues tokens), then authenticate with `POST /auth/login` and send\n`Authorization: Bearer <accessToken>` on protected routes. Access tokens are\nshort-lived; rotate them with `POST /auth/refresh-tokens`.\n\nThis interactive spec covers authentication, users, profiles, content, bookings,\npayments, refunds, payouts, restore requests, and audit events. The repository file\n`docs/API.md` is the complete reference and documents response shapes and edge cases in detail.",
+    "description": "REST API for Zimbabwe tourism: destinations, attractions, guided tours, reviews, and user profiles.\n\nRegister with `POST /auth/register` (which emails next steps and never\nissues tokens), then authenticate with `POST /auth/login` and send\n`Authorization: Bearer <accessToken>` on protected routes. Access tokens are\nshort-lived; rotate them with `POST /auth/refresh-tokens`.\n\nThis interactive spec covers authentication, users, profiles, content, bookings,\npayments, refunds, payouts, restore requests, and audit events. The repository file\n`docs/API.md` is the complete reference and documents response shapes and edge cases in detail.\n\nEvery JSON route is also mounted under `/v2`, which normalizes responses to\n`{ status: \"success\", data, meta? }` and errors to `{ status: \"fail\" | \"error\", error: { code, message, details? } }`.\nList endpoints accept `page`/`limit` (offset) or `pagination=cursor` plus an opaque `cursor` for keyset pagination.",
     "license": {
       "name": "MIT",
       "url": "https://github.com/phil23-4/api-tourism/blob/master/LICENSE"
@@ -16,7 +16,11 @@
   "servers": [
     {
       "url": "http://localhost:3000/v1",
-      "description": "Configured API server"
+      "description": "Configured API server (v1 response envelopes)"
+    },
+    {
+      "url": "http://localhost:3000/v2",
+      "description": "Same routes with the normalized v2 envelope"
     }
   ],
   "tags": [
@@ -1191,17 +1195,54 @@
           },
           {
             "in": "query",
+            "name": "sortBy",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "createdAt",
+                "-createdAt"
+              ],
+              "default": "-createdAt"
+            }
+          },
+          {
+            "in": "query",
             "name": "page",
             "schema": {
-              "type": "integer"
+              "type": "integer",
+              "default": 1
             }
           },
           {
             "in": "query",
             "name": "limit",
             "schema": {
-              "type": "integer"
+              "type": "integer",
+              "maximum": 100,
+              "default": 25
             }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string",
+              "maxLength": 2048
+            },
+            "description": "Opaque cursor returned as nextCursor in cursor pagination mode"
+          },
+          {
+            "in": "query",
+            "name": "pagination",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "page",
+                "cursor"
+              ],
+              "default": "page"
+            },
+            "description": "Set to cursor to start keyset pagination without a page count"
           }
         ],
         "responses": {
@@ -6244,6 +6285,28 @@
               "minimum": 1,
               "default": 1
             }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string",
+              "maxLength": 2048
+            },
+            "description": "Opaque cursor returned as nextCursor in cursor pagination mode"
+          },
+          {
+            "in": "query",
+            "name": "pagination",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "page",
+                "cursor"
+              ],
+              "default": "page"
+            },
+            "description": "Set to cursor to start keyset pagination without a page count; a cursor automatically enables cursor mode"
           }
         ],
         "responses": {
@@ -6568,6 +6631,28 @@
               "minimum": 1,
               "default": 1
             }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string",
+              "maxLength": 2048
+            },
+            "description": "Opaque cursor returned as nextCursor in cursor pagination mode"
+          },
+          {
+            "in": "query",
+            "name": "pagination",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "page",
+                "cursor"
+              ],
+              "default": "page"
+            },
+            "description": "Set to cursor to start keyset pagination without a page count; a cursor automatically enables cursor mode"
           }
         ],
         "responses": {
@@ -6956,6 +7041,28 @@
               "minimum": 1,
               "default": 1
             }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string",
+              "maxLength": 2048
+            },
+            "description": "Opaque cursor returned as nextCursor in cursor pagination mode"
+          },
+          {
+            "in": "query",
+            "name": "pagination",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "page",
+                "cursor"
+              ],
+              "default": "page"
+            },
+            "description": "Set to cursor to start keyset pagination without a page count; a cursor automatically enables cursor mode"
           }
         ],
         "responses": {
@@ -7747,6 +7854,28 @@
               "minimum": 1,
               "default": 1
             }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string",
+              "maxLength": 2048
+            },
+            "description": "Opaque cursor returned as nextCursor in cursor pagination mode"
+          },
+          {
+            "in": "query",
+            "name": "pagination",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "page",
+                "cursor"
+              ],
+              "default": "page"
+            },
+            "description": "Set to cursor to start keyset pagination without a page count; a cursor automatically enables cursor mode"
           }
         ],
         "responses": {
@@ -8408,6 +8537,28 @@
               "minimum": 1,
               "default": 1
             }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string",
+              "maxLength": 2048
+            },
+            "description": "Opaque cursor returned as nextCursor in cursor pagination mode"
+          },
+          {
+            "in": "query",
+            "name": "pagination",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "page",
+                "cursor"
+              ],
+              "default": "page"
+            },
+            "description": "Set to cursor to start keyset pagination without a page count; a cursor automatically enables cursor mode"
           }
         ],
         "responses": {
@@ -11643,6 +11794,28 @@
               "default": 1
             },
             "description": "Page number"
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string",
+              "maxLength": 2048
+            },
+            "description": "Opaque cursor returned as nextCursor in cursor pagination mode"
+          },
+          {
+            "in": "query",
+            "name": "pagination",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "page",
+                "cursor"
+              ],
+              "default": "page"
+            },
+            "description": "Set to cursor to start keyset pagination without a page count"
           }
         ],
         "responses": {
@@ -14719,6 +14892,103 @@
           "totalResults": {
             "type": "integer",
             "example": 25
+          }
+        }
+      },
+      "CursorPaginationMeta": {
+        "type": "object",
+        "required": [
+          "limit",
+          "nextCursor"
+        ],
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "example": 20
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Opaque cursor for the next page, or null on the last page."
+          }
+        }
+      },
+      "V2EnvelopeMeta": {
+        "type": "object",
+        "properties": {
+          "pagination": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PaginationMeta"
+              },
+              {
+                "$ref": "#/components/schemas/CursorPaginationMeta"
+              }
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": true
+      },
+      "V2SuccessEnvelope": {
+        "type": "object",
+        "required": [
+          "status",
+          "data"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "success"
+            ]
+          },
+          "data": {
+            "description": "Resource payload, list results, or null."
+          },
+          "meta": {
+            "$ref": "#/components/schemas/V2EnvelopeMeta"
+          }
+        }
+      },
+      "V2ErrorEnvelope": {
+        "type": "object",
+        "required": [
+          "status",
+          "error"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "fail",
+              "error"
+            ]
+          },
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "example": "VALIDATION_ERROR"
+              },
+              "message": {
+                "type": "string"
+              },
+              "details": {
+                "description": "Optional structured validation details."
+              },
+              "stack": {
+                "type": "string",
+                "description": "Present only in development mode."
+              }
+            }
           }
         }
       },

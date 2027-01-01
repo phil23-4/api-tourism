@@ -186,6 +186,19 @@ module.exports = router;
  *           minimum: 1
  *           default: 1
  *         description: Page number
+ *       - in: query
+ *         name: cursor
+ *         schema:
+ *           type: string
+ *           maxLength: 2048
+ *         description: Opaque cursor returned as nextCursor in cursor pagination mode
+ *       - in: query
+ *         name: pagination
+ *         schema:
+ *           type: string
+ *           enum: [page, cursor]
+ *           default: page
+ *         description: Set to cursor to start keyset pagination without a page count
  *     responses:
  *       "200":
  *         description: OK

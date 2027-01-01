@@ -58,7 +58,7 @@ const createUser = catchAsync(async (req, res) => {
  */
 const getUsers = catchAsync(async (req, res) => {
   const filter = pick(req.query, ['username', 'role']);
-  const options = pick(req.query, ['sortBy', 'limit', 'page']);
+  const options = pick(req.query, ['sortBy', 'limit', 'page', 'cursor', 'pagination']);
   const users = await userService.queryUsers(filter, options);
   res.status(httpStatus.OK).json({ status: 'success', users });
 });
@@ -104,7 +104,7 @@ const getUser = catchAsync(async (req, res) => {
 const getReviews = catchAsync(async (req, res) => {
   if (!req.query.user) req.query.user = req.user.id;
   const filter = pick(req.query, ['rating', 'user', 'attraction', 'tour']);
-  const options = pick(req.query, ['sortBy', 'limit', 'page']);
+  const options = pick(req.query, ['sortBy', 'limit', 'page', 'cursor', 'pagination']);
   const review = await factoryService.queryAll(Review, filter, options);
   res.status(httpStatus.OK).json({ status: 'success', review });
 });

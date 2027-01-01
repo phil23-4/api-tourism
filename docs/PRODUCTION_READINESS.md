@@ -10,17 +10,33 @@ production-readiness review into small, reviewable work items.
   and link the PR in the same change that completes it.
 - Keep PRs focused: one P0 theme per PR where possible.
 
-Last reviewed: 2026-12-30 (AWS staging deployment and backup-persistence update
-on top of the 2026-12-29 change review). The staging ECS stack is deployed
-behind HTTPS, the encrypted MongoDB backup now uploads to S3, and the live
-staging probe passes all 9 checks, including Alertmanager visibility.
-The full 34-check VAL-1 evidence record, VAL-2 load/rollback/restore evidence,
-the open product items below and the formal `VAL-3` go/no-go decision remain
-pending. Work-package implementation evidence is tracked in
+Last reviewed: 2027-01-01 (P0-08 API contract implementation on top of the
+2026-12-30 AWS staging deployment and backup-persistence update). P0-08 (v2
+normalized envelopes, cursor pagination, and the generated SDK client wrapper)
+is implemented. The staging ECS stack is deployed behind HTTPS, the encrypted
+MongoDB backup now uploads to S3, and the live staging probe passes all 9
+checks, including Alertmanager visibility. The full 34-check VAL-1 evidence
+record, VAL-2 load/rollback/restore evidence, the open product items below and
+the formal `VAL-3` go/no-go decision remain pending. Work-package
+implementation evidence is tracked in
 [PRODUCTION_READINESS_REMEDIATION_PLAN.md](./PRODUCTION_READINESS_REMEDIATION_PLAN.md).
 
 ## Progress log
 
+- **2027-01-01 — P0-08 API contract completed:** added a `/v2` mount that
+  normalizes every JSON success body to `{ status: 'success', data, meta? }`
+  and every error to `{ status: 'fail' | 'error', error: { code, message,
+  details? } }` while `/v1` keeps its historical shapes, auth and shared rate
+  limits. Added opt-in cursor pagination (`pagination=cursor` + `cursor`) with
+  an `_id` tie-breaker, `INVALID_CURSOR` validation, and cursor mode on tours,
+  attractions, destinations, reviews (including `/users/me/reviews`), users and
+  audit events; offset pagination is unchanged. Extended `yarn sdk:generate` to
+  emit a dependency-free typed fetch client (`sdk/client.ts`, `sdk/index.ts`)
+  and fixed non-object schema emission (`Coordinates` is now a type alias);
+  `yarn sdk:typecheck` runs locally and the CI infra job type-checks the
+  generated SDK. Evidence: unit tests for the envelope and cursor helpers,
+  integration tests for `/v2` envelopes and cursor walks, and generator drift
+  tests.
 - **2026-12-30 — readiness quick wins (PR
   [#99](https://github.com/phil23-4/api-tourism/pull/99)):** added the CI
   `infra` job (`npm ci`, `tsc --noEmit`, `cdk synth` with no AWS credentials
@@ -450,21 +466,29 @@ until the staging baseline and restore-drill result are attached.
 
 ### P0-08 — API contract stability
 
-- [ ] Normalise response envelopes in a `v2` (keep `v1` compatible).
+- [x] Normalise response envelopes in a `v2` (keep `v1` compatible). `/v2`
+      wraps JSON success as `{ status, data, meta? }` and errors as `{ status,
+      error: { code, message, details? } }`; `/v1` is unchanged.
 - [x] Introduce stable string error codes alongside numeric HTTP status.
-- [~] Publish a static OpenAPI document at `/v1/openapi.json` and generate
-      TypeScript schema types in `sdk/`; a full generated client wrapper is still
-      open.
+- [x] Publish a static OpenAPI document at `/v1/openapi.json` and generate
+      TypeScript schema types in `sdk/`; the generated dependency-free fetch
+      client wrapper is in `sdk/client.ts` (`yarn sdk:generate`,
+      `yarn sdk:typecheck`).
 - [x] Add `Idempotency-Key` support. Actor-scoped keys now cover review,
       booking, payment, refund, payout and export creation; see
       [DATA_2_IMPLEMENTATION.md](./DATA_2_IMPLEMENTATION.md).
 - [x] Fix the unusable root profile routes and the flat `POST /v1/reviews` path.
-- [ ] Add cursor pagination for large collections.
+- [x] Add cursor pagination for large collections. Opt-in cursor mode
+      (`pagination=cursor` + opaque `cursor`) covers tours, attractions,
+      destinations, reviews, users and audit events with stable sort order,
+      `nextCursor`, and `INVALID_CURSOR` validation; offset pagination is
+      unchanged.
 
 **Acceptance:** clients can rely on documented envelopes and error codes; the
 OpenAPI document matches the integration tests; duplicate POSTs with the same
-idempotency key have one effect. The additive v1 hardening is implemented; the
-v2 envelope and cursor pagination remain open.
+idempotency key have one effect. All P0-08 items are implemented: v1 offset
+pagination, v2 normalized envelopes, cursor pagination, and the generated
+TypeScript schema/client artifacts.
 
 ## Launch gate
 

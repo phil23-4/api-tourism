@@ -88,6 +88,19 @@ paths:
             type: integer
             minimum: 1
             default: 1
+        - in: query
+          name: cursor
+          schema:
+            type: string
+            maxLength: 2048
+          description: Opaque cursor returned as nextCursor in cursor pagination mode
+        - in: query
+          name: pagination
+          schema:
+            type: string
+            enum: [page, cursor]
+            default: page
+          description: Set to cursor to start keyset pagination without a page count; a cursor automatically enables cursor mode
       responses:
         '200':
           description: Paginated reviews
@@ -293,6 +306,19 @@ paths:
             type: integer
             minimum: 1
             default: 1
+        - in: query
+          name: cursor
+          schema:
+            type: string
+            maxLength: 2048
+          description: Opaque cursor returned as nextCursor in cursor pagination mode
+        - in: query
+          name: pagination
+          schema:
+            type: string
+            enum: [page, cursor]
+            default: page
+          description: Set to cursor to start keyset pagination without a page count; a cursor automatically enables cursor mode
       responses:
         '200':
           description: Paginated destinations
@@ -528,6 +554,19 @@ paths:
             type: integer
             minimum: 1
             default: 1
+        - in: query
+          name: cursor
+          schema:
+            type: string
+            maxLength: 2048
+          description: Opaque cursor returned as nextCursor in cursor pagination mode
+        - in: query
+          name: pagination
+          schema:
+            type: string
+            enum: [page, cursor]
+            default: page
+          description: Set to cursor to start keyset pagination without a page count; a cursor automatically enables cursor mode
       responses:
         '200':
           description: Paginated attractions
@@ -1012,6 +1051,19 @@ paths:
             type: integer
             minimum: 1
             default: 1
+        - in: query
+          name: cursor
+          schema:
+            type: string
+            maxLength: 2048
+          description: Opaque cursor returned as nextCursor in cursor pagination mode
+        - in: query
+          name: pagination
+          schema:
+            type: string
+            enum: [page, cursor]
+            default: page
+          description: Set to cursor to start keyset pagination without a page count; a cursor automatically enables cursor mode
       responses:
         '200':
           description: Paginated tours
@@ -1410,6 +1462,19 @@ paths:
             type: integer
             minimum: 1
             default: 1
+        - in: query
+          name: cursor
+          schema:
+            type: string
+            maxLength: 2048
+          description: Opaque cursor returned as nextCursor in cursor pagination mode
+        - in: query
+          name: pagination
+          schema:
+            type: string
+            enum: [page, cursor]
+            default: page
+          description: Set to cursor to start keyset pagination without a page count; a cursor automatically enables cursor mode
       responses:
         '200':
           description: Paginated reviews
