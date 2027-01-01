@@ -26,8 +26,8 @@ const trimHistory = async (userId) => {
 
 const listRecentlyViewed = async ({ userId, type, limit = 20 } = {}) => {
   const safeLimit = Math.min(50, Math.max(1, Number(limit) || 20));
-  const filter = { user: userId };
-  if (type) filter.targetType = type;
+  const filter = { user: { $eq: userId } };
+  if (type) filter.targetType = { $eq: type };
   const docs = await RecentlyViewed.find(filter).sort({ viewedAt: -1, _id: -1 }).limit(safeLimit).lean();
   const targets = await discoveryService.getTargetMap(docs);
   const results = docs
@@ -42,7 +42,11 @@ const listRecentlyViewed = async ({ userId, type, limit = 20 } = {}) => {
 const recordView = async ({ userId, targetType, targetId } = {}) => {
   const target = await discoveryService.getTargetSummaryOrThrow(targetType, targetId);
   const doc = await RecentlyViewed.findOneAndUpdate(
-    { user: userId, targetType, targetId },
+    {
+      user: { $eq: userId },
+      targetType: { $eq: targetType },
+      targetId: { $eq: targetId },
+    },
     { $set: { viewedAt: new Date() } },
     { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
   ).lean();

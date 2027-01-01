@@ -21,8 +21,8 @@ const favouriteView = (doc, target) => ({
 
 const listFavourites = async ({ userId, type, page = 1, limit = 20 } = {}) => {
   const { safePage, safeLimit } = safePagination(page, limit);
-  const filter = { user: userId };
-  if (type) filter.targetType = type;
+  const filter = { user: { $eq: userId } };
+  if (type) filter.targetType = { $eq: type };
   const [totalResults, docs] = await Promise.all([
     Favourite.countDocuments(filter),
     Favourite.find(filter)
@@ -49,10 +49,14 @@ const listFavourites = async ({ userId, type, page = 1, limit = 20 } = {}) => {
 
 const addFavourite = async ({ userId, targetType, targetId } = {}) => {
   const target = await discoveryService.getTargetSummaryOrThrow(targetType, targetId);
-  const existing = await Favourite.findOne({ user: userId, targetType, targetId }).lean();
+  const existing = await Favourite.findOne({
+    user: { $eq: userId },
+    targetType: { $eq: targetType },
+    targetId: { $eq: targetId },
+  }).lean();
   if (existing) return { favourite: favouriteView(existing, target), created: false };
 
-  const total = await Favourite.countDocuments({ user: userId });
+  const total = await Favourite.countDocuments({ user: { $eq: userId } });
   if (total >= MAX_FAVOURITES_PER_USER) {
     throw new ApiError(httpStatus.BAD_REQUEST, 'Favourite limit reached', true, '', 'FAVOURITE_LIMIT_REACHED');
   }
@@ -61,7 +65,11 @@ const addFavourite = async ({ userId, targetType, targetId } = {}) => {
     return { favourite: favouriteView(created.toObject(), target), created: true };
   } catch (error) {
     if (error.code === 11000) {
-      const raced = await Favourite.findOne({ user: userId, targetType, targetId }).lean();
+      const raced = await Favourite.findOne({
+        user: { $eq: userId },
+        targetType: { $eq: targetType },
+        targetId: { $eq: targetId },
+      }).lean();
       if (raced) return { favourite: favouriteView(raced, target), created: false };
     }
     throw error;

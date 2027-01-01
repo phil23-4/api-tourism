@@ -3,7 +3,6 @@ const httpStatus = require('http-status');
 const ApiError = require('../utils/ApiError');
 const { GuideProfile, Tour, User } = require('../models');
 const auditService = require('./audit.service');
-const discoveryService = require('./discovery.service');
 
 const GUIDE_REVIEW_ACTIONS = Object.freeze({ approve: 'verified', reject: 'rejected', suspend: 'suspended' });
 
@@ -33,10 +32,6 @@ const normalizeList = (values) => {
 };
 const dateValue = (value) => (value === undefined || value === null || value === '' ? null : new Date(value));
 const normalizeReason = (reason) => normalizeText(reason);
-const exactMatchRegex = (value) => {
-  // eslint-disable-next-line security/detect-non-literal-regexp
-  return new RegExp(`^${discoveryService.escapeRegex(value)}$`, 'i');
-};
 const sameDate = (a, b) => {
   const first = dateValue(a);
   const second = dateValue(b);
@@ -227,8 +222,14 @@ const upsertOwnProfile = async ({ user, updates = {}, requestId } = {}) => {
   if (updates.profileType !== undefined) profile.profileType = updates.profileType;
   if (updates.displayName !== undefined) profile.displayName = normalizeText(updates.displayName) || user.username;
   if (updates.bio !== undefined) profile.bio = normalizeText(updates.bio);
-  if (updates.languages !== undefined) profile.languages = normalizeList(updates.languages);
-  if (updates.specialties !== undefined) profile.specialties = normalizeList(updates.specialties);
+  if (updates.languages !== undefined) {
+    profile.languages = normalizeList(updates.languages);
+    profile.languageKeys = profile.languages.map((language) => language.toLowerCase());
+  }
+  if (updates.specialties !== undefined) {
+    profile.specialties = normalizeList(updates.specialties);
+    profile.specialtyKeys = profile.specialties.map((specialty) => specialty.toLowerCase());
+  }
   const licenceChanged = applyLicenceUpdates(profile, updates.licence);
   applyAvailabilityUpdates(profile, updates.availability);
 
@@ -316,13 +317,13 @@ const listPublicGuides = async ({ type, language, specialty, availability, page 
     'verification.status': 'verified',
     'licence.expiresAt': { $gt: new Date() },
   };
-  if (type) filter.profileType = type;
-  if (availability) filter['availability.status'] = availability;
+  if (type) filter.profileType = { $eq: type };
+  if (availability) filter['availability.status'] = { $eq: availability };
   if (language) {
-    filter.languages = exactMatchRegex(language);
+    filter.languageKeys = { $eq: String(language).trim().toLowerCase() };
   }
   if (specialty) {
-    filter.specialties = exactMatchRegex(specialty);
+    filter.specialtyKeys = { $eq: String(specialty).trim().toLowerCase() };
   }
   const [docs, totalResults] = await Promise.all([
     GuideProfile.find(filter)
@@ -367,13 +368,13 @@ const getPublicGuide = async ({ guideId } = {}) => {
 const listAdminGuides = async ({ status, type, language, specialty, page = 1, limit = 25 } = {}) => {
   const { safePage, safeLimit } = safePagination(page, limit, 25, 100);
   const filter = {};
-  if (status) filter['verification.status'] = status;
-  if (type) filter.profileType = type;
+  if (status) filter['verification.status'] = { $eq: status };
+  if (type) filter.profileType = { $eq: type };
   if (language) {
-    filter.languages = exactMatchRegex(language);
+    filter.languageKeys = { $eq: String(language).trim().toLowerCase() };
   }
   if (specialty) {
-    filter.specialties = exactMatchRegex(specialty);
+    filter.specialtyKeys = { $eq: String(specialty).trim().toLowerCase() };
   }
   const [docs, totalResults] = await Promise.all([
     GuideProfile.find(filter)

@@ -43,7 +43,9 @@ const guideProfileSchema = new Schema(
     bio: { type: String, trim: true, maxlength: 2000, default: null },
     licence: { type: licenceSchema, default: () => ({}) },
     languages: { type: [{ type: String, trim: true, maxlength: 50 }], default: [] },
+    languageKeys: { type: [String], default: [] },
     specialties: { type: [{ type: String, trim: true, maxlength: 80 }], default: [] },
+    specialtyKeys: { type: [String], default: [] },
     availability: { type: availabilitySchema, default: () => ({}) },
     verification: { type: verificationSchema, default: () => ({}) },
   },
@@ -54,8 +56,8 @@ guideProfileSchema.plugin(toJSON);
 guideProfileSchema.plugin(paginate);
 
 guideProfileSchema.index({ 'verification.status': 1, profileType: 1, 'verification.reviewedAt': -1 });
-guideProfileSchema.index({ languages: 1 });
-guideProfileSchema.index({ specialties: 1 });
+guideProfileSchema.index({ languageKeys: 1 });
+guideProfileSchema.index({ specialtyKeys: 1 });
 guideProfileSchema.index({ 'availability.status': 1 });
 
 const GuideProfile = mongoose.model('GuideProfile', guideProfileSchema);
