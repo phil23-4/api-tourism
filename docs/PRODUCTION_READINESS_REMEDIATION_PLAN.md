@@ -858,7 +858,7 @@ and [val1-local-probe-result.json](./val1-local-probe-result.json). The real
 staging run with test-mode provider credentials, real proxy/network,
 collector/DSN, and production-like backup is still required.
 
-### 2027-01-01 — VAL-3 documentation refresh and docs/ops completion
+### 2027-01-01 — VAL-3 documentation refresh and docs/ops completion (PR #106)
 
 Completed the repository-level security review of authentication, uploads,
 CORS, and proxy configuration in

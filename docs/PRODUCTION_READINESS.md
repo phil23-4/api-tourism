@@ -36,7 +36,7 @@ Merged PRs covering the recent bundles: [#100](https://github.com/phil23-4/api-t
 
 ## Progress log
 
-- **2027-01-01 — Bundle D docs/ops:** added the evidence-backed security review
+- **2027-01-01 — Bundle D docs/ops ([PR #106](https://github.com/phil23-4/api-tourism/pull/106)):** added the evidence-backed security review
   of authentication, uploads, CORS, proxy/HTTP-edge configuration, and the
   production secrets baseline in
   [SECURITY_REVIEW.md](./SECURITY_REVIEW.md); fixed low-severity Finding F-1 by
