@@ -183,133 +183,78 @@ export const createClient = (options: ApiClientOptions = {}) => {
 
   return {
     request,
-    postSupportTickets: (args: PostSupportTicketsRequest): Promise<PostSupportTicketsResponse> => request<PostSupportTicketsResponse>('POST', '/support/tickets', args),
-    getSupportTicketsByTicketId: (args: GetSupportTicketsByTicketIdRequest): Promise<GetSupportTicketsByTicketIdResponse> => request<GetSupportTicketsByTicketIdResponse>('GET', '/support/tickets/{ticketId}', args),
-    postSupportTicketsByTicketIdMessages: (args: PostSupportTicketsByTicketIdMessagesRequest): Promise<PostSupportTicketsByTicketIdMessagesResponse> => request<PostSupportTicketsByTicketIdMessagesResponse>('POST', '/support/tickets/{ticketId}/messages', args),
-    getUsersMeInvoices: (args?: GetUsersMeInvoicesRequest): Promise<GetUsersMeInvoicesResponse> => request<GetUsersMeInvoicesResponse>('GET', '/users/me/invoices', args),
-    getUsersMeInvoicesByInvoiceId: (args: GetUsersMeInvoicesByInvoiceIdRequest): Promise<GetUsersMeInvoicesByInvoiceIdResponse> => request<GetUsersMeInvoicesByInvoiceIdResponse>('GET', '/users/me/invoices/{invoiceId}', args),
-    getUsersMeInvoicesByInvoiceIdShareLinks: (args: GetUsersMeInvoicesByInvoiceIdShareLinksRequest): Promise<GetUsersMeInvoicesByInvoiceIdShareLinksResponse> => request<GetUsersMeInvoicesByInvoiceIdShareLinksResponse>('GET', '/users/me/invoices/{invoiceId}/share-links', args),
-    postUsersMeInvoicesByInvoiceIdShareLinks: (args: PostUsersMeInvoicesByInvoiceIdShareLinksRequest): Promise<PostUsersMeInvoicesByInvoiceIdShareLinksResponse> => request<PostUsersMeInvoicesByInvoiceIdShareLinksResponse>('POST', '/users/me/invoices/{invoiceId}/share-links', args),
-    deleteUsersMeInvoicesByInvoiceIdShareLinksByShareId: (args: DeleteUsersMeInvoicesByInvoiceIdShareLinksByShareIdRequest): Promise<DeleteUsersMeInvoicesByInvoiceIdShareLinksByShareIdResponse> => request<DeleteUsersMeInvoicesByInvoiceIdShareLinksByShareIdResponse>('DELETE', '/users/me/invoices/{invoiceId}/share-links/{shareId}', args),
-    getPublicInvoicesByToken: (args: GetPublicInvoicesByTokenRequest): Promise<GetPublicInvoicesByTokenResponse> => request<GetPublicInvoicesByTokenResponse>('GET', '/public/invoices/{token}', args),
-    getUsersMeAnnouncements: (args?: GetUsersMeAnnouncementsRequest): Promise<GetUsersMeAnnouncementsResponse> => request<GetUsersMeAnnouncementsResponse>('GET', '/users/me/announcements', args),
-    postUsersMeAnnouncementsByAnnouncementIdRead: (args: PostUsersMeAnnouncementsByAnnouncementIdReadRequest): Promise<PostUsersMeAnnouncementsByAnnouncementIdReadResponse> => request<PostUsersMeAnnouncementsByAnnouncementIdReadResponse>('POST', '/users/me/announcements/{announcementId}/read', args),
-    postAuthRestoreAccount: (args: PostAuthRestoreAccountRequest): Promise<PostAuthRestoreAccountResponse> => request<PostAuthRestoreAccountResponse>('POST', '/auth/restore-account', args),
-    postAuthRestoreAccountConfirm: (args: PostAuthRestoreAccountConfirmRequest): Promise<PostAuthRestoreAccountConfirmResponse> => request<PostAuthRestoreAccountConfirmResponse>('POST', '/auth/restore-account/confirm', args),
-    getRestoreRequests: (args?: GetRestoreRequestsRequest): Promise<GetRestoreRequestsResponse> => request<GetRestoreRequestsResponse>('GET', '/restore-requests', args),
-    postRestoreRequests: (args: PostRestoreRequestsRequest): Promise<PostRestoreRequestsResponse> => request<PostRestoreRequestsResponse>('POST', '/restore-requests', args),
-    getRestoreRequestsMine: (): Promise<GetRestoreRequestsMineResponse> => request<GetRestoreRequestsMineResponse>('GET', '/restore-requests/mine'),
-    patchRestoreRequestsByRequestId: (args: PatchRestoreRequestsByRequestIdRequest): Promise<PatchRestoreRequestsByRequestIdResponse> => request<PatchRestoreRequestsByRequestIdResponse>('PATCH', '/restore-requests/{requestId}', args),
-    deleteRestoreRequestsByRequestId: (args: DeleteRestoreRequestsByRequestIdRequest): Promise<DeleteRestoreRequestsByRequestIdResponse> => request<DeleteRestoreRequestsByRequestIdResponse>('DELETE', '/restore-requests/{requestId}', args),
-    getRestoreRequestsDeleted: (args: GetRestoreRequestsDeletedRequest): Promise<GetRestoreRequestsDeletedResponse> => request<GetRestoreRequestsDeletedResponse>('GET', '/restore-requests/deleted', args),
-    getRestoreRequestsDeletedByResourceTypeById: (args: GetRestoreRequestsDeletedByResourceTypeByIdRequest): Promise<GetRestoreRequestsDeletedByResourceTypeByIdResponse> => request<GetRestoreRequestsDeletedByResourceTypeByIdResponse>('GET', '/restore-requests/deleted/{resourceType}/{id}', args),
-    deleteRestoreRequestsPurgeByResourceTypeById: (args: DeleteRestoreRequestsPurgeByResourceTypeByIdRequest): Promise<DeleteRestoreRequestsPurgeByResourceTypeByIdResponse> => request<DeleteRestoreRequestsPurgeByResourceTypeByIdResponse>('DELETE', '/restore-requests/purge/{resourceType}/{id}', args),
-    getAuditEvents: (args?: GetAuditEventsRequest): Promise<GetAuditEventsResponse> => request<GetAuditEventsResponse>('GET', '/audit-events', args),
-    postAuthMfaVerify: (args: PostAuthMfaVerifyRequest): Promise<PostAuthMfaVerifyResponse> => request<PostAuthMfaVerifyResponse>('POST', '/auth/mfa/verify', args),
-    getAuthMfaStatus: (): Promise<GetAuthMfaStatusResponse> => request<GetAuthMfaStatusResponse>('GET', '/auth/mfa/status'),
-    postAuthMfaSetup: (args: PostAuthMfaSetupRequest): Promise<PostAuthMfaSetupResponse> => request<PostAuthMfaSetupResponse>('POST', '/auth/mfa/setup', args),
-    postAuthMfaConfirm: (args: PostAuthMfaConfirmRequest): Promise<PostAuthMfaConfirmResponse> => request<PostAuthMfaConfirmResponse>('POST', '/auth/mfa/confirm', args),
-    postAuthMfaDisable: (args: PostAuthMfaDisableRequest): Promise<PostAuthMfaDisableResponse> => request<PostAuthMfaDisableResponse>('POST', '/auth/mfa/disable', args),
-    postAuthMfaRecoveryCodes: (args: PostAuthMfaRecoveryCodesRequest): Promise<PostAuthMfaRecoveryCodesResponse> => request<PostAuthMfaRecoveryCodesResponse>('POST', '/auth/mfa/recovery-codes', args),
-    getAdminSecurityPolicy: (): Promise<GetAdminSecurityPolicyResponse> => request<GetAdminSecurityPolicyResponse>('GET', '/admin/security/policy'),
-    patchAdminSecurityPolicy: (args: PatchAdminSecurityPolicyRequest): Promise<PatchAdminSecurityPolicyResponse> => request<PatchAdminSecurityPolicyResponse>('PATCH', '/admin/security/policy', args),
-    postAdminSecurityAuditExports: (args: PostAdminSecurityAuditExportsRequest): Promise<PostAdminSecurityAuditExportsResponse> => request<PostAdminSecurityAuditExportsResponse>('POST', '/admin/security/audit-exports', args),
-    getAdminRoles: (): Promise<GetAdminRolesResponse> => request<GetAdminRolesResponse>('GET', '/admin/roles'),
-    postAdminRoles: (args: PostAdminRolesRequest): Promise<PostAdminRolesResponse> => request<PostAdminRolesResponse>('POST', '/admin/roles', args),
-    getAdminRolesPermissions: (): Promise<GetAdminRolesPermissionsResponse> => request<GetAdminRolesPermissionsResponse>('GET', '/admin/roles/permissions'),
-    getAdminRolesByRoleKey: (args: GetAdminRolesByRoleKeyRequest): Promise<GetAdminRolesByRoleKeyResponse> => request<GetAdminRolesByRoleKeyResponse>('GET', '/admin/roles/{roleKey}', args),
-    patchAdminRolesByRoleKey: (args: PatchAdminRolesByRoleKeyRequest): Promise<PatchAdminRolesByRoleKeyResponse> => request<PatchAdminRolesByRoleKeyResponse>('PATCH', '/admin/roles/{roleKey}', args),
-    deleteAdminRolesByRoleKey: (args: DeleteAdminRolesByRoleKeyRequest): Promise<DeleteAdminRolesByRoleKeyResponse> => request<DeleteAdminRolesByRoleKeyResponse>('DELETE', '/admin/roles/{roleKey}', args),
-    getAdminReports: (): Promise<GetAdminReportsResponse> => request<GetAdminReportsResponse>('GET', '/admin/reports'),
-    getAdminReportsByReportKeyRun: (args: GetAdminReportsByReportKeyRunRequest): Promise<GetAdminReportsByReportKeyRunResponse> => request<GetAdminReportsByReportKeyRunResponse>('GET', '/admin/reports/{reportKey}/run', args),
-    getAdminAnalyticsLedgerSummary: (args?: GetAdminAnalyticsLedgerSummaryRequest): Promise<GetAdminAnalyticsLedgerSummaryResponse> => request<GetAdminAnalyticsLedgerSummaryResponse>('GET', '/admin/analytics/ledger-summary', args),
-    getAdminReportViews: (args?: GetAdminReportViewsRequest): Promise<GetAdminReportViewsResponse> => request<GetAdminReportViewsResponse>('GET', '/admin/report-views', args),
-    postAdminReportViews: (args: PostAdminReportViewsRequest): Promise<PostAdminReportViewsResponse> => request<PostAdminReportViewsResponse>('POST', '/admin/report-views', args),
-    getAdminReportViewsByViewId: (args: GetAdminReportViewsByViewIdRequest): Promise<GetAdminReportViewsByViewIdResponse> => request<GetAdminReportViewsByViewIdResponse>('GET', '/admin/report-views/{viewId}', args),
-    patchAdminReportViewsByViewId: (args: PatchAdminReportViewsByViewIdRequest): Promise<PatchAdminReportViewsByViewIdResponse> => request<PatchAdminReportViewsByViewIdResponse>('PATCH', '/admin/report-views/{viewId}', args),
-    deleteAdminReportViewsByViewId: (args: DeleteAdminReportViewsByViewIdRequest): Promise<DeleteAdminReportViewsByViewIdResponse> => request<DeleteAdminReportViewsByViewIdResponse>('DELETE', '/admin/report-views/{viewId}', args),
-    getAdminReportViewsByViewIdRun: (args: GetAdminReportViewsByViewIdRunRequest): Promise<GetAdminReportViewsByViewIdRunResponse> => request<GetAdminReportViewsByViewIdRunResponse>('GET', '/admin/report-views/{viewId}/run', args),
-    getGiftCardsProducts: (): Promise<GetGiftCardsProductsResponse> => request<GetGiftCardsProductsResponse>('GET', '/gift-cards/products'),
-    postGiftCardsOrders: (args: PostGiftCardsOrdersRequest): Promise<PostGiftCardsOrdersResponse> => request<PostGiftCardsOrdersResponse>('POST', '/gift-cards/orders', args),
-    getGiftCardsOrdersByOrderId: (args: GetGiftCardsOrdersByOrderIdRequest): Promise<GetGiftCardsOrdersByOrderIdResponse> => request<GetGiftCardsOrdersByOrderIdResponse>('GET', '/gift-cards/orders/{orderId}', args),
-    postGiftCardsBalance: (args: PostGiftCardsBalanceRequest): Promise<PostGiftCardsBalanceResponse> => request<PostGiftCardsBalanceResponse>('POST', '/gift-cards/balance', args),
-    getAdminGiftCardOrdersExceptions: (args?: GetAdminGiftCardOrdersExceptionsRequest): Promise<GetAdminGiftCardOrdersExceptionsResponse> => request<GetAdminGiftCardOrdersExceptionsResponse>('GET', '/admin/gift-card-orders/exceptions', args),
-    postAdminGiftCardOrdersExceptionsByExceptionIdResolve: (args: PostAdminGiftCardOrdersExceptionsByExceptionIdResolveRequest): Promise<PostAdminGiftCardOrdersExceptionsByExceptionIdResolveResponse> => request<PostAdminGiftCardOrdersExceptionsByExceptionIdResolveResponse>('POST', '/admin/gift-card-orders/exceptions/{exceptionId}/resolve', args),
-    getPayments: (args?: GetPaymentsRequest): Promise<GetPaymentsResponse> => request<GetPaymentsResponse>('GET', '/payments', args),
-    postPayments: (args: PostPaymentsRequest): Promise<PostPaymentsResponse> => request<PostPaymentsResponse>('POST', '/payments', args),
-    getPaymentsLedger: (args?: GetPaymentsLedgerRequest): Promise<GetPaymentsLedgerResponse> => request<GetPaymentsLedgerResponse>('GET', '/payments/ledger', args),
-    getPaymentsByPaymentId: (args: GetPaymentsByPaymentIdRequest): Promise<GetPaymentsByPaymentIdResponse> => request<GetPaymentsByPaymentIdResponse>('GET', '/payments/{paymentId}', args),
-    postPaymentsByPaymentIdSync: (args: PostPaymentsByPaymentIdSyncRequest): Promise<PostPaymentsByPaymentIdSyncResponse> => request<PostPaymentsByPaymentIdSyncResponse>('POST', '/payments/{paymentId}/sync', args),
-    postPaymentsByPaymentIdCancel: (args: PostPaymentsByPaymentIdCancelRequest): Promise<PostPaymentsByPaymentIdCancelResponse> => request<PostPaymentsByPaymentIdCancelResponse>('POST', '/payments/{paymentId}/cancel', args),
-    postPaymentsByPaymentIdCapture: (args: PostPaymentsByPaymentIdCaptureRequest): Promise<PostPaymentsByPaymentIdCaptureResponse> => request<PostPaymentsByPaymentIdCaptureResponse>('POST', '/payments/{paymentId}/capture', args),
-    postPaymentsByPaymentIdRefund: (args: PostPaymentsByPaymentIdRefundRequest): Promise<PostPaymentsByPaymentIdRefundResponse> => request<PostPaymentsByPaymentIdRefundResponse>('POST', '/payments/{paymentId}/refund', args),
-    getPaymentsByPaymentIdRefunds: (args: GetPaymentsByPaymentIdRefundsRequest): Promise<GetPaymentsByPaymentIdRefundsResponse> => request<GetPaymentsByPaymentIdRefundsResponse>('GET', '/payments/{paymentId}/refunds', args),
-    postPaymentsByPaymentIdRefunds: (args: PostPaymentsByPaymentIdRefundsRequest): Promise<PostPaymentsByPaymentIdRefundsResponse> => request<PostPaymentsByPaymentIdRefundsResponse>('POST', '/payments/{paymentId}/refunds', args),
-    postRefundsByRefundIdComplete: (args: PostRefundsByRefundIdCompleteRequest): Promise<PostRefundsByRefundIdCompleteResponse> => request<PostRefundsByRefundIdCompleteResponse>('POST', '/refunds/{refundId}/complete', args),
-    getPayouts: (args?: GetPayoutsRequest): Promise<GetPayoutsResponse> => request<GetPayoutsResponse>('GET', '/payouts', args),
-    postPayouts: (args: PostPayoutsRequest): Promise<PostPayoutsResponse> => request<PostPayoutsResponse>('POST', '/payouts', args),
-    getPayoutsByPayoutId: (args: GetPayoutsByPayoutIdRequest): Promise<GetPayoutsByPayoutIdResponse> => request<GetPayoutsByPayoutIdResponse>('GET', '/payouts/{payoutId}', args),
-    postPayoutsByPayoutIdMarkPaid: (args: PostPayoutsByPayoutIdMarkPaidRequest): Promise<PostPayoutsByPayoutIdMarkPaidResponse> => request<PostPayoutsByPayoutIdMarkPaidResponse>('POST', '/payouts/{payoutId}/mark-paid', args),
-    postPayoutsByPayoutIdFail: (args: PostPayoutsByPayoutIdFailRequest): Promise<PostPayoutsByPayoutIdFailResponse> => request<PostPayoutsByPayoutIdFailResponse>('POST', '/payouts/{payoutId}/fail', args),
-    postWebhooksStripe: (args: PostWebhooksStripeRequest): Promise<PostWebhooksStripeResponse> => request<PostWebhooksStripeResponse>('POST', '/webhooks/stripe', args),
-    postWebhooksPaynow: (args: PostWebhooksPaynowRequest): Promise<PostWebhooksPaynowResponse> => request<PostWebhooksPaynowResponse>('POST', '/webhooks/paynow', { ...(args ?? {}), mediaType: 'form' }),
-    getAdminDeletionBatches: (args?: GetAdminDeletionBatchesRequest): Promise<GetAdminDeletionBatchesResponse> => request<GetAdminDeletionBatchesResponse>('GET', '/admin/deletion-batches', args),
-    getAdminDeletionBatchesByBatchId: (args: GetAdminDeletionBatchesByBatchIdRequest): Promise<GetAdminDeletionBatchesByBatchIdResponse> => request<GetAdminDeletionBatchesByBatchIdResponse>('GET', '/admin/deletion-batches/{batchId}', args),
-    getAdminNotificationOutbox: (args?: GetAdminNotificationOutboxRequest): Promise<GetAdminNotificationOutboxResponse> => request<GetAdminNotificationOutboxResponse>('GET', '/admin/notification-outbox', args),
-    getAdminNotificationOutboxByNotificationId: (args: GetAdminNotificationOutboxByNotificationIdRequest): Promise<GetAdminNotificationOutboxByNotificationIdResponse> => request<GetAdminNotificationOutboxByNotificationIdResponse>('GET', '/admin/notification-outbox/{notificationId}', args),
-    getAdminWebhooks: (args?: GetAdminWebhooksRequest): Promise<GetAdminWebhooksResponse> => request<GetAdminWebhooksResponse>('GET', '/admin/webhooks', args),
-    getAdminWebhooksByWebhookEventId: (args: GetAdminWebhooksByWebhookEventIdRequest): Promise<GetAdminWebhooksByWebhookEventIdResponse> => request<GetAdminWebhooksByWebhookEventIdResponse>('GET', '/admin/webhooks/{webhookEventId}', args),
-    getAdminJobs: (args?: GetAdminJobsRequest): Promise<GetAdminJobsResponse> => request<GetAdminJobsResponse>('GET', '/admin/jobs', args),
-    getAdminJobsByName: (args: GetAdminJobsByNameRequest): Promise<GetAdminJobsByNameResponse> => request<GetAdminJobsByNameResponse>('GET', '/admin/jobs/{name}', args),
-    getAdminSupportTickets: (args?: GetAdminSupportTicketsRequest): Promise<GetAdminSupportTicketsResponse> => request<GetAdminSupportTicketsResponse>('GET', '/admin/support-tickets', args),
-    getAdminSupportTicketsByTicketId: (args: GetAdminSupportTicketsByTicketIdRequest): Promise<GetAdminSupportTicketsByTicketIdResponse> => request<GetAdminSupportTicketsByTicketIdResponse>('GET', '/admin/support-tickets/{ticketId}', args),
-    patchAdminSupportTicketsByTicketId: (args: PatchAdminSupportTicketsByTicketIdRequest): Promise<PatchAdminSupportTicketsByTicketIdResponse> => request<PatchAdminSupportTicketsByTicketIdResponse>('PATCH', '/admin/support-tickets/{ticketId}', args),
-    getAdminAnalyticsRevenue: (args?: GetAdminAnalyticsRevenueRequest): Promise<GetAdminAnalyticsRevenueResponse> => request<GetAdminAnalyticsRevenueResponse>('GET', '/admin/analytics/revenue', args),
-    getAdminAnalyticsTopTours: (args?: GetAdminAnalyticsTopToursRequest): Promise<GetAdminAnalyticsTopToursResponse> => request<GetAdminAnalyticsTopToursResponse>('GET', '/admin/analytics/top-tours', args),
-    getAdminAnalyticsTopDestinations: (args?: GetAdminAnalyticsTopDestinationsRequest): Promise<GetAdminAnalyticsTopDestinationsResponse> => request<GetAdminAnalyticsTopDestinationsResponse>('GET', '/admin/analytics/top-destinations', args),
-    getAdminAnalyticsConversion: (args?: GetAdminAnalyticsConversionRequest): Promise<GetAdminAnalyticsConversionResponse> => request<GetAdminAnalyticsConversionResponse>('GET', '/admin/analytics/conversion', args),
-    getAdminAnalyticsCancellations: (args?: GetAdminAnalyticsCancellationsRequest): Promise<GetAdminAnalyticsCancellationsResponse> => request<GetAdminAnalyticsCancellationsResponse>('GET', '/admin/analytics/cancellations', args),
-    getAdminAnalyticsGuideEarnings: (args?: GetAdminAnalyticsGuideEarningsRequest): Promise<GetAdminAnalyticsGuideEarningsResponse> => request<GetAdminAnalyticsGuideEarningsResponse>('GET', '/admin/analytics/guide-earnings', args),
-    getNotificationsPreferences: (): Promise<GetNotificationsPreferencesResponse> => request<GetNotificationsPreferencesResponse>('GET', '/notifications/preferences'),
-    patchNotificationsPreferences: (args: PatchNotificationsPreferencesRequest): Promise<PatchNotificationsPreferencesResponse> => request<PatchNotificationsPreferencesResponse>('PATCH', '/notifications/preferences', args),
-    getNotificationsUnsubscribe: (args: GetNotificationsUnsubscribeRequest): Promise<GetNotificationsUnsubscribeResponse> => request<GetNotificationsUnsubscribeResponse>('GET', '/notifications/unsubscribe', args),
-    getAdminPromoCodes: (): Promise<GetAdminPromoCodesResponse> => request<GetAdminPromoCodesResponse>('GET', '/admin/promo-codes'),
-    postAdminPromoCodes: (args: PostAdminPromoCodesRequest): Promise<PostAdminPromoCodesResponse> => request<PostAdminPromoCodesResponse>('POST', '/admin/promo-codes', args),
-    getAdminPromoCodesByPromoCodeId: (args: GetAdminPromoCodesByPromoCodeIdRequest): Promise<GetAdminPromoCodesByPromoCodeIdResponse> => request<GetAdminPromoCodesByPromoCodeIdResponse>('GET', '/admin/promo-codes/{promoCodeId}', args),
-    patchAdminPromoCodesByPromoCodeId: (args: PatchAdminPromoCodesByPromoCodeIdRequest): Promise<PatchAdminPromoCodesByPromoCodeIdResponse> => request<PatchAdminPromoCodesByPromoCodeIdResponse>('PATCH', '/admin/promo-codes/{promoCodeId}', args),
-    postAdminPromoCodesByPromoCodeIdDeactivate: (args: PostAdminPromoCodesByPromoCodeIdDeactivateRequest): Promise<PostAdminPromoCodesByPromoCodeIdDeactivateResponse> => request<PostAdminPromoCodesByPromoCodeIdDeactivateResponse>('POST', '/admin/promo-codes/{promoCodeId}/deactivate', args),
-    getAdminGiftCards: (): Promise<GetAdminGiftCardsResponse> => request<GetAdminGiftCardsResponse>('GET', '/admin/gift-cards'),
-    postAdminGiftCards: (args: PostAdminGiftCardsRequest): Promise<PostAdminGiftCardsResponse> => request<PostAdminGiftCardsResponse>('POST', '/admin/gift-cards', args),
-    getAdminGiftCardsByGiftCardId: (args: GetAdminGiftCardsByGiftCardIdRequest): Promise<GetAdminGiftCardsByGiftCardIdResponse> => request<GetAdminGiftCardsByGiftCardIdResponse>('GET', '/admin/gift-cards/{giftCardId}', args),
-    patchAdminGiftCardsByGiftCardId: (args: PatchAdminGiftCardsByGiftCardIdRequest): Promise<PatchAdminGiftCardsByGiftCardIdResponse> => request<PatchAdminGiftCardsByGiftCardIdResponse>('PATCH', '/admin/gift-cards/{giftCardId}', args),
-    postAdminGiftCardsByGiftCardIdVoid: (args: PostAdminGiftCardsByGiftCardIdVoidRequest): Promise<PostAdminGiftCardsByGiftCardIdVoidResponse> => request<PostAdminGiftCardsByGiftCardIdVoidResponse>('POST', '/admin/gift-cards/{giftCardId}/void', args),
-    getAdminDepositSchedules: (): Promise<GetAdminDepositSchedulesResponse> => request<GetAdminDepositSchedulesResponse>('GET', '/admin/deposit-schedules'),
-    postAdminDepositSchedules: (args: PostAdminDepositSchedulesRequest): Promise<PostAdminDepositSchedulesResponse> => request<PostAdminDepositSchedulesResponse>('POST', '/admin/deposit-schedules', args),
-    getAdminDepositSchedulesByScheduleId: (args: GetAdminDepositSchedulesByScheduleIdRequest): Promise<GetAdminDepositSchedulesByScheduleIdResponse> => request<GetAdminDepositSchedulesByScheduleIdResponse>('GET', '/admin/deposit-schedules/{scheduleId}', args),
-    getBookingsByBookingIdPaymentSchedule: (args: GetBookingsByBookingIdPaymentScheduleRequest): Promise<GetBookingsByBookingIdPaymentScheduleResponse> => request<GetBookingsByBookingIdPaymentScheduleResponse>('GET', '/bookings/{bookingId}/payment-schedule', args),
-    postBookingsByBookingIdPaymentSchedule: (args: PostBookingsByBookingIdPaymentScheduleRequest): Promise<PostBookingsByBookingIdPaymentScheduleResponse> => request<PostBookingsByBookingIdPaymentScheduleResponse>('POST', '/bookings/{bookingId}/payment-schedule', args),
-    postBookingsByBookingIdGiftCards: (args: PostBookingsByBookingIdGiftCardsRequest): Promise<PostBookingsByBookingIdGiftCardsResponse> => request<PostBookingsByBookingIdGiftCardsResponse>('POST', '/bookings/{bookingId}/gift-cards', args),
-    postAdminReconciliationImportsCsv: (args: PostAdminReconciliationImportsCsvRequest): Promise<PostAdminReconciliationImportsCsvResponse> => request<PostAdminReconciliationImportsCsvResponse>('POST', '/admin/reconciliation/imports/csv', { ...(args ?? {}), mediaType: 'multipart' }),
-    postAdminReconciliationImports: (args: PostAdminReconciliationImportsRequest): Promise<PostAdminReconciliationImportsResponse> => request<PostAdminReconciliationImportsResponse>('POST', '/admin/reconciliation/imports', args),
-    getAdminReconciliationReports: (): Promise<GetAdminReconciliationReportsResponse> => request<GetAdminReconciliationReportsResponse>('GET', '/admin/reconciliation/reports'),
-    getAdminReconciliationReportsByReportId: (args: GetAdminReconciliationReportsByReportIdRequest): Promise<GetAdminReconciliationReportsByReportIdResponse> => request<GetAdminReconciliationReportsByReportIdResponse>('GET', '/admin/reconciliation/reports/{reportId}', args),
-    getAdminReconciliationRuns: (): Promise<GetAdminReconciliationRunsResponse> => request<GetAdminReconciliationRunsResponse>('GET', '/admin/reconciliation/runs'),
-    postAdminReconciliationRuns: (args: PostAdminReconciliationRunsRequest): Promise<PostAdminReconciliationRunsResponse> => request<PostAdminReconciliationRunsResponse>('POST', '/admin/reconciliation/runs', args),
-    getAdminReconciliationRunsByRunId: (args: GetAdminReconciliationRunsByRunIdRequest): Promise<GetAdminReconciliationRunsByRunIdResponse> => request<GetAdminReconciliationRunsByRunIdResponse>('GET', '/admin/reconciliation/runs/{runId}', args),
-    getAdminReconciliationExceptions: (): Promise<GetAdminReconciliationExceptionsResponse> => request<GetAdminReconciliationExceptionsResponse>('GET', '/admin/reconciliation/exceptions'),
-    getAdminReconciliationExceptionsByExceptionId: (args: GetAdminReconciliationExceptionsByExceptionIdRequest): Promise<GetAdminReconciliationExceptionsByExceptionIdResponse> => request<GetAdminReconciliationExceptionsByExceptionIdResponse>('GET', '/admin/reconciliation/exceptions/{exceptionId}', args),
-    postAdminReconciliationExceptionsByExceptionIdResolve: (args: PostAdminReconciliationExceptionsByExceptionIdResolveRequest): Promise<PostAdminReconciliationExceptionsByExceptionIdResolveResponse> => request<PostAdminReconciliationExceptionsByExceptionIdResolveResponse>('POST', '/admin/reconciliation/exceptions/{exceptionId}/resolve', args),
-    getAdminInvoices: (): Promise<GetAdminInvoicesResponse> => request<GetAdminInvoicesResponse>('GET', '/admin/invoices'),
-    postAdminInvoices: (args: PostAdminInvoicesRequest): Promise<PostAdminInvoicesResponse> => request<PostAdminInvoicesResponse>('POST', '/admin/invoices', args),
-    getAdminInvoicesByInvoiceId: (args: GetAdminInvoicesByInvoiceIdRequest): Promise<GetAdminInvoicesByInvoiceIdResponse> => request<GetAdminInvoicesByInvoiceIdResponse>('GET', '/admin/invoices/{invoiceId}', args),
-    postAdminInvoicesByInvoiceIdVoid: (args: PostAdminInvoicesByInvoiceIdVoidRequest): Promise<PostAdminInvoicesByInvoiceIdVoidResponse> => request<PostAdminInvoicesByInvoiceIdVoidResponse>('POST', '/admin/invoices/{invoiceId}/void', args),
-    postAdminInvoicesByInvoiceIdCreditNotes: (args: PostAdminInvoicesByInvoiceIdCreditNotesRequest): Promise<PostAdminInvoicesByInvoiceIdCreditNotesResponse> => request<PostAdminInvoicesByInvoiceIdCreditNotesResponse>('POST', '/admin/invoices/{invoiceId}/credit-notes', args),
-    getAdminAccountingIntegrity: (args?: GetAdminAccountingIntegrityRequest): Promise<GetAdminAccountingIntegrityResponse> => request<GetAdminAccountingIntegrityResponse>('GET', '/admin/accounting/integrity', args),
-    getAdminAccountingExporters: (): Promise<GetAdminAccountingExportersResponse> => request<GetAdminAccountingExportersResponse>('GET', '/admin/accounting/exporters'),
-    getAdminAccountingExports: (): Promise<GetAdminAccountingExportsResponse> => request<GetAdminAccountingExportsResponse>('GET', '/admin/accounting/exports'),
-    postAdminAccountingExports: (args: PostAdminAccountingExportsRequest): Promise<PostAdminAccountingExportsResponse> => request<PostAdminAccountingExportsResponse>('POST', '/admin/accounting/exports', args),
-    getAdminAccountingExportsByExportId: (args: GetAdminAccountingExportsByExportIdRequest): Promise<GetAdminAccountingExportsByExportIdResponse> => request<GetAdminAccountingExportsByExportIdResponse>('GET', '/admin/accounting/exports/{exportId}', args),
-    getAdminAccountingExportsByExportIdDownload: (args: GetAdminAccountingExportsByExportIdDownloadRequest): Promise<GetAdminAccountingExportsByExportIdDownloadResponse> => request<GetAdminAccountingExportsByExportIdDownloadResponse>('GET', '/admin/accounting/exports/{exportId}/download', args),
+    getAdminBulkOperations: (args?: GetAdminBulkOperationsRequest): Promise<GetAdminBulkOperationsResponse> => request<GetAdminBulkOperationsResponse>('GET', '/admin/bulk-operations', args),
+    postAdminBulkOperations: (args: PostAdminBulkOperationsRequest): Promise<PostAdminBulkOperationsResponse> => request<PostAdminBulkOperationsResponse>('POST', '/admin/bulk-operations', args),
+    getAdminBulkOperationsActions: (): Promise<GetAdminBulkOperationsActionsResponse> => request<GetAdminBulkOperationsActionsResponse>('GET', '/admin/bulk-operations/actions'),
+    getAdminBulkOperationsByOperationId: (args: GetAdminBulkOperationsByOperationIdRequest): Promise<GetAdminBulkOperationsByOperationIdResponse> => request<GetAdminBulkOperationsByOperationIdResponse>('GET', '/admin/bulk-operations/{operationId}', args),
+    postAdminBulkOperationsByOperationIdRetry: (args: PostAdminBulkOperationsByOperationIdRetryRequest): Promise<PostAdminBulkOperationsByOperationIdRetryResponse> => request<PostAdminBulkOperationsByOperationIdRetryResponse>('POST', '/admin/bulk-operations/{operationId}/retry', args),
+    postAdminBulkOperationsByOperationIdCancel: (args: PostAdminBulkOperationsByOperationIdCancelRequest): Promise<PostAdminBulkOperationsByOperationIdCancelResponse> => request<PostAdminBulkOperationsByOperationIdCancelResponse>('POST', '/admin/bulk-operations/{operationId}/cancel', args),
+    getAdminApprovals: (args?: GetAdminApprovalsRequest): Promise<GetAdminApprovalsResponse> => request<GetAdminApprovalsResponse>('GET', '/admin/approvals', args),
+    getAdminApprovalsByApprovalId: (args: GetAdminApprovalsByApprovalIdRequest): Promise<GetAdminApprovalsByApprovalIdResponse> => request<GetAdminApprovalsByApprovalIdResponse>('GET', '/admin/approvals/{approvalId}', args),
+    postAdminApprovalsByApprovalIdApprove: (args: PostAdminApprovalsByApprovalIdApproveRequest): Promise<PostAdminApprovalsByApprovalIdApproveResponse> => request<PostAdminApprovalsByApprovalIdApproveResponse>('POST', '/admin/approvals/{approvalId}/approve', args),
+    postAdminApprovalsByApprovalIdReject: (args: PostAdminApprovalsByApprovalIdRejectRequest): Promise<PostAdminApprovalsByApprovalIdRejectResponse> => request<PostAdminApprovalsByApprovalIdRejectResponse>('POST', '/admin/approvals/{approvalId}/reject', args),
+    getAdminExportsExporters: (): Promise<GetAdminExportsExportersResponse> => request<GetAdminExportsExportersResponse>('GET', '/admin/exports/exporters'),
+    getAdminExports: (args?: GetAdminExportsRequest): Promise<GetAdminExportsResponse> => request<GetAdminExportsResponse>('GET', '/admin/exports', args),
+    postAdminExports: (args: PostAdminExportsRequest): Promise<PostAdminExportsResponse> => request<PostAdminExportsResponse>('POST', '/admin/exports', args),
+    getAdminExportsByExportId: (args: GetAdminExportsByExportIdRequest): Promise<GetAdminExportsByExportIdResponse> => request<GetAdminExportsByExportIdResponse>('GET', '/admin/exports/{exportId}', args),
+    getAdminExportsByExportIdDownload: (args: GetAdminExportsByExportIdDownloadRequest): Promise<GetAdminExportsByExportIdDownloadResponse> => request<GetAdminExportsByExportIdDownloadResponse>('GET', '/admin/exports/{exportId}/download', args),
+    postAdminNotificationOutboxByNotificationIdRetry: (args: PostAdminNotificationOutboxByNotificationIdRetryRequest): Promise<PostAdminNotificationOutboxByNotificationIdRetryResponse> => request<PostAdminNotificationOutboxByNotificationIdRetryResponse>('POST', '/admin/notification-outbox/{notificationId}/retry', args),
+    postAdminSupportTicketsByTicketIdReply: (args: PostAdminSupportTicketsByTicketIdReplyRequest): Promise<PostAdminSupportTicketsByTicketIdReplyResponse> => request<PostAdminSupportTicketsByTicketIdReplyResponse>('POST', '/admin/support-tickets/{ticketId}/reply', args),
+    postAdminWebhooksByWebhookEventIdReplay: (args: PostAdminWebhooksByWebhookEventIdReplayRequest): Promise<PostAdminWebhooksByWebhookEventIdReplayResponse> => request<PostAdminWebhooksByWebhookEventIdReplayResponse>('POST', '/admin/webhooks/{webhookEventId}/replay', args),
+    postAdminDeletionBatchesByBatchIdRestore: (args: PostAdminDeletionBatchesByBatchIdRestoreRequest): Promise<PostAdminDeletionBatchesByBatchIdRestoreResponse> => request<PostAdminDeletionBatchesByBatchIdRestoreResponse>('POST', '/admin/deletion-batches/{batchId}/restore', args),
+    postAdminDeletionBatchesByBatchIdPurge: (args: PostAdminDeletionBatchesByBatchIdPurgeRequest): Promise<PostAdminDeletionBatchesByBatchIdPurgeResponse> => request<PostAdminDeletionBatchesByBatchIdPurgeResponse>('POST', '/admin/deletion-batches/{batchId}/purge', args),
+    getAdminMedia: (args?: GetAdminMediaRequest): Promise<GetAdminMediaResponse> => request<GetAdminMediaResponse>('GET', '/admin/media', args),
+    postAdminMedia: (args: PostAdminMediaRequest): Promise<PostAdminMediaResponse> => request<PostAdminMediaResponse>('POST', '/admin/media', { ...(args ?? {}), mediaType: 'multipart' }),
+    postAdminMediaCleanup: (args?: PostAdminMediaCleanupRequest): Promise<PostAdminMediaCleanupResponse> => request<PostAdminMediaCleanupResponse>('POST', '/admin/media/cleanup', args),
+    getAdminMediaByAssetId: (args: GetAdminMediaByAssetIdRequest): Promise<GetAdminMediaByAssetIdResponse> => request<GetAdminMediaByAssetIdResponse>('GET', '/admin/media/{assetId}', args),
+    patchAdminMediaByAssetId: (args: PatchAdminMediaByAssetIdRequest): Promise<PatchAdminMediaByAssetIdResponse> => request<PatchAdminMediaByAssetIdResponse>('PATCH', '/admin/media/{assetId}', args),
+    deleteAdminMediaByAssetId: (args: DeleteAdminMediaByAssetIdRequest): Promise<DeleteAdminMediaByAssetIdResponse> => request<DeleteAdminMediaByAssetIdResponse>('DELETE', '/admin/media/{assetId}', args),
+    postAdminMediaByAssetIdAttach: (args: PostAdminMediaByAssetIdAttachRequest): Promise<PostAdminMediaByAssetIdAttachResponse> => request<PostAdminMediaByAssetIdAttachResponse>('POST', '/admin/media/{assetId}/attach', args),
+    deleteAdminMediaByAssetIdReferencesByReferenceId: (args: DeleteAdminMediaByAssetIdReferencesByReferenceIdRequest): Promise<DeleteAdminMediaByAssetIdReferencesByReferenceIdResponse> => request<DeleteAdminMediaByAssetIdReferencesByReferenceIdResponse>('DELETE', '/admin/media/{assetId}/references/{referenceId}', args),
+    getAdminNotificationTemplates: (): Promise<GetAdminNotificationTemplatesResponse> => request<GetAdminNotificationTemplatesResponse>('GET', '/admin/notification-templates'),
+    postAdminNotificationTemplates: (args: PostAdminNotificationTemplatesRequest): Promise<PostAdminNotificationTemplatesResponse> => request<PostAdminNotificationTemplatesResponse>('POST', '/admin/notification-templates', args),
+    getAdminNotificationTemplatesByTemplateId: (args: GetAdminNotificationTemplatesByTemplateIdRequest): Promise<GetAdminNotificationTemplatesByTemplateIdResponse> => request<GetAdminNotificationTemplatesByTemplateIdResponse>('GET', '/admin/notification-templates/{templateId}', args),
+    patchAdminNotificationTemplatesByTemplateId: (args: PatchAdminNotificationTemplatesByTemplateIdRequest): Promise<PatchAdminNotificationTemplatesByTemplateIdResponse> => request<PatchAdminNotificationTemplatesByTemplateIdResponse>('PATCH', '/admin/notification-templates/{templateId}', args),
+    postAdminNotificationTemplatesByTemplateIdPublish: (args: PostAdminNotificationTemplatesByTemplateIdPublishRequest): Promise<PostAdminNotificationTemplatesByTemplateIdPublishResponse> => request<PostAdminNotificationTemplatesByTemplateIdPublishResponse>('POST', '/admin/notification-templates/{templateId}/publish', args),
+    postAdminNotificationTemplatesByTemplateIdArchive: (args: PostAdminNotificationTemplatesByTemplateIdArchiveRequest): Promise<PostAdminNotificationTemplatesByTemplateIdArchiveResponse> => request<PostAdminNotificationTemplatesByTemplateIdArchiveResponse>('POST', '/admin/notification-templates/{templateId}/archive', args),
+    postAdminNotificationTemplatesByTemplateIdPreview: (args: PostAdminNotificationTemplatesByTemplateIdPreviewRequest): Promise<PostAdminNotificationTemplatesByTemplateIdPreviewResponse> => request<PostAdminNotificationTemplatesByTemplateIdPreviewResponse>('POST', '/admin/notification-templates/{templateId}/preview', args),
+    postAdminNotificationTemplatesByTemplateIdResend: (args: PostAdminNotificationTemplatesByTemplateIdResendRequest): Promise<PostAdminNotificationTemplatesByTemplateIdResendResponse> => request<PostAdminNotificationTemplatesByTemplateIdResendResponse>('POST', '/admin/notification-templates/{templateId}/resend', args),
+    getAdminAnnouncements: (): Promise<GetAdminAnnouncementsResponse> => request<GetAdminAnnouncementsResponse>('GET', '/admin/announcements'),
+    postAdminAnnouncements: (args: PostAdminAnnouncementsRequest): Promise<PostAdminAnnouncementsResponse> => request<PostAdminAnnouncementsResponse>('POST', '/admin/announcements', args),
+    getAdminAnnouncementsByAnnouncementId: (args: GetAdminAnnouncementsByAnnouncementIdRequest): Promise<GetAdminAnnouncementsByAnnouncementIdResponse> => request<GetAdminAnnouncementsByAnnouncementIdResponse>('GET', '/admin/announcements/{announcementId}', args),
+    patchAdminAnnouncementsByAnnouncementId: (args: PatchAdminAnnouncementsByAnnouncementIdRequest): Promise<PatchAdminAnnouncementsByAnnouncementIdResponse> => request<PatchAdminAnnouncementsByAnnouncementIdResponse>('PATCH', '/admin/announcements/{announcementId}', args),
+    getAdminAnnouncementsByAnnouncementIdPreview: (args: GetAdminAnnouncementsByAnnouncementIdPreviewRequest): Promise<GetAdminAnnouncementsByAnnouncementIdPreviewResponse> => request<GetAdminAnnouncementsByAnnouncementIdPreviewResponse>('GET', '/admin/announcements/{announcementId}/preview', args),
+    postAdminAnnouncementsByAnnouncementIdSend: (args: PostAdminAnnouncementsByAnnouncementIdSendRequest): Promise<PostAdminAnnouncementsByAnnouncementIdSendResponse> => request<PostAdminAnnouncementsByAnnouncementIdSendResponse>('POST', '/admin/announcements/{announcementId}/send', args),
+    postAdminAnnouncementsByAnnouncementIdCancel: (args: PostAdminAnnouncementsByAnnouncementIdCancelRequest): Promise<PostAdminAnnouncementsByAnnouncementIdCancelResponse> => request<PostAdminAnnouncementsByAnnouncementIdCancelResponse>('POST', '/admin/announcements/{announcementId}/cancel', args),
+    getAuthSessions: (): Promise<GetAuthSessionsResponse> => request<GetAuthSessionsResponse>('GET', '/auth/sessions'),
+    deleteAuthSessions: (args?: DeleteAuthSessionsRequest): Promise<DeleteAuthSessionsResponse> => request<DeleteAuthSessionsResponse>('DELETE', '/auth/sessions', args),
+    deleteAuthSessionsBySessionId: (args: DeleteAuthSessionsBySessionIdRequest): Promise<DeleteAuthSessionsBySessionIdResponse> => request<DeleteAuthSessionsBySessionIdResponse>('DELETE', '/auth/sessions/{sessionId}', args),
+    patchUsersByUserIdRole: (args: PatchUsersByUserIdRoleRequest): Promise<PatchUsersByUserIdRoleResponse> => request<PatchUsersByUserIdRoleResponse>('PATCH', '/users/{userId}/role', args),
+    postUsersByUserIdResetPassword: (args: PostUsersByUserIdResetPasswordRequest): Promise<PostUsersByUserIdResetPasswordResponse> => request<PostUsersByUserIdResetPasswordResponse>('POST', '/users/{userId}/reset-password', args),
+    getUsersByUserIdSessions: (args: GetUsersByUserIdSessionsRequest): Promise<GetUsersByUserIdSessionsResponse> => request<GetUsersByUserIdSessionsResponse>('GET', '/users/{userId}/sessions', args),
+    deleteUsersByUserIdSessions: (args: DeleteUsersByUserIdSessionsRequest): Promise<DeleteUsersByUserIdSessionsResponse> => request<DeleteUsersByUserIdSessionsResponse>('DELETE', '/users/{userId}/sessions', args),
+    deleteUsersByUserIdSessionsBySessionId: (args: DeleteUsersByUserIdSessionsBySessionIdRequest): Promise<DeleteUsersByUserIdSessionsBySessionIdResponse> => request<DeleteUsersByUserIdSessionsBySessionIdResponse>('DELETE', '/users/{userId}/sessions/{sessionId}', args),
+    postReviewsByReviewIdReport: (args: PostReviewsByReviewIdReportRequest): Promise<PostReviewsByReviewIdReportResponse> => request<PostReviewsByReviewIdReportResponse>('POST', '/reviews/{reviewId}/report', args),
+    getReviewsReports: (args?: GetReviewsReportsRequest): Promise<GetReviewsReportsResponse> => request<GetReviewsReportsResponse>('GET', '/reviews/reports', args),
+    patchReviewsReportsByReportId: (args: PatchReviewsReportsByReportIdRequest): Promise<PatchReviewsReportsByReportIdResponse> => request<PatchReviewsReportsByReportIdResponse>('PATCH', '/reviews/reports/{reportId}', args),
+    patchReviewsByReviewIdStatus: (args: PatchReviewsByReviewIdStatusRequest): Promise<PatchReviewsByReviewIdStatusResponse> => request<PatchReviewsByReviewIdStatusResponse>('PATCH', '/reviews/{reviewId}/status', args),
+    getAdminSummary: (): Promise<GetAdminSummaryResponse> => request<GetAdminSummaryResponse>('GET', '/admin/summary'),
+    getAdminOverview: (): Promise<GetAdminOverviewResponse> => request<GetAdminOverviewResponse>('GET', '/admin/overview'),
+    getAdminNotifications: (args?: GetAdminNotificationsRequest): Promise<GetAdminNotificationsResponse> => request<GetAdminNotificationsResponse>('GET', '/admin/notifications', args),
+    postPayoutAccountsOnboarding: (args?: PostPayoutAccountsOnboardingRequest): Promise<PostPayoutAccountsOnboardingResponse> => request<PostPayoutAccountsOnboardingResponse>('POST', '/payout-accounts/onboarding', args),
+    getPayoutAccountsMe: (): Promise<GetPayoutAccountsMeResponse> => request<GetPayoutAccountsMeResponse>('GET', '/payout-accounts/me'),
+    getPayoutAccounts: (args?: GetPayoutAccountsRequest): Promise<GetPayoutAccountsResponse> => request<GetPayoutAccountsResponse>('GET', '/payout-accounts', args),
+    getPayoutAccountsByAccountId: (args: GetPayoutAccountsByAccountIdRequest): Promise<GetPayoutAccountsByAccountIdResponse> => request<GetPayoutAccountsByAccountIdResponse>('GET', '/payout-accounts/{accountId}', args),
+    postPayoutAccountsByAccountIdOnboardingLink: (args: PostPayoutAccountsByAccountIdOnboardingLinkRequest): Promise<PostPayoutAccountsByAccountIdOnboardingLinkResponse> => request<PostPayoutAccountsByAccountIdOnboardingLinkResponse>('POST', '/payout-accounts/{accountId}/onboarding-link', args),
+    postPayoutAccountsByAccountIdSync: (args: PostPayoutAccountsByAccountIdSyncRequest): Promise<PostPayoutAccountsByAccountIdSyncResponse> => request<PostPayoutAccountsByAccountIdSyncResponse>('POST', '/payout-accounts/{accountId}/sync', args),
+    getBookings: (args?: GetBookingsRequest): Promise<GetBookingsResponse> => request<GetBookingsResponse>('GET', '/bookings', args),
+    postBookings: (args: PostBookingsRequest): Promise<PostBookingsResponse> => request<PostBookingsResponse>('POST', '/bookings', args),
+    getBookingsAvailabilityByTourId: (args: GetBookingsAvailabilityByTourIdRequest): Promise<GetBookingsAvailabilityByTourIdResponse> => request<GetBookingsAvailabilityByTourIdResponse>('GET', '/bookings/availability/{tourId}', args),
+    getBookingsByBookingId: (args: GetBookingsByBookingIdRequest): Promise<GetBookingsByBookingIdResponse> => request<GetBookingsByBookingIdResponse>('GET', '/bookings/{bookingId}', args),
+    postBookingsByBookingIdCancel: (args: PostBookingsByBookingIdCancelRequest): Promise<PostBookingsByBookingIdCancelResponse> => request<PostBookingsByBookingIdCancelResponse>('POST', '/bookings/{bookingId}/cancel', args),
+    postBookingsByBookingIdConfirm: (args: PostBookingsByBookingIdConfirmRequest): Promise<PostBookingsByBookingIdConfirmResponse> => request<PostBookingsByBookingIdConfirmResponse>('POST', '/bookings/{bookingId}/confirm', args),
+    postBookingsByBookingIdComplete: (args: PostBookingsByBookingIdCompleteRequest): Promise<PostBookingsByBookingIdCompleteResponse> => request<PostBookingsByBookingIdCompleteResponse>('POST', '/bookings/{bookingId}/complete', args),
+    postBookingsByBookingIdNoShow: (args: PostBookingsByBookingIdNoShowRequest): Promise<PostBookingsByBookingIdNoShowResponse> => request<PostBookingsByBookingIdNoShowResponse>('POST', '/bookings/{bookingId}/no-show', args),
     getUsersMe: (): Promise<GetUsersMeResponse> => request<GetUsersMeResponse>('GET', '/users/me'),
     getUsersMePermissions: (): Promise<GetUsersMePermissionsResponse> => request<GetUsersMePermissionsResponse>('GET', '/users/me/permissions'),
     getUsersMeReviews: (args?: GetUsersMeReviewsRequest): Promise<GetUsersMeReviewsResponse> => request<GetUsersMeReviewsResponse>('GET', '/users/me/reviews', args),
@@ -357,84 +302,133 @@ export const createClient = (options: ApiClientOptions = {}) => {
     getReviewsByReviewId: (args: GetReviewsByReviewIdRequest): Promise<GetReviewsByReviewIdResponse> => request<GetReviewsByReviewIdResponse>('GET', '/reviews/{reviewId}', args),
     patchReviewsByReviewId: (args: PatchReviewsByReviewIdRequest): Promise<PatchReviewsByReviewIdResponse> => request<PatchReviewsByReviewIdResponse>('PATCH', '/reviews/{reviewId}', args),
     deleteReviewsByReviewId: (args: DeleteReviewsByReviewIdRequest): Promise<DeleteReviewsByReviewIdResponse> => request<DeleteReviewsByReviewIdResponse>('DELETE', '/reviews/{reviewId}', args),
-    getBookings: (args?: GetBookingsRequest): Promise<GetBookingsResponse> => request<GetBookingsResponse>('GET', '/bookings', args),
-    postBookings: (args: PostBookingsRequest): Promise<PostBookingsResponse> => request<PostBookingsResponse>('POST', '/bookings', args),
-    getBookingsAvailabilityByTourId: (args: GetBookingsAvailabilityByTourIdRequest): Promise<GetBookingsAvailabilityByTourIdResponse> => request<GetBookingsAvailabilityByTourIdResponse>('GET', '/bookings/availability/{tourId}', args),
-    getBookingsByBookingId: (args: GetBookingsByBookingIdRequest): Promise<GetBookingsByBookingIdResponse> => request<GetBookingsByBookingIdResponse>('GET', '/bookings/{bookingId}', args),
-    postBookingsByBookingIdCancel: (args: PostBookingsByBookingIdCancelRequest): Promise<PostBookingsByBookingIdCancelResponse> => request<PostBookingsByBookingIdCancelResponse>('POST', '/bookings/{bookingId}/cancel', args),
-    postBookingsByBookingIdConfirm: (args: PostBookingsByBookingIdConfirmRequest): Promise<PostBookingsByBookingIdConfirmResponse> => request<PostBookingsByBookingIdConfirmResponse>('POST', '/bookings/{bookingId}/confirm', args),
-    postBookingsByBookingIdComplete: (args: PostBookingsByBookingIdCompleteRequest): Promise<PostBookingsByBookingIdCompleteResponse> => request<PostBookingsByBookingIdCompleteResponse>('POST', '/bookings/{bookingId}/complete', args),
-    postBookingsByBookingIdNoShow: (args: PostBookingsByBookingIdNoShowRequest): Promise<PostBookingsByBookingIdNoShowResponse> => request<PostBookingsByBookingIdNoShowResponse>('POST', '/bookings/{bookingId}/no-show', args),
-    getAuthSessions: (): Promise<GetAuthSessionsResponse> => request<GetAuthSessionsResponse>('GET', '/auth/sessions'),
-    deleteAuthSessions: (args?: DeleteAuthSessionsRequest): Promise<DeleteAuthSessionsResponse> => request<DeleteAuthSessionsResponse>('DELETE', '/auth/sessions', args),
-    deleteAuthSessionsBySessionId: (args: DeleteAuthSessionsBySessionIdRequest): Promise<DeleteAuthSessionsBySessionIdResponse> => request<DeleteAuthSessionsBySessionIdResponse>('DELETE', '/auth/sessions/{sessionId}', args),
-    patchUsersByUserIdRole: (args: PatchUsersByUserIdRoleRequest): Promise<PatchUsersByUserIdRoleResponse> => request<PatchUsersByUserIdRoleResponse>('PATCH', '/users/{userId}/role', args),
-    postUsersByUserIdResetPassword: (args: PostUsersByUserIdResetPasswordRequest): Promise<PostUsersByUserIdResetPasswordResponse> => request<PostUsersByUserIdResetPasswordResponse>('POST', '/users/{userId}/reset-password', args),
-    getUsersByUserIdSessions: (args: GetUsersByUserIdSessionsRequest): Promise<GetUsersByUserIdSessionsResponse> => request<GetUsersByUserIdSessionsResponse>('GET', '/users/{userId}/sessions', args),
-    deleteUsersByUserIdSessions: (args: DeleteUsersByUserIdSessionsRequest): Promise<DeleteUsersByUserIdSessionsResponse> => request<DeleteUsersByUserIdSessionsResponse>('DELETE', '/users/{userId}/sessions', args),
-    deleteUsersByUserIdSessionsBySessionId: (args: DeleteUsersByUserIdSessionsBySessionIdRequest): Promise<DeleteUsersByUserIdSessionsBySessionIdResponse> => request<DeleteUsersByUserIdSessionsBySessionIdResponse>('DELETE', '/users/{userId}/sessions/{sessionId}', args),
-    postReviewsByReviewIdReport: (args: PostReviewsByReviewIdReportRequest): Promise<PostReviewsByReviewIdReportResponse> => request<PostReviewsByReviewIdReportResponse>('POST', '/reviews/{reviewId}/report', args),
-    getReviewsReports: (args?: GetReviewsReportsRequest): Promise<GetReviewsReportsResponse> => request<GetReviewsReportsResponse>('GET', '/reviews/reports', args),
-    patchReviewsReportsByReportId: (args: PatchReviewsReportsByReportIdRequest): Promise<PatchReviewsReportsByReportIdResponse> => request<PatchReviewsReportsByReportIdResponse>('PATCH', '/reviews/reports/{reportId}', args),
-    patchReviewsByReviewIdStatus: (args: PatchReviewsByReviewIdStatusRequest): Promise<PatchReviewsByReviewIdStatusResponse> => request<PatchReviewsByReviewIdStatusResponse>('PATCH', '/reviews/{reviewId}/status', args),
-    getAdminSummary: (): Promise<GetAdminSummaryResponse> => request<GetAdminSummaryResponse>('GET', '/admin/summary'),
-    getAdminOverview: (): Promise<GetAdminOverviewResponse> => request<GetAdminOverviewResponse>('GET', '/admin/overview'),
-    getAdminNotifications: (args?: GetAdminNotificationsRequest): Promise<GetAdminNotificationsResponse> => request<GetAdminNotificationsResponse>('GET', '/admin/notifications', args),
-    postPayoutAccountsOnboarding: (args?: PostPayoutAccountsOnboardingRequest): Promise<PostPayoutAccountsOnboardingResponse> => request<PostPayoutAccountsOnboardingResponse>('POST', '/payout-accounts/onboarding', args),
-    getPayoutAccountsMe: (): Promise<GetPayoutAccountsMeResponse> => request<GetPayoutAccountsMeResponse>('GET', '/payout-accounts/me'),
-    getPayoutAccounts: (args?: GetPayoutAccountsRequest): Promise<GetPayoutAccountsResponse> => request<GetPayoutAccountsResponse>('GET', '/payout-accounts', args),
-    getPayoutAccountsByAccountId: (args: GetPayoutAccountsByAccountIdRequest): Promise<GetPayoutAccountsByAccountIdResponse> => request<GetPayoutAccountsByAccountIdResponse>('GET', '/payout-accounts/{accountId}', args),
-    postPayoutAccountsByAccountIdOnboardingLink: (args: PostPayoutAccountsByAccountIdOnboardingLinkRequest): Promise<PostPayoutAccountsByAccountIdOnboardingLinkResponse> => request<PostPayoutAccountsByAccountIdOnboardingLinkResponse>('POST', '/payout-accounts/{accountId}/onboarding-link', args),
-    postPayoutAccountsByAccountIdSync: (args: PostPayoutAccountsByAccountIdSyncRequest): Promise<PostPayoutAccountsByAccountIdSyncResponse> => request<PostPayoutAccountsByAccountIdSyncResponse>('POST', '/payout-accounts/{accountId}/sync', args),
-    postAdminNotificationOutboxByNotificationIdRetry: (args: PostAdminNotificationOutboxByNotificationIdRetryRequest): Promise<PostAdminNotificationOutboxByNotificationIdRetryResponse> => request<PostAdminNotificationOutboxByNotificationIdRetryResponse>('POST', '/admin/notification-outbox/{notificationId}/retry', args),
-    postAdminSupportTicketsByTicketIdReply: (args: PostAdminSupportTicketsByTicketIdReplyRequest): Promise<PostAdminSupportTicketsByTicketIdReplyResponse> => request<PostAdminSupportTicketsByTicketIdReplyResponse>('POST', '/admin/support-tickets/{ticketId}/reply', args),
-    postAdminWebhooksByWebhookEventIdReplay: (args: PostAdminWebhooksByWebhookEventIdReplayRequest): Promise<PostAdminWebhooksByWebhookEventIdReplayResponse> => request<PostAdminWebhooksByWebhookEventIdReplayResponse>('POST', '/admin/webhooks/{webhookEventId}/replay', args),
-    postAdminDeletionBatchesByBatchIdRestore: (args: PostAdminDeletionBatchesByBatchIdRestoreRequest): Promise<PostAdminDeletionBatchesByBatchIdRestoreResponse> => request<PostAdminDeletionBatchesByBatchIdRestoreResponse>('POST', '/admin/deletion-batches/{batchId}/restore', args),
-    postAdminDeletionBatchesByBatchIdPurge: (args: PostAdminDeletionBatchesByBatchIdPurgeRequest): Promise<PostAdminDeletionBatchesByBatchIdPurgeResponse> => request<PostAdminDeletionBatchesByBatchIdPurgeResponse>('POST', '/admin/deletion-batches/{batchId}/purge', args),
-    getAdminMedia: (args?: GetAdminMediaRequest): Promise<GetAdminMediaResponse> => request<GetAdminMediaResponse>('GET', '/admin/media', args),
-    postAdminMedia: (args: PostAdminMediaRequest): Promise<PostAdminMediaResponse> => request<PostAdminMediaResponse>('POST', '/admin/media', { ...(args ?? {}), mediaType: 'multipart' }),
-    postAdminMediaCleanup: (args?: PostAdminMediaCleanupRequest): Promise<PostAdminMediaCleanupResponse> => request<PostAdminMediaCleanupResponse>('POST', '/admin/media/cleanup', args),
-    getAdminMediaByAssetId: (args: GetAdminMediaByAssetIdRequest): Promise<GetAdminMediaByAssetIdResponse> => request<GetAdminMediaByAssetIdResponse>('GET', '/admin/media/{assetId}', args),
-    patchAdminMediaByAssetId: (args: PatchAdminMediaByAssetIdRequest): Promise<PatchAdminMediaByAssetIdResponse> => request<PatchAdminMediaByAssetIdResponse>('PATCH', '/admin/media/{assetId}', args),
-    deleteAdminMediaByAssetId: (args: DeleteAdminMediaByAssetIdRequest): Promise<DeleteAdminMediaByAssetIdResponse> => request<DeleteAdminMediaByAssetIdResponse>('DELETE', '/admin/media/{assetId}', args),
-    postAdminMediaByAssetIdAttach: (args: PostAdminMediaByAssetIdAttachRequest): Promise<PostAdminMediaByAssetIdAttachResponse> => request<PostAdminMediaByAssetIdAttachResponse>('POST', '/admin/media/{assetId}/attach', args),
-    deleteAdminMediaByAssetIdReferencesByReferenceId: (args: DeleteAdminMediaByAssetIdReferencesByReferenceIdRequest): Promise<DeleteAdminMediaByAssetIdReferencesByReferenceIdResponse> => request<DeleteAdminMediaByAssetIdReferencesByReferenceIdResponse>('DELETE', '/admin/media/{assetId}/references/{referenceId}', args),
-    getAdminNotificationTemplates: (): Promise<GetAdminNotificationTemplatesResponse> => request<GetAdminNotificationTemplatesResponse>('GET', '/admin/notification-templates'),
-    postAdminNotificationTemplates: (args: PostAdminNotificationTemplatesRequest): Promise<PostAdminNotificationTemplatesResponse> => request<PostAdminNotificationTemplatesResponse>('POST', '/admin/notification-templates', args),
-    getAdminNotificationTemplatesByTemplateId: (args: GetAdminNotificationTemplatesByTemplateIdRequest): Promise<GetAdminNotificationTemplatesByTemplateIdResponse> => request<GetAdminNotificationTemplatesByTemplateIdResponse>('GET', '/admin/notification-templates/{templateId}', args),
-    patchAdminNotificationTemplatesByTemplateId: (args: PatchAdminNotificationTemplatesByTemplateIdRequest): Promise<PatchAdminNotificationTemplatesByTemplateIdResponse> => request<PatchAdminNotificationTemplatesByTemplateIdResponse>('PATCH', '/admin/notification-templates/{templateId}', args),
-    postAdminNotificationTemplatesByTemplateIdPublish: (args: PostAdminNotificationTemplatesByTemplateIdPublishRequest): Promise<PostAdminNotificationTemplatesByTemplateIdPublishResponse> => request<PostAdminNotificationTemplatesByTemplateIdPublishResponse>('POST', '/admin/notification-templates/{templateId}/publish', args),
-    postAdminNotificationTemplatesByTemplateIdArchive: (args: PostAdminNotificationTemplatesByTemplateIdArchiveRequest): Promise<PostAdminNotificationTemplatesByTemplateIdArchiveResponse> => request<PostAdminNotificationTemplatesByTemplateIdArchiveResponse>('POST', '/admin/notification-templates/{templateId}/archive', args),
-    postAdminNotificationTemplatesByTemplateIdPreview: (args: PostAdminNotificationTemplatesByTemplateIdPreviewRequest): Promise<PostAdminNotificationTemplatesByTemplateIdPreviewResponse> => request<PostAdminNotificationTemplatesByTemplateIdPreviewResponse>('POST', '/admin/notification-templates/{templateId}/preview', args),
-    postAdminNotificationTemplatesByTemplateIdResend: (args: PostAdminNotificationTemplatesByTemplateIdResendRequest): Promise<PostAdminNotificationTemplatesByTemplateIdResendResponse> => request<PostAdminNotificationTemplatesByTemplateIdResendResponse>('POST', '/admin/notification-templates/{templateId}/resend', args),
-    getAdminAnnouncements: (): Promise<GetAdminAnnouncementsResponse> => request<GetAdminAnnouncementsResponse>('GET', '/admin/announcements'),
-    postAdminAnnouncements: (args: PostAdminAnnouncementsRequest): Promise<PostAdminAnnouncementsResponse> => request<PostAdminAnnouncementsResponse>('POST', '/admin/announcements', args),
-    getAdminAnnouncementsByAnnouncementId: (args: GetAdminAnnouncementsByAnnouncementIdRequest): Promise<GetAdminAnnouncementsByAnnouncementIdResponse> => request<GetAdminAnnouncementsByAnnouncementIdResponse>('GET', '/admin/announcements/{announcementId}', args),
-    patchAdminAnnouncementsByAnnouncementId: (args: PatchAdminAnnouncementsByAnnouncementIdRequest): Promise<PatchAdminAnnouncementsByAnnouncementIdResponse> => request<PatchAdminAnnouncementsByAnnouncementIdResponse>('PATCH', '/admin/announcements/{announcementId}', args),
-    getAdminAnnouncementsByAnnouncementIdPreview: (args: GetAdminAnnouncementsByAnnouncementIdPreviewRequest): Promise<GetAdminAnnouncementsByAnnouncementIdPreviewResponse> => request<GetAdminAnnouncementsByAnnouncementIdPreviewResponse>('GET', '/admin/announcements/{announcementId}/preview', args),
-    postAdminAnnouncementsByAnnouncementIdSend: (args: PostAdminAnnouncementsByAnnouncementIdSendRequest): Promise<PostAdminAnnouncementsByAnnouncementIdSendResponse> => request<PostAdminAnnouncementsByAnnouncementIdSendResponse>('POST', '/admin/announcements/{announcementId}/send', args),
-    postAdminAnnouncementsByAnnouncementIdCancel: (args: PostAdminAnnouncementsByAnnouncementIdCancelRequest): Promise<PostAdminAnnouncementsByAnnouncementIdCancelResponse> => request<PostAdminAnnouncementsByAnnouncementIdCancelResponse>('POST', '/admin/announcements/{announcementId}/cancel', args),
-    getAdminBulkOperations: (args?: GetAdminBulkOperationsRequest): Promise<GetAdminBulkOperationsResponse> => request<GetAdminBulkOperationsResponse>('GET', '/admin/bulk-operations', args),
-    postAdminBulkOperations: (args: PostAdminBulkOperationsRequest): Promise<PostAdminBulkOperationsResponse> => request<PostAdminBulkOperationsResponse>('POST', '/admin/bulk-operations', args),
-    getAdminBulkOperationsActions: (): Promise<GetAdminBulkOperationsActionsResponse> => request<GetAdminBulkOperationsActionsResponse>('GET', '/admin/bulk-operations/actions'),
-    getAdminBulkOperationsByOperationId: (args: GetAdminBulkOperationsByOperationIdRequest): Promise<GetAdminBulkOperationsByOperationIdResponse> => request<GetAdminBulkOperationsByOperationIdResponse>('GET', '/admin/bulk-operations/{operationId}', args),
-    postAdminBulkOperationsByOperationIdRetry: (args: PostAdminBulkOperationsByOperationIdRetryRequest): Promise<PostAdminBulkOperationsByOperationIdRetryResponse> => request<PostAdminBulkOperationsByOperationIdRetryResponse>('POST', '/admin/bulk-operations/{operationId}/retry', args),
-    postAdminBulkOperationsByOperationIdCancel: (args: PostAdminBulkOperationsByOperationIdCancelRequest): Promise<PostAdminBulkOperationsByOperationIdCancelResponse> => request<PostAdminBulkOperationsByOperationIdCancelResponse>('POST', '/admin/bulk-operations/{operationId}/cancel', args),
-    getAdminApprovals: (args?: GetAdminApprovalsRequest): Promise<GetAdminApprovalsResponse> => request<GetAdminApprovalsResponse>('GET', '/admin/approvals', args),
-    getAdminApprovalsByApprovalId: (args: GetAdminApprovalsByApprovalIdRequest): Promise<GetAdminApprovalsByApprovalIdResponse> => request<GetAdminApprovalsByApprovalIdResponse>('GET', '/admin/approvals/{approvalId}', args),
-    postAdminApprovalsByApprovalIdApprove: (args: PostAdminApprovalsByApprovalIdApproveRequest): Promise<PostAdminApprovalsByApprovalIdApproveResponse> => request<PostAdminApprovalsByApprovalIdApproveResponse>('POST', '/admin/approvals/{approvalId}/approve', args),
-    postAdminApprovalsByApprovalIdReject: (args: PostAdminApprovalsByApprovalIdRejectRequest): Promise<PostAdminApprovalsByApprovalIdRejectResponse> => request<PostAdminApprovalsByApprovalIdRejectResponse>('POST', '/admin/approvals/{approvalId}/reject', args),
-    getAdminExportsExporters: (): Promise<GetAdminExportsExportersResponse> => request<GetAdminExportsExportersResponse>('GET', '/admin/exports/exporters'),
-    getAdminExports: (args?: GetAdminExportsRequest): Promise<GetAdminExportsResponse> => request<GetAdminExportsResponse>('GET', '/admin/exports', args),
-    postAdminExports: (args: PostAdminExportsRequest): Promise<PostAdminExportsResponse> => request<PostAdminExportsResponse>('POST', '/admin/exports', args),
-    getAdminExportsByExportId: (args: GetAdminExportsByExportIdRequest): Promise<GetAdminExportsByExportIdResponse> => request<GetAdminExportsByExportIdResponse>('GET', '/admin/exports/{exportId}', args),
-    getAdminExportsByExportIdDownload: (args: GetAdminExportsByExportIdDownloadRequest): Promise<GetAdminExportsByExportIdDownloadResponse> => request<GetAdminExportsByExportIdDownloadResponse>('GET', '/admin/exports/{exportId}/download', args),
-    getUsers: (args?: GetUsersRequest): Promise<GetUsersResponse> => request<GetUsersResponse>('GET', '/users', args),
-    postUsers: (args: PostUsersRequest): Promise<PostUsersResponse> => request<PostUsersResponse>('POST', '/users', args),
-    getUsersByUserId: (args: GetUsersByUserIdRequest): Promise<GetUsersByUserIdResponse> => request<GetUsersByUserIdResponse>('GET', '/users/{userId}', args),
-    patchUsersByUserId: (args: PatchUsersByUserIdRequest): Promise<PatchUsersByUserIdResponse> => request<PatchUsersByUserIdResponse>('PATCH', '/users/{userId}', args),
-    deleteUsersByUserId: (args: DeleteUsersByUserIdRequest): Promise<DeleteUsersByUserIdResponse> => request<DeleteUsersByUserIdResponse>('DELETE', '/users/{userId}', args),
-    postUsersByUserIdEmailChange: (args: PostUsersByUserIdEmailChangeRequest): Promise<PostUsersByUserIdEmailChangeResponse> => request<PostUsersByUserIdEmailChangeResponse>('POST', '/users/{userId}/email-change', args),
+    getAdminPromoCodes: (): Promise<GetAdminPromoCodesResponse> => request<GetAdminPromoCodesResponse>('GET', '/admin/promo-codes'),
+    postAdminPromoCodes: (args: PostAdminPromoCodesRequest): Promise<PostAdminPromoCodesResponse> => request<PostAdminPromoCodesResponse>('POST', '/admin/promo-codes', args),
+    getAdminPromoCodesByPromoCodeId: (args: GetAdminPromoCodesByPromoCodeIdRequest): Promise<GetAdminPromoCodesByPromoCodeIdResponse> => request<GetAdminPromoCodesByPromoCodeIdResponse>('GET', '/admin/promo-codes/{promoCodeId}', args),
+    patchAdminPromoCodesByPromoCodeId: (args: PatchAdminPromoCodesByPromoCodeIdRequest): Promise<PatchAdminPromoCodesByPromoCodeIdResponse> => request<PatchAdminPromoCodesByPromoCodeIdResponse>('PATCH', '/admin/promo-codes/{promoCodeId}', args),
+    postAdminPromoCodesByPromoCodeIdDeactivate: (args: PostAdminPromoCodesByPromoCodeIdDeactivateRequest): Promise<PostAdminPromoCodesByPromoCodeIdDeactivateResponse> => request<PostAdminPromoCodesByPromoCodeIdDeactivateResponse>('POST', '/admin/promo-codes/{promoCodeId}/deactivate', args),
+    getAdminGiftCards: (): Promise<GetAdminGiftCardsResponse> => request<GetAdminGiftCardsResponse>('GET', '/admin/gift-cards'),
+    postAdminGiftCards: (args: PostAdminGiftCardsRequest): Promise<PostAdminGiftCardsResponse> => request<PostAdminGiftCardsResponse>('POST', '/admin/gift-cards', args),
+    getAdminGiftCardsByGiftCardId: (args: GetAdminGiftCardsByGiftCardIdRequest): Promise<GetAdminGiftCardsByGiftCardIdResponse> => request<GetAdminGiftCardsByGiftCardIdResponse>('GET', '/admin/gift-cards/{giftCardId}', args),
+    patchAdminGiftCardsByGiftCardId: (args: PatchAdminGiftCardsByGiftCardIdRequest): Promise<PatchAdminGiftCardsByGiftCardIdResponse> => request<PatchAdminGiftCardsByGiftCardIdResponse>('PATCH', '/admin/gift-cards/{giftCardId}', args),
+    postAdminGiftCardsByGiftCardIdVoid: (args: PostAdminGiftCardsByGiftCardIdVoidRequest): Promise<PostAdminGiftCardsByGiftCardIdVoidResponse> => request<PostAdminGiftCardsByGiftCardIdVoidResponse>('POST', '/admin/gift-cards/{giftCardId}/void', args),
+    getAdminDepositSchedules: (): Promise<GetAdminDepositSchedulesResponse> => request<GetAdminDepositSchedulesResponse>('GET', '/admin/deposit-schedules'),
+    postAdminDepositSchedules: (args: PostAdminDepositSchedulesRequest): Promise<PostAdminDepositSchedulesResponse> => request<PostAdminDepositSchedulesResponse>('POST', '/admin/deposit-schedules', args),
+    getAdminDepositSchedulesByScheduleId: (args: GetAdminDepositSchedulesByScheduleIdRequest): Promise<GetAdminDepositSchedulesByScheduleIdResponse> => request<GetAdminDepositSchedulesByScheduleIdResponse>('GET', '/admin/deposit-schedules/{scheduleId}', args),
+    getBookingsByBookingIdPaymentSchedule: (args: GetBookingsByBookingIdPaymentScheduleRequest): Promise<GetBookingsByBookingIdPaymentScheduleResponse> => request<GetBookingsByBookingIdPaymentScheduleResponse>('GET', '/bookings/{bookingId}/payment-schedule', args),
+    postBookingsByBookingIdPaymentSchedule: (args: PostBookingsByBookingIdPaymentScheduleRequest): Promise<PostBookingsByBookingIdPaymentScheduleResponse> => request<PostBookingsByBookingIdPaymentScheduleResponse>('POST', '/bookings/{bookingId}/payment-schedule', args),
+    postBookingsByBookingIdGiftCards: (args: PostBookingsByBookingIdGiftCardsRequest): Promise<PostBookingsByBookingIdGiftCardsResponse> => request<PostBookingsByBookingIdGiftCardsResponse>('POST', '/bookings/{bookingId}/gift-cards', args),
+    postAdminReconciliationImportsCsv: (args: PostAdminReconciliationImportsCsvRequest): Promise<PostAdminReconciliationImportsCsvResponse> => request<PostAdminReconciliationImportsCsvResponse>('POST', '/admin/reconciliation/imports/csv', { ...(args ?? {}), mediaType: 'multipart' }),
+    postAdminReconciliationImports: (args: PostAdminReconciliationImportsRequest): Promise<PostAdminReconciliationImportsResponse> => request<PostAdminReconciliationImportsResponse>('POST', '/admin/reconciliation/imports', args),
+    getAdminReconciliationReports: (): Promise<GetAdminReconciliationReportsResponse> => request<GetAdminReconciliationReportsResponse>('GET', '/admin/reconciliation/reports'),
+    getAdminReconciliationReportsByReportId: (args: GetAdminReconciliationReportsByReportIdRequest): Promise<GetAdminReconciliationReportsByReportIdResponse> => request<GetAdminReconciliationReportsByReportIdResponse>('GET', '/admin/reconciliation/reports/{reportId}', args),
+    getAdminReconciliationRuns: (): Promise<GetAdminReconciliationRunsResponse> => request<GetAdminReconciliationRunsResponse>('GET', '/admin/reconciliation/runs'),
+    postAdminReconciliationRuns: (args: PostAdminReconciliationRunsRequest): Promise<PostAdminReconciliationRunsResponse> => request<PostAdminReconciliationRunsResponse>('POST', '/admin/reconciliation/runs', args),
+    getAdminReconciliationRunsByRunId: (args: GetAdminReconciliationRunsByRunIdRequest): Promise<GetAdminReconciliationRunsByRunIdResponse> => request<GetAdminReconciliationRunsByRunIdResponse>('GET', '/admin/reconciliation/runs/{runId}', args),
+    getAdminReconciliationExceptions: (): Promise<GetAdminReconciliationExceptionsResponse> => request<GetAdminReconciliationExceptionsResponse>('GET', '/admin/reconciliation/exceptions'),
+    getAdminReconciliationExceptionsByExceptionId: (args: GetAdminReconciliationExceptionsByExceptionIdRequest): Promise<GetAdminReconciliationExceptionsByExceptionIdResponse> => request<GetAdminReconciliationExceptionsByExceptionIdResponse>('GET', '/admin/reconciliation/exceptions/{exceptionId}', args),
+    postAdminReconciliationExceptionsByExceptionIdResolve: (args: PostAdminReconciliationExceptionsByExceptionIdResolveRequest): Promise<PostAdminReconciliationExceptionsByExceptionIdResolveResponse> => request<PostAdminReconciliationExceptionsByExceptionIdResolveResponse>('POST', '/admin/reconciliation/exceptions/{exceptionId}/resolve', args),
+    getAdminInvoices: (): Promise<GetAdminInvoicesResponse> => request<GetAdminInvoicesResponse>('GET', '/admin/invoices'),
+    postAdminInvoices: (args: PostAdminInvoicesRequest): Promise<PostAdminInvoicesResponse> => request<PostAdminInvoicesResponse>('POST', '/admin/invoices', args),
+    getAdminInvoicesByInvoiceId: (args: GetAdminInvoicesByInvoiceIdRequest): Promise<GetAdminInvoicesByInvoiceIdResponse> => request<GetAdminInvoicesByInvoiceIdResponse>('GET', '/admin/invoices/{invoiceId}', args),
+    postAdminInvoicesByInvoiceIdVoid: (args: PostAdminInvoicesByInvoiceIdVoidRequest): Promise<PostAdminInvoicesByInvoiceIdVoidResponse> => request<PostAdminInvoicesByInvoiceIdVoidResponse>('POST', '/admin/invoices/{invoiceId}/void', args),
+    postAdminInvoicesByInvoiceIdCreditNotes: (args: PostAdminInvoicesByInvoiceIdCreditNotesRequest): Promise<PostAdminInvoicesByInvoiceIdCreditNotesResponse> => request<PostAdminInvoicesByInvoiceIdCreditNotesResponse>('POST', '/admin/invoices/{invoiceId}/credit-notes', args),
+    getAdminAccountingIntegrity: (args?: GetAdminAccountingIntegrityRequest): Promise<GetAdminAccountingIntegrityResponse> => request<GetAdminAccountingIntegrityResponse>('GET', '/admin/accounting/integrity', args),
+    getAdminAccountingExporters: (): Promise<GetAdminAccountingExportersResponse> => request<GetAdminAccountingExportersResponse>('GET', '/admin/accounting/exporters'),
+    getAdminAccountingExports: (): Promise<GetAdminAccountingExportsResponse> => request<GetAdminAccountingExportsResponse>('GET', '/admin/accounting/exports'),
+    postAdminAccountingExports: (args: PostAdminAccountingExportsRequest): Promise<PostAdminAccountingExportsResponse> => request<PostAdminAccountingExportsResponse>('POST', '/admin/accounting/exports', args),
+    getAdminAccountingExportsByExportId: (args: GetAdminAccountingExportsByExportIdRequest): Promise<GetAdminAccountingExportsByExportIdResponse> => request<GetAdminAccountingExportsByExportIdResponse>('GET', '/admin/accounting/exports/{exportId}', args),
+    getAdminAccountingExportsByExportIdDownload: (args: GetAdminAccountingExportsByExportIdDownloadRequest): Promise<GetAdminAccountingExportsByExportIdDownloadResponse> => request<GetAdminAccountingExportsByExportIdDownloadResponse>('GET', '/admin/accounting/exports/{exportId}/download', args),
+    getNotificationsPreferences: (): Promise<GetNotificationsPreferencesResponse> => request<GetNotificationsPreferencesResponse>('GET', '/notifications/preferences'),
+    patchNotificationsPreferences: (args: PatchNotificationsPreferencesRequest): Promise<PatchNotificationsPreferencesResponse> => request<PatchNotificationsPreferencesResponse>('PATCH', '/notifications/preferences', args),
+    getNotificationsUnsubscribe: (args: GetNotificationsUnsubscribeRequest): Promise<GetNotificationsUnsubscribeResponse> => request<GetNotificationsUnsubscribeResponse>('GET', '/notifications/unsubscribe', args),
+    getAdminDeletionBatches: (args?: GetAdminDeletionBatchesRequest): Promise<GetAdminDeletionBatchesResponse> => request<GetAdminDeletionBatchesResponse>('GET', '/admin/deletion-batches', args),
+    getAdminDeletionBatchesByBatchId: (args: GetAdminDeletionBatchesByBatchIdRequest): Promise<GetAdminDeletionBatchesByBatchIdResponse> => request<GetAdminDeletionBatchesByBatchIdResponse>('GET', '/admin/deletion-batches/{batchId}', args),
+    getAdminNotificationOutbox: (args?: GetAdminNotificationOutboxRequest): Promise<GetAdminNotificationOutboxResponse> => request<GetAdminNotificationOutboxResponse>('GET', '/admin/notification-outbox', args),
+    getAdminNotificationOutboxByNotificationId: (args: GetAdminNotificationOutboxByNotificationIdRequest): Promise<GetAdminNotificationOutboxByNotificationIdResponse> => request<GetAdminNotificationOutboxByNotificationIdResponse>('GET', '/admin/notification-outbox/{notificationId}', args),
+    getAdminWebhooks: (args?: GetAdminWebhooksRequest): Promise<GetAdminWebhooksResponse> => request<GetAdminWebhooksResponse>('GET', '/admin/webhooks', args),
+    getAdminWebhooksByWebhookEventId: (args: GetAdminWebhooksByWebhookEventIdRequest): Promise<GetAdminWebhooksByWebhookEventIdResponse> => request<GetAdminWebhooksByWebhookEventIdResponse>('GET', '/admin/webhooks/{webhookEventId}', args),
+    getAdminJobs: (args?: GetAdminJobsRequest): Promise<GetAdminJobsResponse> => request<GetAdminJobsResponse>('GET', '/admin/jobs', args),
+    getAdminJobsByName: (args: GetAdminJobsByNameRequest): Promise<GetAdminJobsByNameResponse> => request<GetAdminJobsByNameResponse>('GET', '/admin/jobs/{name}', args),
+    getAdminSupportTickets: (args?: GetAdminSupportTicketsRequest): Promise<GetAdminSupportTicketsResponse> => request<GetAdminSupportTicketsResponse>('GET', '/admin/support-tickets', args),
+    getAdminSupportTicketsByTicketId: (args: GetAdminSupportTicketsByTicketIdRequest): Promise<GetAdminSupportTicketsByTicketIdResponse> => request<GetAdminSupportTicketsByTicketIdResponse>('GET', '/admin/support-tickets/{ticketId}', args),
+    patchAdminSupportTicketsByTicketId: (args: PatchAdminSupportTicketsByTicketIdRequest): Promise<PatchAdminSupportTicketsByTicketIdResponse> => request<PatchAdminSupportTicketsByTicketIdResponse>('PATCH', '/admin/support-tickets/{ticketId}', args),
+    getAdminAnalyticsRevenue: (args?: GetAdminAnalyticsRevenueRequest): Promise<GetAdminAnalyticsRevenueResponse> => request<GetAdminAnalyticsRevenueResponse>('GET', '/admin/analytics/revenue', args),
+    getAdminAnalyticsTopTours: (args?: GetAdminAnalyticsTopToursRequest): Promise<GetAdminAnalyticsTopToursResponse> => request<GetAdminAnalyticsTopToursResponse>('GET', '/admin/analytics/top-tours', args),
+    getAdminAnalyticsTopDestinations: (args?: GetAdminAnalyticsTopDestinationsRequest): Promise<GetAdminAnalyticsTopDestinationsResponse> => request<GetAdminAnalyticsTopDestinationsResponse>('GET', '/admin/analytics/top-destinations', args),
+    getAdminAnalyticsConversion: (args?: GetAdminAnalyticsConversionRequest): Promise<GetAdminAnalyticsConversionResponse> => request<GetAdminAnalyticsConversionResponse>('GET', '/admin/analytics/conversion', args),
+    getAdminAnalyticsCancellations: (args?: GetAdminAnalyticsCancellationsRequest): Promise<GetAdminAnalyticsCancellationsResponse> => request<GetAdminAnalyticsCancellationsResponse>('GET', '/admin/analytics/cancellations', args),
+    getAdminAnalyticsGuideEarnings: (args?: GetAdminAnalyticsGuideEarningsRequest): Promise<GetAdminAnalyticsGuideEarningsResponse> => request<GetAdminAnalyticsGuideEarningsResponse>('GET', '/admin/analytics/guide-earnings', args),
+    getPayments: (args?: GetPaymentsRequest): Promise<GetPaymentsResponse> => request<GetPaymentsResponse>('GET', '/payments', args),
+    postPayments: (args: PostPaymentsRequest): Promise<PostPaymentsResponse> => request<PostPaymentsResponse>('POST', '/payments', args),
+    getPaymentsLedger: (args?: GetPaymentsLedgerRequest): Promise<GetPaymentsLedgerResponse> => request<GetPaymentsLedgerResponse>('GET', '/payments/ledger', args),
+    getPaymentsByPaymentId: (args: GetPaymentsByPaymentIdRequest): Promise<GetPaymentsByPaymentIdResponse> => request<GetPaymentsByPaymentIdResponse>('GET', '/payments/{paymentId}', args),
+    postPaymentsByPaymentIdSync: (args: PostPaymentsByPaymentIdSyncRequest): Promise<PostPaymentsByPaymentIdSyncResponse> => request<PostPaymentsByPaymentIdSyncResponse>('POST', '/payments/{paymentId}/sync', args),
+    postPaymentsByPaymentIdCancel: (args: PostPaymentsByPaymentIdCancelRequest): Promise<PostPaymentsByPaymentIdCancelResponse> => request<PostPaymentsByPaymentIdCancelResponse>('POST', '/payments/{paymentId}/cancel', args),
+    postPaymentsByPaymentIdCapture: (args: PostPaymentsByPaymentIdCaptureRequest): Promise<PostPaymentsByPaymentIdCaptureResponse> => request<PostPaymentsByPaymentIdCaptureResponse>('POST', '/payments/{paymentId}/capture', args),
+    postPaymentsByPaymentIdRefund: (args: PostPaymentsByPaymentIdRefundRequest): Promise<PostPaymentsByPaymentIdRefundResponse> => request<PostPaymentsByPaymentIdRefundResponse>('POST', '/payments/{paymentId}/refund', args),
+    getPaymentsByPaymentIdRefunds: (args: GetPaymentsByPaymentIdRefundsRequest): Promise<GetPaymentsByPaymentIdRefundsResponse> => request<GetPaymentsByPaymentIdRefundsResponse>('GET', '/payments/{paymentId}/refunds', args),
+    postPaymentsByPaymentIdRefunds: (args: PostPaymentsByPaymentIdRefundsRequest): Promise<PostPaymentsByPaymentIdRefundsResponse> => request<PostPaymentsByPaymentIdRefundsResponse>('POST', '/payments/{paymentId}/refunds', args),
+    postRefundsByRefundIdComplete: (args: PostRefundsByRefundIdCompleteRequest): Promise<PostRefundsByRefundIdCompleteResponse> => request<PostRefundsByRefundIdCompleteResponse>('POST', '/refunds/{refundId}/complete', args),
+    getPayouts: (args?: GetPayoutsRequest): Promise<GetPayoutsResponse> => request<GetPayoutsResponse>('GET', '/payouts', args),
+    postPayouts: (args: PostPayoutsRequest): Promise<PostPayoutsResponse> => request<PostPayoutsResponse>('POST', '/payouts', args),
+    getPayoutsByPayoutId: (args: GetPayoutsByPayoutIdRequest): Promise<GetPayoutsByPayoutIdResponse> => request<GetPayoutsByPayoutIdResponse>('GET', '/payouts/{payoutId}', args),
+    postPayoutsByPayoutIdMarkPaid: (args: PostPayoutsByPayoutIdMarkPaidRequest): Promise<PostPayoutsByPayoutIdMarkPaidResponse> => request<PostPayoutsByPayoutIdMarkPaidResponse>('POST', '/payouts/{payoutId}/mark-paid', args),
+    postPayoutsByPayoutIdFail: (args: PostPayoutsByPayoutIdFailRequest): Promise<PostPayoutsByPayoutIdFailResponse> => request<PostPayoutsByPayoutIdFailResponse>('POST', '/payouts/{payoutId}/fail', args),
+    postWebhooksStripe: (args: PostWebhooksStripeRequest): Promise<PostWebhooksStripeResponse> => request<PostWebhooksStripeResponse>('POST', '/webhooks/stripe', args),
+    postWebhooksPaynow: (args: PostWebhooksPaynowRequest): Promise<PostWebhooksPaynowResponse> => request<PostWebhooksPaynowResponse>('POST', '/webhooks/paynow', { ...(args ?? {}), mediaType: 'form' }),
+    getGiftCardsProducts: (): Promise<GetGiftCardsProductsResponse> => request<GetGiftCardsProductsResponse>('GET', '/gift-cards/products'),
+    postGiftCardsOrders: (args: PostGiftCardsOrdersRequest): Promise<PostGiftCardsOrdersResponse> => request<PostGiftCardsOrdersResponse>('POST', '/gift-cards/orders', args),
+    getGiftCardsOrdersByOrderId: (args: GetGiftCardsOrdersByOrderIdRequest): Promise<GetGiftCardsOrdersByOrderIdResponse> => request<GetGiftCardsOrdersByOrderIdResponse>('GET', '/gift-cards/orders/{orderId}', args),
+    postGiftCardsBalance: (args: PostGiftCardsBalanceRequest): Promise<PostGiftCardsBalanceResponse> => request<PostGiftCardsBalanceResponse>('POST', '/gift-cards/balance', args),
+    getAdminGiftCardOrdersExceptions: (args?: GetAdminGiftCardOrdersExceptionsRequest): Promise<GetAdminGiftCardOrdersExceptionsResponse> => request<GetAdminGiftCardOrdersExceptionsResponse>('GET', '/admin/gift-card-orders/exceptions', args),
+    postAdminGiftCardOrdersExceptionsByExceptionIdResolve: (args: PostAdminGiftCardOrdersExceptionsByExceptionIdResolveRequest): Promise<PostAdminGiftCardOrdersExceptionsByExceptionIdResolveResponse> => request<PostAdminGiftCardOrdersExceptionsByExceptionIdResolveResponse>('POST', '/admin/gift-card-orders/exceptions/{exceptionId}/resolve', args),
+    getAdminReports: (): Promise<GetAdminReportsResponse> => request<GetAdminReportsResponse>('GET', '/admin/reports'),
+    getAdminReportsByReportKeyRun: (args: GetAdminReportsByReportKeyRunRequest): Promise<GetAdminReportsByReportKeyRunResponse> => request<GetAdminReportsByReportKeyRunResponse>('GET', '/admin/reports/{reportKey}/run', args),
+    getAdminAnalyticsLedgerSummary: (args?: GetAdminAnalyticsLedgerSummaryRequest): Promise<GetAdminAnalyticsLedgerSummaryResponse> => request<GetAdminAnalyticsLedgerSummaryResponse>('GET', '/admin/analytics/ledger-summary', args),
+    getAdminReportViews: (args?: GetAdminReportViewsRequest): Promise<GetAdminReportViewsResponse> => request<GetAdminReportViewsResponse>('GET', '/admin/report-views', args),
+    postAdminReportViews: (args: PostAdminReportViewsRequest): Promise<PostAdminReportViewsResponse> => request<PostAdminReportViewsResponse>('POST', '/admin/report-views', args),
+    getAdminReportViewsByViewId: (args: GetAdminReportViewsByViewIdRequest): Promise<GetAdminReportViewsByViewIdResponse> => request<GetAdminReportViewsByViewIdResponse>('GET', '/admin/report-views/{viewId}', args),
+    patchAdminReportViewsByViewId: (args: PatchAdminReportViewsByViewIdRequest): Promise<PatchAdminReportViewsByViewIdResponse> => request<PatchAdminReportViewsByViewIdResponse>('PATCH', '/admin/report-views/{viewId}', args),
+    deleteAdminReportViewsByViewId: (args: DeleteAdminReportViewsByViewIdRequest): Promise<DeleteAdminReportViewsByViewIdResponse> => request<DeleteAdminReportViewsByViewIdResponse>('DELETE', '/admin/report-views/{viewId}', args),
+    getAdminReportViewsByViewIdRun: (args: GetAdminReportViewsByViewIdRunRequest): Promise<GetAdminReportViewsByViewIdRunResponse> => request<GetAdminReportViewsByViewIdRunResponse>('GET', '/admin/report-views/{viewId}/run', args),
+    postAuthMfaVerify: (args: PostAuthMfaVerifyRequest): Promise<PostAuthMfaVerifyResponse> => request<PostAuthMfaVerifyResponse>('POST', '/auth/mfa/verify', args),
+    getAuthMfaStatus: (): Promise<GetAuthMfaStatusResponse> => request<GetAuthMfaStatusResponse>('GET', '/auth/mfa/status'),
+    postAuthMfaSetup: (args: PostAuthMfaSetupRequest): Promise<PostAuthMfaSetupResponse> => request<PostAuthMfaSetupResponse>('POST', '/auth/mfa/setup', args),
+    postAuthMfaConfirm: (args: PostAuthMfaConfirmRequest): Promise<PostAuthMfaConfirmResponse> => request<PostAuthMfaConfirmResponse>('POST', '/auth/mfa/confirm', args),
+    postAuthMfaDisable: (args: PostAuthMfaDisableRequest): Promise<PostAuthMfaDisableResponse> => request<PostAuthMfaDisableResponse>('POST', '/auth/mfa/disable', args),
+    postAuthMfaRecoveryCodes: (args: PostAuthMfaRecoveryCodesRequest): Promise<PostAuthMfaRecoveryCodesResponse> => request<PostAuthMfaRecoveryCodesResponse>('POST', '/auth/mfa/recovery-codes', args),
+    getAdminSecurityPolicy: (): Promise<GetAdminSecurityPolicyResponse> => request<GetAdminSecurityPolicyResponse>('GET', '/admin/security/policy'),
+    patchAdminSecurityPolicy: (args: PatchAdminSecurityPolicyRequest): Promise<PatchAdminSecurityPolicyResponse> => request<PatchAdminSecurityPolicyResponse>('PATCH', '/admin/security/policy', args),
+    postAdminSecurityAuditExports: (args: PostAdminSecurityAuditExportsRequest): Promise<PostAdminSecurityAuditExportsResponse> => request<PostAdminSecurityAuditExportsResponse>('POST', '/admin/security/audit-exports', args),
+    getAdminRoles: (): Promise<GetAdminRolesResponse> => request<GetAdminRolesResponse>('GET', '/admin/roles'),
+    postAdminRoles: (args: PostAdminRolesRequest): Promise<PostAdminRolesResponse> => request<PostAdminRolesResponse>('POST', '/admin/roles', args),
+    getAdminRolesPermissions: (): Promise<GetAdminRolesPermissionsResponse> => request<GetAdminRolesPermissionsResponse>('GET', '/admin/roles/permissions'),
+    getAdminRolesByRoleKey: (args: GetAdminRolesByRoleKeyRequest): Promise<GetAdminRolesByRoleKeyResponse> => request<GetAdminRolesByRoleKeyResponse>('GET', '/admin/roles/{roleKey}', args),
+    patchAdminRolesByRoleKey: (args: PatchAdminRolesByRoleKeyRequest): Promise<PatchAdminRolesByRoleKeyResponse> => request<PatchAdminRolesByRoleKeyResponse>('PATCH', '/admin/roles/{roleKey}', args),
+    deleteAdminRolesByRoleKey: (args: DeleteAdminRolesByRoleKeyRequest): Promise<DeleteAdminRolesByRoleKeyResponse> => request<DeleteAdminRolesByRoleKeyResponse>('DELETE', '/admin/roles/{roleKey}', args),
+    postAuthRestoreAccount: (args: PostAuthRestoreAccountRequest): Promise<PostAuthRestoreAccountResponse> => request<PostAuthRestoreAccountResponse>('POST', '/auth/restore-account', args),
+    postAuthRestoreAccountConfirm: (args: PostAuthRestoreAccountConfirmRequest): Promise<PostAuthRestoreAccountConfirmResponse> => request<PostAuthRestoreAccountConfirmResponse>('POST', '/auth/restore-account/confirm', args),
+    getRestoreRequests: (args?: GetRestoreRequestsRequest): Promise<GetRestoreRequestsResponse> => request<GetRestoreRequestsResponse>('GET', '/restore-requests', args),
+    postRestoreRequests: (args: PostRestoreRequestsRequest): Promise<PostRestoreRequestsResponse> => request<PostRestoreRequestsResponse>('POST', '/restore-requests', args),
+    getRestoreRequestsMine: (): Promise<GetRestoreRequestsMineResponse> => request<GetRestoreRequestsMineResponse>('GET', '/restore-requests/mine'),
+    patchRestoreRequestsByRequestId: (args: PatchRestoreRequestsByRequestIdRequest): Promise<PatchRestoreRequestsByRequestIdResponse> => request<PatchRestoreRequestsByRequestIdResponse>('PATCH', '/restore-requests/{requestId}', args),
+    deleteRestoreRequestsByRequestId: (args: DeleteRestoreRequestsByRequestIdRequest): Promise<DeleteRestoreRequestsByRequestIdResponse> => request<DeleteRestoreRequestsByRequestIdResponse>('DELETE', '/restore-requests/{requestId}', args),
+    getRestoreRequestsDeleted: (args: GetRestoreRequestsDeletedRequest): Promise<GetRestoreRequestsDeletedResponse> => request<GetRestoreRequestsDeletedResponse>('GET', '/restore-requests/deleted', args),
+    getRestoreRequestsDeletedByResourceTypeById: (args: GetRestoreRequestsDeletedByResourceTypeByIdRequest): Promise<GetRestoreRequestsDeletedByResourceTypeByIdResponse> => request<GetRestoreRequestsDeletedByResourceTypeByIdResponse>('GET', '/restore-requests/deleted/{resourceType}/{id}', args),
+    deleteRestoreRequestsPurgeByResourceTypeById: (args: DeleteRestoreRequestsPurgeByResourceTypeByIdRequest): Promise<DeleteRestoreRequestsPurgeByResourceTypeByIdResponse> => request<DeleteRestoreRequestsPurgeByResourceTypeByIdResponse>('DELETE', '/restore-requests/purge/{resourceType}/{id}', args),
+    getAuditEvents: (args?: GetAuditEventsRequest): Promise<GetAuditEventsResponse> => request<GetAuditEventsResponse>('GET', '/audit-events', args),
+    postSupportTickets: (args: PostSupportTicketsRequest): Promise<PostSupportTicketsResponse> => request<PostSupportTicketsResponse>('POST', '/support/tickets', args),
+    getSupportTicketsByTicketId: (args: GetSupportTicketsByTicketIdRequest): Promise<GetSupportTicketsByTicketIdResponse> => request<GetSupportTicketsByTicketIdResponse>('GET', '/support/tickets/{ticketId}', args),
+    postSupportTicketsByTicketIdMessages: (args: PostSupportTicketsByTicketIdMessagesRequest): Promise<PostSupportTicketsByTicketIdMessagesResponse> => request<PostSupportTicketsByTicketIdMessagesResponse>('POST', '/support/tickets/{ticketId}/messages', args),
+    getUsersMeInvoices: (args?: GetUsersMeInvoicesRequest): Promise<GetUsersMeInvoicesResponse> => request<GetUsersMeInvoicesResponse>('GET', '/users/me/invoices', args),
+    getUsersMeInvoicesByInvoiceId: (args: GetUsersMeInvoicesByInvoiceIdRequest): Promise<GetUsersMeInvoicesByInvoiceIdResponse> => request<GetUsersMeInvoicesByInvoiceIdResponse>('GET', '/users/me/invoices/{invoiceId}', args),
+    getUsersMeInvoicesByInvoiceIdShareLinks: (args: GetUsersMeInvoicesByInvoiceIdShareLinksRequest): Promise<GetUsersMeInvoicesByInvoiceIdShareLinksResponse> => request<GetUsersMeInvoicesByInvoiceIdShareLinksResponse>('GET', '/users/me/invoices/{invoiceId}/share-links', args),
+    postUsersMeInvoicesByInvoiceIdShareLinks: (args: PostUsersMeInvoicesByInvoiceIdShareLinksRequest): Promise<PostUsersMeInvoicesByInvoiceIdShareLinksResponse> => request<PostUsersMeInvoicesByInvoiceIdShareLinksResponse>('POST', '/users/me/invoices/{invoiceId}/share-links', args),
+    deleteUsersMeInvoicesByInvoiceIdShareLinksByShareId: (args: DeleteUsersMeInvoicesByInvoiceIdShareLinksByShareIdRequest): Promise<DeleteUsersMeInvoicesByInvoiceIdShareLinksByShareIdResponse> => request<DeleteUsersMeInvoicesByInvoiceIdShareLinksByShareIdResponse>('DELETE', '/users/me/invoices/{invoiceId}/share-links/{shareId}', args),
+    getPublicInvoicesByToken: (args: GetPublicInvoicesByTokenRequest): Promise<GetPublicInvoicesByTokenResponse> => request<GetPublicInvoicesByTokenResponse>('GET', '/public/invoices/{token}', args),
+    getUsersMeAnnouncements: (args?: GetUsersMeAnnouncementsRequest): Promise<GetUsersMeAnnouncementsResponse> => request<GetUsersMeAnnouncementsResponse>('GET', '/users/me/announcements', args),
+    postUsersMeAnnouncementsByAnnouncementIdRead: (args: PostUsersMeAnnouncementsByAnnouncementIdReadRequest): Promise<PostUsersMeAnnouncementsByAnnouncementIdReadResponse> => request<PostUsersMeAnnouncementsByAnnouncementIdReadResponse>('POST', '/users/me/announcements/{announcementId}/read', args),
     postAuthRegister: (args: PostAuthRegisterRequest): Promise<PostAuthRegisterResponse> => request<PostAuthRegisterResponse>('POST', '/auth/register', args),
     postAuthLogin: (args: PostAuthLoginRequest): Promise<PostAuthLoginResponse> => request<PostAuthLoginResponse>('POST', '/auth/login', args),
     postAuthLogout: (args: PostAuthLogoutRequest): Promise<PostAuthLogoutResponse> => request<PostAuthLogoutResponse>('POST', '/auth/logout', args),
@@ -448,1279 +442,701 @@ export const createClient = (options: ApiClientOptions = {}) => {
     postAuthEmailChange: (args: PostAuthEmailChangeRequest): Promise<PostAuthEmailChangeResponse> => request<PostAuthEmailChangeResponse>('POST', '/auth/email-change', args),
     deleteAuthEmailChange: (): Promise<DeleteAuthEmailChangeResponse> => request<DeleteAuthEmailChangeResponse>('DELETE', '/auth/email-change'),
     postAuthEmailChangeConfirm: (args?: PostAuthEmailChangeConfirmRequest): Promise<PostAuthEmailChangeConfirmResponse> => request<PostAuthEmailChangeConfirmResponse>('POST', '/auth/email-change/confirm', args),
+    getUsers: (args?: GetUsersRequest): Promise<GetUsersResponse> => request<GetUsersResponse>('GET', '/users', args),
+    postUsers: (args: PostUsersRequest): Promise<PostUsersResponse> => request<PostUsersResponse>('POST', '/users', args),
+    getUsersByUserId: (args: GetUsersByUserIdRequest): Promise<GetUsersByUserIdResponse> => request<GetUsersByUserIdResponse>('GET', '/users/{userId}', args),
+    patchUsersByUserId: (args: PatchUsersByUserIdRequest): Promise<PatchUsersByUserIdResponse> => request<PatchUsersByUserIdResponse>('PATCH', '/users/{userId}', args),
+    deleteUsersByUserId: (args: DeleteUsersByUserIdRequest): Promise<DeleteUsersByUserIdResponse> => request<DeleteUsersByUserIdResponse>('DELETE', '/users/{userId}', args),
+    postUsersByUserIdEmailChange: (args: PostUsersByUserIdEmailChangeRequest): Promise<PostUsersByUserIdEmailChangeResponse> => request<PostUsersByUserIdEmailChangeResponse>('POST', '/users/{userId}/email-change', args),
   };
 };
 
 export type ApiClient = ReturnType<typeof createClient>;
 
-export interface PostSupportTicketsRequest {
-  body: {
-    subject: string;
-    category?: "booking" | "payment" | "account" | "tour" | "other";
-    message: string;
-    name?: string;
-    email?: string;
-    phone?: string;
-  };
-}
-
-export type PostSupportTicketsResponse = {
-    status?: string;
-    ticket?: Schema.PublicSupportTicket;
-    accessToken?: string;
-    accessTokenExpiresAt?: string;
-  };
-
-export interface GetSupportTicketsByTicketIdRequest {
-  path: {
-    ticketId: string;
-  };
-  headers?: {
-    "X-Support-Access-Token"?: string;
-  };
-}
-
-export type GetSupportTicketsByTicketIdResponse = {
-    status?: string;
-    ticket?: Schema.PublicSupportTicket;
-  };
-
-export interface PostSupportTicketsByTicketIdMessagesRequest {
-  path: {
-    ticketId: string;
-  };
-  headers?: {
-    "X-Support-Access-Token"?: string;
-  };
-  body: {
-    body: string;
-  };
-}
-
-export type PostSupportTicketsByTicketIdMessagesResponse = {
-    status?: string;
-    ticket?: Schema.PublicSupportTicket;
-    message?: Schema.PublicSupportMessage;
-  };
-
-export interface GetUsersMeInvoicesRequest {
+export interface GetAdminBulkOperationsRequest {
   query?: {
     status?: string;
-    currency?: "USD" | "ZiG";
-    page?: number;
-    limit?: number;
-  };
-}
-
-export type GetUsersMeInvoicesResponse = {
-    status?: string;
-    invoices?: {
-      results?: Schema.TravellerInvoice[];
-    };
-  };
-
-export interface GetUsersMeInvoicesByInvoiceIdRequest {
-  path: {
-    invoiceId: string;
-  };
-}
-
-export type GetUsersMeInvoicesByInvoiceIdResponse = {
-    status?: string;
-    invoice?: Schema.TravellerInvoice;
-  };
-
-export interface GetUsersMeInvoicesByInvoiceIdShareLinksRequest {
-  path: {
-    invoiceId: string;
-  };
-}
-
-export type GetUsersMeInvoicesByInvoiceIdShareLinksResponse = {
-    status?: string;
-    results?: Schema.InvoiceShareLink[];
-  };
-
-export interface PostUsersMeInvoicesByInvoiceIdShareLinksRequest {
-  path: {
-    invoiceId: string;
-  };
-  body?: {
-    expiresInDays?: number;
-  };
-}
-
-export type PostUsersMeInvoicesByInvoiceIdShareLinksResponse = {
-    status?: string;
-    shareLink?: Schema.InvoiceShareLink;
-  };
-
-export interface DeleteUsersMeInvoicesByInvoiceIdShareLinksByShareIdRequest {
-  path: {
-    invoiceId: string;
-    shareId: string;
-  };
-}
-
-export type DeleteUsersMeInvoicesByInvoiceIdShareLinksByShareIdResponse = void;
-
-export interface GetPublicInvoicesByTokenRequest {
-  path: {
-    token: string;
-  };
-}
-
-export type GetPublicInvoicesByTokenResponse = {
-    status?: string;
-    invoice?: Schema.TravellerInvoice;
-    share?: {
-      expiresAt?: string;
-    };
-  };
-
-export interface GetUsersMeAnnouncementsRequest {
-  query?: {
-    cursor?: string;
-    limit?: number;
-  };
-}
-
-export type GetUsersMeAnnouncementsResponse = {
-    status?: string;
-    results?: Schema.InboxItem[];
-    nextCursor?: string | null;
-    unreadCount?: number;
-  };
-
-export interface PostUsersMeAnnouncementsByAnnouncementIdReadRequest {
-  path: {
-    announcementId: string;
-  };
-}
-
-export type PostUsersMeAnnouncementsByAnnouncementIdReadResponse = {
-    status?: string;
-    delivery?: Schema.InboxItem;
-    unreadCount?: number;
-  };
-
-export interface PostAuthRestoreAccountRequest {
-  body: {
-    /** trimmed and lowercased */
-    email: string;
-  };
-}
-
-export type PostAuthRestoreAccountResponse = void;
-
-export interface PostAuthRestoreAccountConfirmRequest {
-  body: {
-    token: string;
-  };
-}
-
-export type PostAuthRestoreAccountConfirmResponse = unknown;
-
-export interface GetRestoreRequestsRequest {
-  query?: {
-    status?: "pending" | "approved" | "rejected" | "cancelled";
-  };
-}
-
-export type GetRestoreRequestsResponse = unknown;
-
-export interface PostRestoreRequestsRequest {
-  body: {
-    resourceType: "user" | "profile" | "attraction" | "tour" | "destination" | "review";
-    resourceId: string;
-    reason: string;
-  };
-}
-
-export type PostRestoreRequestsResponse = unknown;
-
-export type GetRestoreRequestsMineResponse = unknown;
-
-export interface PatchRestoreRequestsByRequestIdRequest {
-  path: {
-    requestId: string;
-  };
-  body: {
-    status: "approved" | "rejected";
-    decisionReason?: string;
-  };
-}
-
-export type PatchRestoreRequestsByRequestIdResponse = unknown;
-
-export interface DeleteRestoreRequestsByRequestIdRequest {
-  path: {
-    requestId: string;
-  };
-}
-
-export type DeleteRestoreRequestsByRequestIdResponse = unknown;
-
-export interface GetRestoreRequestsDeletedRequest {
-  query: {
-    resourceType: "user" | "profile" | "attraction" | "tour" | "destination" | "review";
-    page?: number;
-    limit?: number;
-  };
-}
-
-export type GetRestoreRequestsDeletedResponse = unknown;
-
-export interface GetRestoreRequestsDeletedByResourceTypeByIdRequest {
-  path: {
-    resourceType: string;
-    id: string;
-  };
-}
-
-export type GetRestoreRequestsDeletedByResourceTypeByIdResponse = unknown;
-
-export interface DeleteRestoreRequestsPurgeByResourceTypeByIdRequest {
-  path: {
-    resourceType: string;
-    id: string;
-  };
-}
-
-export type DeleteRestoreRequestsPurgeByResourceTypeByIdResponse = unknown;
-
-export interface GetAuditEventsRequest {
-  query?: {
     action?: string;
-    resourceType?: string;
-    batchId?: string;
-    sortBy?: "createdAt" | "-createdAt";
-    page?: number;
-    limit?: number;
-    cursor?: string;
-    pagination?: "page" | "cursor";
-  };
-}
-
-export type GetAuditEventsResponse = unknown;
-
-export interface PostAuthMfaVerifyRequest {
-  body: {
-    mfaToken: string;
-    code: string;
-  };
-}
-
-export type PostAuthMfaVerifyResponse = {
-    user?: Schema.User;
-    tokens?: Schema.AuthTokens;
-  };
-
-export type GetAuthMfaStatusResponse = unknown;
-
-export interface PostAuthMfaSetupRequest {
-  body: {
-    password: string;
-  };
-}
-
-export type PostAuthMfaSetupResponse = unknown;
-
-export interface PostAuthMfaConfirmRequest {
-  body: {
-    code: string;
-  };
-}
-
-export type PostAuthMfaConfirmResponse = unknown;
-
-export interface PostAuthMfaDisableRequest {
-  body: {
-    password: string;
-    code: string;
-  };
-}
-
-export type PostAuthMfaDisableResponse = unknown;
-
-export interface PostAuthMfaRecoveryCodesRequest {
-  body: {
-    password: string;
-    code: string;
-  };
-}
-
-export type PostAuthMfaRecoveryCodesResponse = unknown;
-
-export type GetAdminSecurityPolicyResponse = unknown;
-
-export interface PatchAdminSecurityPolicyRequest {
-  body: {
-    mfa?: {
-      requiredRoles?: string[];
-      challengeExpiryMinutes?: number;
-      maxAttempts?: number;
-    };
-    adminIpAllowlist?: {
-      enabled?: boolean;
-      cidrs?: string[];
-      roles?: string[];
-    };
-    session?: {
-      accessTokenMinutes?: number;
-      refreshTokenDays?: number;
-      idleTimeoutMinutes?: number;
-      maxActiveSessions?: number;
-    };
-    audit?: {
-      retentionDays?: number;
-    };
-  };
-}
-
-export type PatchAdminSecurityPolicyResponse = unknown;
-
-export interface PostAdminSecurityAuditExportsRequest {
-  body: {
-    format?: "csv" | "jsonl";
-    filters?: Record<string, unknown>;
-  };
-}
-
-export type PostAdminSecurityAuditExportsResponse = unknown;
-
-export type GetAdminRolesResponse = unknown;
-
-export interface PostAdminRolesRequest {
-  body: {
-    key: string;
-    name: string;
-    description?: string;
-    permissions?: string[];
-  };
-}
-
-export type PostAdminRolesResponse = unknown;
-
-export type GetAdminRolesPermissionsResponse = unknown;
-
-export interface GetAdminRolesByRoleKeyRequest {
-  path: {
-    roleKey: string;
-  };
-}
-
-export type GetAdminRolesByRoleKeyResponse = unknown;
-
-export interface PatchAdminRolesByRoleKeyRequest {
-  path: {
-    roleKey: string;
-  };
-  body: {
-    name?: string;
-    description?: string;
-    permissions?: string[];
-  };
-}
-
-export type PatchAdminRolesByRoleKeyResponse = unknown;
-
-export interface DeleteAdminRolesByRoleKeyRequest {
-  path: {
-    roleKey: string;
-  };
-}
-
-export type DeleteAdminRolesByRoleKeyResponse = void;
-
-export type GetAdminReportsResponse = {
-    status?: string;
-    reports?: Schema.ReportDefinition[];
-  };
-
-export interface GetAdminReportsByReportKeyRunRequest {
-  path: {
-    reportKey: string;
-  };
-  query?: {
-    from?: string;
-    to?: string;
-    relativeRange?: "7d" | "30d" | "90d" | "180d" | "365d";
-    timezone?: string;
-    currency?: "USD" | "ZiG";
-    granularity?: "day" | "week" | "month";
-    limit?: number;
-  };
-}
-
-export type GetAdminReportsByReportKeyRunResponse = {
-    status?: string;
-    report?: Schema.ReportRun;
-  };
-
-export interface GetAdminAnalyticsLedgerSummaryRequest {
-  query?: {
-    from?: string;
-    to?: string;
-    relativeRange?: "7d" | "30d" | "90d" | "180d" | "365d";
-    timezone?: string;
-    currency?: "USD" | "ZiG";
-    granularity?: "day" | "week" | "month";
-  };
-}
-
-export type GetAdminAnalyticsLedgerSummaryResponse = {
-    status?: string;
-    report?: Schema.ReportRun;
-  };
-
-export interface GetAdminReportViewsRequest {
-  query?: {
-    reportKey?: string;
-  };
-}
-
-export type GetAdminReportViewsResponse = {
-    status?: string;
-    views?: Schema.SavedReportView[];
-  };
-
-export interface PostAdminReportViewsRequest {
-  body: {
-    reportKey: string;
-    name: string;
-    /** Validated by the named report definition. */
-    parameters?: Record<string, unknown>;
-    isDefault?: boolean;
-  };
-}
-
-export type PostAdminReportViewsResponse = {
-    status?: string;
-    view?: Schema.SavedReportView;
-  };
-
-export interface GetAdminReportViewsByViewIdRequest {
-  path: {
-    viewId: string;
-  };
-}
-
-export type GetAdminReportViewsByViewIdResponse = {
-    status?: string;
-    view?: Schema.SavedReportView;
-  };
-
-export interface PatchAdminReportViewsByViewIdRequest {
-  path: {
-    viewId: string;
-  };
-  body: {
-    name?: string;
-    /** Revalidated against the current definition and refreshes definitionVersion. */
-    parameters?: Record<string, unknown>;
-    isDefault?: boolean;
-  };
-}
-
-export type PatchAdminReportViewsByViewIdResponse = {
-    status?: string;
-    view?: Schema.SavedReportView;
-  };
-
-export interface DeleteAdminReportViewsByViewIdRequest {
-  path: {
-    viewId: string;
-  };
-}
-
-export type DeleteAdminReportViewsByViewIdResponse = void;
-
-export interface GetAdminReportViewsByViewIdRunRequest {
-  path: {
-    viewId: string;
-  };
-}
-
-export type GetAdminReportViewsByViewIdRunResponse = {
-    status?: string;
-    report?: Schema.ReportRun;
-    view?: Schema.SavedReportView;
-  };
-
-export type GetGiftCardsProductsResponse = {
-    status?: string;
-    products?: Schema.GiftCardProduct[];
-  };
-
-export interface PostGiftCardsOrdersRequest {
-  headers?: {
-    "Idempotency-Key"?: string;
-  };
-  body: {
-    productId: string;
-    provider: "stripe" | "paynow";
-    method?: string;
-    phone?: string;
-    purchaserName: string;
-    purchaserEmail: string;
-    recipientName?: string;
-    recipientEmail?: string;
-  };
-}
-
-export type PostGiftCardsOrdersResponse = {
-    status?: string;
-    replayed?: boolean;
-    order?: Schema.GiftCardOrder;
-    checkout?: Schema.GiftCardCheckout;
-    receiptToken?: string;
-    receiptTokenExpiresAt?: string;
-  };
-
-export interface GetGiftCardsOrdersByOrderIdRequest {
-  path: {
-    orderId: string;
-  };
-  headers: {
-    "X-Gift-Card-Receipt-Token": string;
-  };
-}
-
-export type GetGiftCardsOrdersByOrderIdResponse = {
-    status?: string;
-    order?: Schema.GiftCardOrder;
-    giftCard?: Schema.GiftCardClaim;
-  };
-
-export interface PostGiftCardsBalanceRequest {
-  body: {
-    code: string;
-    email: string;
-  };
-}
-
-export type PostGiftCardsBalanceResponse = {
-    status?: string;
-    giftCard?: Schema.GiftCardClaim;
-  };
-
-export interface GetAdminGiftCardOrdersExceptionsRequest {
-  query?: {
-    status?: "open" | "resolved";
-    order?: string;
     page?: number;
     limit?: number;
   };
 }
 
-export type GetAdminGiftCardOrdersExceptionsResponse = {
-    status?: string;
-    exceptions?: {
-      results?: Schema.GiftCardOrderException[];
-    };
-  };
+export type GetAdminBulkOperationsResponse = unknown;
 
-export interface PostAdminGiftCardOrdersExceptionsByExceptionIdResolveRequest {
-  path: {
-    exceptionId: string;
-  };
+export interface PostAdminBulkOperationsRequest {
   body: {
-    resolution: string;
+    /** Server-registered action key */
+    action: string;
+    /** Action-specific target selection */
+    selection?: Record<string, unknown>;
+    /** Action-specific options */
+    options?: Record<string, unknown>;
+    reason?: string;
+    dryRun?: boolean;
   };
 }
 
-export type PostAdminGiftCardOrdersExceptionsByExceptionIdResolveResponse = {
+export type PostAdminBulkOperationsResponse = unknown;
+
+export type GetAdminBulkOperationsActionsResponse = {
     status?: string;
-    exception?: Schema.GiftCardOrderException;
+    actions?: Schema.BulkActionDescriptor[];
   };
 
-export interface GetPaymentsRequest {
-  query?: {
-    status?: "requires_payment" | "requires_action" | "processing" | "requires_capture" | "requires_reconciliation" | "succeeded" | "failed" | "cancelled" | "partially_refunded" | "refunded";
-    provider?: "stripe" | "paynow";
-    booking?: string;
-    from?: string;
-    to?: string;
-    page?: number;
-    limit?: number;
-  };
-}
-
-export type GetPaymentsResponse = unknown;
-
-export interface PostPaymentsRequest {
-  headers?: {
-    "Idempotency-Key"?: string;
-  };
-  body: Schema.PaymentInput;
-}
-
-export type PostPaymentsResponse = {
-    status?: string;
-    payment?: Schema.Payment;
-    clientSecret?: string | null;
-  };
-
-export interface GetPaymentsLedgerRequest {
-  query?: {
-    type?: "charge" | "refund" | "payout" | "adjustment";
-    currency?: "USD" | "ZiG";
-    direction?: "in" | "out";
-    from?: string;
-    to?: string;
-    page?: number;
-    limit?: number;
-  };
-}
-
-export type GetPaymentsLedgerResponse = {
-    status?: string;
-    ledger?: {
-      results?: Schema.LedgerEntry[];
-      page?: number;
-      limit?: number;
-      totalPages?: number;
-      totalResults?: number;
-    } & {
-      totals?: Schema.LedgerTotals[];
-    };
-  };
-
-export interface GetPaymentsByPaymentIdRequest {
+export interface GetAdminBulkOperationsByOperationIdRequest {
   path: {
-    paymentId: string;
+    operationId: string;
   };
 }
 
-export type GetPaymentsByPaymentIdResponse = unknown;
+export type GetAdminBulkOperationsByOperationIdResponse = unknown;
 
-export interface PostPaymentsByPaymentIdSyncRequest {
+export interface PostAdminBulkOperationsByOperationIdRetryRequest {
   path: {
-    paymentId: string;
-  };
-}
-
-export type PostPaymentsByPaymentIdSyncResponse = unknown;
-
-export interface PostPaymentsByPaymentIdCancelRequest {
-  path: {
-    paymentId: string;
-  };
-}
-
-export type PostPaymentsByPaymentIdCancelResponse = unknown;
-
-export interface PostPaymentsByPaymentIdCaptureRequest {
-  path: {
-    paymentId: string;
-  };
-}
-
-export type PostPaymentsByPaymentIdCaptureResponse = unknown;
-
-export interface PostPaymentsByPaymentIdRefundRequest {
-  path: {
-    paymentId: string;
-  };
-  body?: Schema.RefundInput;
-}
-
-export type PostPaymentsByPaymentIdRefundResponse = {
-    status?: string;
-    refund?: Schema.Refund;
-  };
-
-export interface GetPaymentsByPaymentIdRefundsRequest {
-  path: {
-    paymentId: string;
-  };
-  query?: {
-    status?: "pending" | "requires_reconciliation" | "succeeded" | "failed";
-    page?: number;
-    limit?: number;
-  };
-}
-
-export type GetPaymentsByPaymentIdRefundsResponse = unknown;
-
-export interface PostPaymentsByPaymentIdRefundsRequest {
-  path: {
-    paymentId: string;
-  };
-}
-
-export type PostPaymentsByPaymentIdRefundsResponse = unknown;
-
-export interface PostRefundsByRefundIdCompleteRequest {
-  path: {
-    refundId: string;
-  };
-  body: {
-    /** Bank or payment-provider reference proving the refund was paid */
-    evidenceReference: string;
-  };
-}
-
-export type PostRefundsByRefundIdCompleteResponse = unknown;
-
-export interface GetPayoutsRequest {
-  query?: {
-    status?: "pending" | "processing" | "paid" | "partially_reversed" | "failed";
-    provider?: "stripe_connect" | "paynow" | "manual";
-    currency?: "USD" | "ZiG";
-    page?: number;
-    limit?: number;
-  };
-}
-
-export type GetPayoutsResponse = unknown;
-
-export interface PostPayoutsRequest {
-  headers?: {
-    "Idempotency-Key"?: string;
-  };
-  body: Schema.PayoutInput;
-}
-
-export type PostPayoutsResponse = {
-    status?: string;
-    payout?: Schema.Payout;
-  };
-
-export interface GetPayoutsByPayoutIdRequest {
-  path: {
-    payoutId: string;
-  };
-}
-
-export type GetPayoutsByPayoutIdResponse = unknown;
-
-export interface PostPayoutsByPayoutIdMarkPaidRequest {
-  path: {
-    payoutId: string;
-  };
-  body?: {
-    reference?: string;
-  };
-}
-
-export type PostPayoutsByPayoutIdMarkPaidResponse = unknown;
-
-export interface PostPayoutsByPayoutIdFailRequest {
-  path: {
-    payoutId: string;
+    operationId: string;
   };
   body?: {
     reason?: string;
   };
 }
 
-export type PostPayoutsByPayoutIdFailResponse = unknown;
+export type PostAdminBulkOperationsByOperationIdRetryResponse = unknown;
 
-export interface PostWebhooksStripeRequest {
-  headers: {
-    "Stripe-Signature": string;
-  };
-  body: Record<string, unknown>;
-}
-
-export type PostWebhooksStripeResponse = unknown;
-
-export interface PostWebhooksPaynowRequest {
-  body: Record<string, string>;
-}
-
-export type PostWebhooksPaynowResponse = unknown;
-
-export interface GetAdminDeletionBatchesRequest {
-  query?: {
-    status?: "in_progress" | "completed" | "failed";
-    rootResourceType?: "user" | "profile" | "attraction" | "tour" | "destination" | "review";
-    actorId?: string;
-    from?: string;
-    to?: string;
-    page?: number;
-    limit?: number;
-  };
-}
-
-export type GetAdminDeletionBatchesResponse = unknown;
-
-export interface GetAdminDeletionBatchesByBatchIdRequest {
+export interface PostAdminBulkOperationsByOperationIdCancelRequest {
   path: {
-    batchId: string;
+    operationId: string;
+  };
+  body?: {
+    reason?: string;
   };
 }
 
-export type GetAdminDeletionBatchesByBatchIdResponse = unknown;
+export type PostAdminBulkOperationsByOperationIdCancelResponse = unknown;
 
-export interface GetAdminNotificationOutboxRequest {
+export interface GetAdminApprovalsRequest {
   query?: {
-    status?: "pending" | "processing" | "sent" | "failed" | "skipped";
-    type?: string;
-    channel?: "email" | "sms" | "whatsapp";
-    recipient?: string;
-    template?: string;
-    booking?: string;
-    user?: string;
-    from?: string;
-    to?: string;
-    page?: number;
-    limit?: number;
-  };
-}
-
-export type GetAdminNotificationOutboxResponse = unknown;
-
-export interface GetAdminNotificationOutboxByNotificationIdRequest {
-  path: {
-    notificationId: string;
-  };
-}
-
-export type GetAdminNotificationOutboxByNotificationIdResponse = unknown;
-
-export interface GetAdminWebhooksRequest {
-  query?: {
-    provider?: "stripe" | "paynow";
-    status?: "processing" | "processed" | "failed" | "ignored";
-    type?: string;
-    eventId?: string;
-    payment?: string;
-    from?: string;
-    to?: string;
-    page?: number;
-    limit?: number;
-  };
-}
-
-export type GetAdminWebhooksResponse = unknown;
-
-export interface GetAdminWebhooksByWebhookEventIdRequest {
-  path: {
-    webhookEventId: string;
-  };
-}
-
-export type GetAdminWebhooksByWebhookEventIdResponse = unknown;
-
-export interface GetAdminJobsRequest {
-  query?: {
-    status?: "healthy" | "degraded" | "stale" | "running" | "never_run";
-  };
-}
-
-export type GetAdminJobsResponse = unknown;
-
-export interface GetAdminJobsByNameRequest {
-  path: {
-    name: string;
-  };
-}
-
-export type GetAdminJobsByNameResponse = unknown;
-
-export interface GetAdminSupportTicketsRequest {
-  query?: {
-    status?: "new" | "open" | "pending" | "resolved" | "closed";
-    priority?: "low" | "normal" | "high" | "urgent";
-    source?: "contact" | "booking_inquiry" | "email" | "admin" | "other";
-    assignee?: string;
-    user?: string;
-    booking?: string;
-    email?: string;
-    from?: string;
-    to?: string;
-    page?: number;
-    limit?: number;
-  };
-}
-
-export type GetAdminSupportTicketsResponse = unknown;
-
-export interface GetAdminSupportTicketsByTicketIdRequest {
-  path: {
-    ticketId: string;
-  };
-  query?: {
-    messagesPage?: number;
-    messagesLimit?: number;
-  };
-}
-
-export type GetAdminSupportTicketsByTicketIdResponse = unknown;
-
-export interface PatchAdminSupportTicketsByTicketIdRequest {
-  path: {
-    ticketId: string;
-  };
-  body: {
-    status?: "new" | "open" | "pending" | "resolved" | "closed";
-    expectedStatus?: "new" | "open" | "pending" | "resolved" | "closed";
-    priority?: "low" | "normal" | "high" | "urgent";
-    assigneeId?: string | null;
-  };
-}
-
-export type PatchAdminSupportTicketsByTicketIdResponse = unknown;
-
-export interface GetAdminAnalyticsRevenueRequest {
-  query?: {
-    from?: string;
-    to?: string;
-    granularity?: "day" | "week" | "month";
-    currency?: "USD" | "ZiG";
-  };
-}
-
-export type GetAdminAnalyticsRevenueResponse = unknown;
-
-export interface GetAdminAnalyticsTopToursRequest {
-  query?: {
-    from?: string;
-    to?: string;
-    currency?: "USD" | "ZiG";
-    limit?: number;
-  };
-}
-
-export type GetAdminAnalyticsTopToursResponse = unknown;
-
-export interface GetAdminAnalyticsTopDestinationsRequest {
-  query?: {
-    from?: string;
-    to?: string;
-    currency?: "USD" | "ZiG";
-    limit?: number;
-  };
-}
-
-export type GetAdminAnalyticsTopDestinationsResponse = unknown;
-
-export interface GetAdminAnalyticsConversionRequest {
-  query?: {
-    from?: string;
-    to?: string;
-  };
-}
-
-export type GetAdminAnalyticsConversionResponse = unknown;
-
-export interface GetAdminAnalyticsCancellationsRequest {
-  query?: {
-    from?: string;
-    to?: string;
-    currency?: "USD" | "ZiG";
-  };
-}
-
-export type GetAdminAnalyticsCancellationsResponse = unknown;
-
-export interface GetAdminAnalyticsGuideEarningsRequest {
-  query?: {
-    from?: string;
-    to?: string;
-    currency?: "USD" | "ZiG";
-    limit?: number;
-  };
-}
-
-export type GetAdminAnalyticsGuideEarningsResponse = unknown;
-
-export type GetNotificationsPreferencesResponse = {
     status?: string;
-    preferences?: Schema.NotificationPreferences;
+    action?: string;
+    operation?: string;
   };
-
-export interface PatchNotificationsPreferencesRequest {
-  body: Schema.NotificationPreferences;
 }
 
-export type PatchNotificationsPreferencesResponse = {
+export type GetAdminApprovalsResponse = unknown;
+
+export interface GetAdminApprovalsByApprovalIdRequest {
+  path: {
+    approvalId: string;
+  };
+}
+
+export type GetAdminApprovalsByApprovalIdResponse = unknown;
+
+export interface PostAdminApprovalsByApprovalIdApproveRequest {
+  path: {
+    approvalId: string;
+  };
+  body?: {
+    reason?: string;
+  };
+}
+
+export type PostAdminApprovalsByApprovalIdApproveResponse = unknown;
+
+export interface PostAdminApprovalsByApprovalIdRejectRequest {
+  path: {
+    approvalId: string;
+  };
+  body?: {
+    reason?: string;
+  };
+}
+
+export type PostAdminApprovalsByApprovalIdRejectResponse = unknown;
+
+export type GetAdminExportsExportersResponse = {
     status?: string;
-    preferences?: Schema.NotificationPreferences;
+    exporters?: Schema.ExportKind[];
   };
 
-export interface GetNotificationsUnsubscribeRequest {
-  query: {
-    token: string;
-  };
-}
-
-export type GetNotificationsUnsubscribeResponse = string;
-
-export type GetAdminPromoCodesResponse = unknown;
-
-export interface PostAdminPromoCodesRequest {
-  body: Schema.PromoCodeInput;
-}
-
-export type PostAdminPromoCodesResponse = unknown;
-
-export interface GetAdminPromoCodesByPromoCodeIdRequest {
-  path: {
-    promoCodeId: string;
-  };
-}
-
-export type GetAdminPromoCodesByPromoCodeIdResponse = unknown;
-
-export interface PatchAdminPromoCodesByPromoCodeIdRequest {
-  path: {
-    promoCodeId: string;
-  };
-  body: Schema.PromoCodeInput;
-}
-
-export type PatchAdminPromoCodesByPromoCodeIdResponse = unknown;
-
-export interface PostAdminPromoCodesByPromoCodeIdDeactivateRequest {
-  path: {
-    promoCodeId: string;
-  };
-}
-
-export type PostAdminPromoCodesByPromoCodeIdDeactivateResponse = unknown;
-
-export type GetAdminGiftCardsResponse = unknown;
-
-export interface PostAdminGiftCardsRequest {
-  body: {
-    code?: string;
-    amountMinor: number;
-    currency: "USD" | "ZiG";
-    recipientName?: string;
-    recipientEmail?: string;
-    purchaserName?: string;
-    purchaserEmail?: string;
-    issuedTo?: string;
-    expiresAt?: string;
-  };
-}
-
-export type PostAdminGiftCardsResponse = unknown;
-
-export interface GetAdminGiftCardsByGiftCardIdRequest {
-  path: {
-    giftCardId: string;
-  };
-}
-
-export type GetAdminGiftCardsByGiftCardIdResponse = unknown;
-
-export interface PatchAdminGiftCardsByGiftCardIdRequest {
-  path: {
-    giftCardId: string;
-  };
-}
-
-export type PatchAdminGiftCardsByGiftCardIdResponse = unknown;
-
-export interface PostAdminGiftCardsByGiftCardIdVoidRequest {
-  path: {
-    giftCardId: string;
-  };
-}
-
-export type PostAdminGiftCardsByGiftCardIdVoidResponse = unknown;
-
-export type GetAdminDepositSchedulesResponse = unknown;
-
-export interface PostAdminDepositSchedulesRequest {
-  body: {
-    booking: string;
-    depositPercentage: number;
-    balanceDueAt?: string;
-  };
-}
-
-export type PostAdminDepositSchedulesResponse = unknown;
-
-export interface GetAdminDepositSchedulesByScheduleIdRequest {
-  path: {
-    scheduleId: string;
-  };
-}
-
-export type GetAdminDepositSchedulesByScheduleIdResponse = unknown;
-
-export interface GetBookingsByBookingIdPaymentScheduleRequest {
-  path: {
-    bookingId: string;
-  };
-}
-
-export type GetBookingsByBookingIdPaymentScheduleResponse = unknown;
-
-export interface PostBookingsByBookingIdPaymentScheduleRequest {
-  path: {
-    bookingId: string;
-  };
-  body: {
-    depositPercentage: number;
-    balanceDueAt?: string;
-  };
-}
-
-export type PostBookingsByBookingIdPaymentScheduleResponse = unknown;
-
-export interface PostBookingsByBookingIdGiftCardsRequest {
-  path: {
-    bookingId: string;
-  };
-  body: {
-    code: string;
-  };
-}
-
-export type PostBookingsByBookingIdGiftCardsResponse = unknown;
-
-export interface PostAdminReconciliationImportsCsvRequest {
-  body: {
-    provider: "stripe" | "paynow";
-    periodStart: string;
-    periodEnd: string;
-    source?: string;
-    file: Blob;
-  };
-}
-
-export type PostAdminReconciliationImportsCsvResponse = unknown;
-
-export interface PostAdminReconciliationImportsRequest {
-  body: Schema.SettlementImport;
-}
-
-export type PostAdminReconciliationImportsResponse = unknown;
-
-export type GetAdminReconciliationReportsResponse = unknown;
-
-export interface GetAdminReconciliationReportsByReportIdRequest {
-  path: {
-    reportId: string;
-  };
-}
-
-export type GetAdminReconciliationReportsByReportIdResponse = unknown;
-
-export type GetAdminReconciliationRunsResponse = unknown;
-
-export interface PostAdminReconciliationRunsRequest {
-  body: {
-    reportId: string;
-    includeUnreportedLocal?: boolean;
-  };
-}
-
-export type PostAdminReconciliationRunsResponse = unknown;
-
-export interface GetAdminReconciliationRunsByRunIdRequest {
-  path: {
-    runId: string;
-  };
-}
-
-export type GetAdminReconciliationRunsByRunIdResponse = unknown;
-
-export type GetAdminReconciliationExceptionsResponse = unknown;
-
-export interface GetAdminReconciliationExceptionsByExceptionIdRequest {
-  path: {
-    exceptionId: string;
-  };
-}
-
-export type GetAdminReconciliationExceptionsByExceptionIdResponse = unknown;
-
-export interface PostAdminReconciliationExceptionsByExceptionIdResolveRequest {
-  path: {
-    exceptionId: string;
-  };
-  body: {
-    resolution: string;
-  };
-}
-
-export type PostAdminReconciliationExceptionsByExceptionIdResolveResponse = unknown;
-
-export type GetAdminInvoicesResponse = unknown;
-
-export interface PostAdminInvoicesRequest {
-  body: {
-    bookingId: string;
-    dueAt?: string;
-  };
-}
-
-export type PostAdminInvoicesResponse = unknown;
-
-export interface GetAdminInvoicesByInvoiceIdRequest {
-  path: {
-    invoiceId: string;
-  };
-}
-
-export type GetAdminInvoicesByInvoiceIdResponse = unknown;
-
-export interface PostAdminInvoicesByInvoiceIdVoidRequest {
-  path: {
-    invoiceId: string;
-  };
-}
-
-export type PostAdminInvoicesByInvoiceIdVoidResponse = unknown;
-
-export interface PostAdminInvoicesByInvoiceIdCreditNotesRequest {
-  path: {
-    invoiceId: string;
-  };
-  body: {
-    amountMinor: number;
-    reason: string;
-  };
-}
-
-export type PostAdminInvoicesByInvoiceIdCreditNotesResponse = unknown;
-
-export interface GetAdminAccountingIntegrityRequest {
+export interface GetAdminExportsRequest {
   query?: {
-    currency?: "USD" | "ZiG";
+    status?: string;
+    kind?: string;
+    page?: number;
     limit?: number;
   };
 }
 
-export type GetAdminAccountingIntegrityResponse = unknown;
+export type GetAdminExportsResponse = unknown;
 
-export type GetAdminAccountingExportersResponse = unknown;
-
-export type GetAdminAccountingExportsResponse = unknown;
-
-export interface PostAdminAccountingExportsRequest {
+export interface PostAdminExportsRequest {
   body: {
-    kind: "accounting.ledger" | "accounting.invoices" | "accounting.credit-notes";
+    kind: string;
     format?: "csv" | "jsonl";
     filters?: Record<string, unknown>;
   };
 }
 
-export type PostAdminAccountingExportsResponse = unknown;
+export type PostAdminExportsResponse = unknown;
 
-export interface GetAdminAccountingExportsByExportIdRequest {
+export interface GetAdminExportsByExportIdRequest {
   path: {
     exportId: string;
   };
 }
 
-export type GetAdminAccountingExportsByExportIdResponse = unknown;
+export type GetAdminExportsByExportIdResponse = unknown;
 
-export interface GetAdminAccountingExportsByExportIdDownloadRequest {
+export interface GetAdminExportsByExportIdDownloadRequest {
   path: {
     exportId: string;
   };
 }
 
-export type GetAdminAccountingExportsByExportIdDownloadResponse = unknown;
+export type GetAdminExportsByExportIdDownloadResponse = string;
+
+export interface PostAdminNotificationOutboxByNotificationIdRetryRequest {
+  path: {
+    notificationId: string;
+  };
+  body?: {
+    reason?: string;
+  };
+}
+
+export type PostAdminNotificationOutboxByNotificationIdRetryResponse = unknown;
+
+export interface PostAdminSupportTicketsByTicketIdReplyRequest {
+  path: {
+    ticketId: string;
+  };
+  body: {
+    subject?: string;
+    body: string;
+  };
+}
+
+export type PostAdminSupportTicketsByTicketIdReplyResponse = unknown;
+
+export interface PostAdminWebhooksByWebhookEventIdReplayRequest {
+  path: {
+    webhookEventId: string;
+  };
+  body?: {
+    reason?: string;
+  };
+}
+
+export type PostAdminWebhooksByWebhookEventIdReplayResponse = unknown;
+
+export interface PostAdminDeletionBatchesByBatchIdRestoreRequest {
+  path: {
+    batchId: string;
+  };
+  body?: {
+    reason?: string;
+  };
+}
+
+export type PostAdminDeletionBatchesByBatchIdRestoreResponse = unknown;
+
+export interface PostAdminDeletionBatchesByBatchIdPurgeRequest {
+  path: {
+    batchId: string;
+  };
+  body?: {
+    reason?: string;
+  };
+}
+
+export type PostAdminDeletionBatchesByBatchIdPurgeResponse = unknown;
+
+export interface GetAdminMediaRequest {
+  query?: {
+    folder?: string;
+    tag?: string;
+    status?: "active" | "orphaned" | "deleted";
+    search?: string;
+    page?: number;
+    limit?: number;
+  };
+}
+
+export type GetAdminMediaResponse = unknown;
+
+export interface PostAdminMediaRequest {
+  body: {
+    file: Blob;
+    altText?: string;
+    /** JSON array of tag strings */
+    tags?: string;
+  };
+}
+
+export type PostAdminMediaResponse = unknown;
+
+export interface PostAdminMediaCleanupRequest {
+  body?: {
+    dryRun?: boolean;
+  };
+}
+
+export type PostAdminMediaCleanupResponse = unknown;
+
+export interface GetAdminMediaByAssetIdRequest {
+  path: {
+    assetId: string;
+  };
+}
+
+export type GetAdminMediaByAssetIdResponse = unknown;
+
+export interface PatchAdminMediaByAssetIdRequest {
+  path: {
+    assetId: string;
+  };
+  body?: {
+    altText?: string;
+    tags?: string[];
+  };
+}
+
+export type PatchAdminMediaByAssetIdResponse = unknown;
+
+export interface DeleteAdminMediaByAssetIdRequest {
+  path: {
+    assetId: string;
+  };
+}
+
+export type DeleteAdminMediaByAssetIdResponse = unknown;
+
+export interface PostAdminMediaByAssetIdAttachRequest {
+  path: {
+    assetId: string;
+  };
+  body: {
+    resourceType: "tour" | "attraction" | "destination" | "profile";
+    resourceId: string;
+    field: "mainImage" | "images" | "cover" | "photo";
+  };
+}
+
+export type PostAdminMediaByAssetIdAttachResponse = unknown;
+
+export interface DeleteAdminMediaByAssetIdReferencesByReferenceIdRequest {
+  path: {
+    assetId: string;
+    referenceId: string;
+  };
+}
+
+export type DeleteAdminMediaByAssetIdReferencesByReferenceIdResponse = unknown;
+
+export type GetAdminNotificationTemplatesResponse = unknown;
+
+export interface PostAdminNotificationTemplatesRequest {
+  body: {
+    key: string;
+    channel: "email" | "sms" | "whatsapp";
+    locale?: string;
+    subject?: string;
+    text: string;
+    html?: string;
+    variables?: string[];
+  };
+}
+
+export type PostAdminNotificationTemplatesResponse = unknown;
+
+export interface GetAdminNotificationTemplatesByTemplateIdRequest {
+  path: {
+    templateId: string;
+  };
+}
+
+export type GetAdminNotificationTemplatesByTemplateIdResponse = unknown;
+
+export interface PatchAdminNotificationTemplatesByTemplateIdRequest {
+  path: {
+    templateId: string;
+  };
+  body?: {
+    subject?: string;
+    text?: string;
+    html?: string;
+    variables?: string[];
+  };
+}
+
+export type PatchAdminNotificationTemplatesByTemplateIdResponse = unknown;
+
+export interface PostAdminNotificationTemplatesByTemplateIdPublishRequest {
+  path: {
+    templateId: string;
+  };
+}
+
+export type PostAdminNotificationTemplatesByTemplateIdPublishResponse = unknown;
+
+export interface PostAdminNotificationTemplatesByTemplateIdArchiveRequest {
+  path: {
+    templateId: string;
+  };
+}
+
+export type PostAdminNotificationTemplatesByTemplateIdArchiveResponse = unknown;
+
+export interface PostAdminNotificationTemplatesByTemplateIdPreviewRequest {
+  path: {
+    templateId: string;
+  };
+  body?: {
+    payload?: Record<string, unknown>;
+  };
+}
+
+export type PostAdminNotificationTemplatesByTemplateIdPreviewResponse = unknown;
+
+export interface PostAdminNotificationTemplatesByTemplateIdResendRequest {
+  path: {
+    templateId: string;
+  };
+  body: {
+    recipient: string;
+    payload?: Record<string, unknown>;
+  };
+}
+
+export type PostAdminNotificationTemplatesByTemplateIdResendResponse = unknown;
+
+export type GetAdminAnnouncementsResponse = unknown;
+
+export interface PostAdminAnnouncementsRequest {
+  body: {
+    title: string;
+    body: string;
+    audience?: {
+      roles?: string[];
+      userIds?: string[];
+    };
+  };
+}
+
+export type PostAdminAnnouncementsResponse = unknown;
+
+export interface GetAdminAnnouncementsByAnnouncementIdRequest {
+  path: {
+    announcementId: string;
+  };
+}
+
+export type GetAdminAnnouncementsByAnnouncementIdResponse = unknown;
+
+export interface PatchAdminAnnouncementsByAnnouncementIdRequest {
+  path: {
+    announcementId: string;
+  };
+}
+
+export type PatchAdminAnnouncementsByAnnouncementIdResponse = unknown;
+
+export interface GetAdminAnnouncementsByAnnouncementIdPreviewRequest {
+  path: {
+    announcementId: string;
+  };
+}
+
+export type GetAdminAnnouncementsByAnnouncementIdPreviewResponse = unknown;
+
+export interface PostAdminAnnouncementsByAnnouncementIdSendRequest {
+  path: {
+    announcementId: string;
+  };
+  body: {
+    confirm: boolean;
+    scheduledAt?: string;
+  };
+}
+
+export type PostAdminAnnouncementsByAnnouncementIdSendResponse = unknown;
+
+export interface PostAdminAnnouncementsByAnnouncementIdCancelRequest {
+  path: {
+    announcementId: string;
+  };
+}
+
+export type PostAdminAnnouncementsByAnnouncementIdCancelResponse = unknown;
+
+export type GetAuthSessionsResponse = {
+    status?: string;
+    sessions?: {
+      id?: string;
+      userAgent?: string | null;
+      ipAddress?: string | null;
+      createdAt?: string;
+      lastUsedAt?: string;
+      expiresAt?: string;
+      current?: boolean;
+    }[];
+  };
+
+export interface DeleteAuthSessionsRequest {
+  query?: {
+    keepCurrent?: boolean;
+  };
+}
+
+export type DeleteAuthSessionsResponse = {
+    status?: string;
+    revoked?: number;
+  };
+
+export interface DeleteAuthSessionsBySessionIdRequest {
+  path: {
+    sessionId: string;
+  };
+}
+
+export type DeleteAuthSessionsBySessionIdResponse = void;
+
+export interface PatchUsersByUserIdRoleRequest {
+  path: {
+    userId: string;
+  };
+  body: {
+    role: "user" | "guide" | "leadGuide" | "admin";
+  };
+}
+
+export type PatchUsersByUserIdRoleResponse = unknown;
+
+export interface PostUsersByUserIdResetPasswordRequest {
+  path: {
+    userId: string;
+  };
+}
+
+export type PostUsersByUserIdResetPasswordResponse = unknown;
+
+export interface GetUsersByUserIdSessionsRequest {
+  path: {
+    userId: string;
+  };
+}
+
+export type GetUsersByUserIdSessionsResponse = unknown;
+
+export interface DeleteUsersByUserIdSessionsRequest {
+  path: {
+    userId: string;
+  };
+}
+
+export type DeleteUsersByUserIdSessionsResponse = unknown;
+
+export interface DeleteUsersByUserIdSessionsBySessionIdRequest {
+  path: {
+    userId: string;
+    sessionId: string;
+  };
+}
+
+export type DeleteUsersByUserIdSessionsBySessionIdResponse = void;
+
+export interface PostReviewsByReviewIdReportRequest {
+  path: {
+    reviewId: string;
+  };
+  body: {
+    reason: "spam" | "abuse" | "off_topic" | "false_information" | "other";
+    details?: string;
+  };
+}
+
+export type PostReviewsByReviewIdReportResponse = unknown;
+
+export interface GetReviewsReportsRequest {
+  query?: {
+    status?: "pending" | "resolved" | "dismissed";
+    reason?: "spam" | "abuse" | "off_topic" | "false_information" | "other";
+    review?: string;
+    reporter?: string;
+    page?: number;
+    limit?: number;
+  };
+}
+
+export type GetReviewsReportsResponse = unknown;
+
+export interface PatchReviewsReportsByReportIdRequest {
+  path: {
+    reportId: string;
+  };
+  body: {
+    status: "resolved" | "dismissed";
+    action?: "hide" | "restore" | "none";
+    resolution?: string;
+  };
+}
+
+export type PatchReviewsReportsByReportIdResponse = unknown;
+
+export interface PatchReviewsByReviewIdStatusRequest {
+  path: {
+    reviewId: string;
+  };
+  body: {
+    status: "published" | "hidden";
+    reason?: string;
+  };
+}
+
+export type PatchReviewsByReviewIdStatusResponse = unknown;
+
+export type GetAdminSummaryResponse = unknown;
+
+export type GetAdminOverviewResponse = {
+    status?: string;
+    overview?: Schema.AdminOverview;
+  };
+
+export interface GetAdminNotificationsRequest {
+  query?: {
+    page?: number;
+    limit?: number;
+  };
+}
+
+export type GetAdminNotificationsResponse = unknown;
+
+export interface PostPayoutAccountsOnboardingRequest {
+  body?: {
+    /** Admin only; onboard another user */
+    user?: string;
+  };
+}
+
+export type PostPayoutAccountsOnboardingResponse = unknown;
+
+export type GetPayoutAccountsMeResponse = unknown;
+
+export interface GetPayoutAccountsRequest {
+  query?: {
+    status?: "pending" | "onboarding" | "active" | "restricted" | "disabled";
+    user?: string;
+    page?: number;
+    limit?: number;
+  };
+}
+
+export type GetPayoutAccountsResponse = unknown;
+
+export interface GetPayoutAccountsByAccountIdRequest {
+  path: {
+    accountId: string;
+  };
+}
+
+export type GetPayoutAccountsByAccountIdResponse = unknown;
+
+export interface PostPayoutAccountsByAccountIdOnboardingLinkRequest {
+  path: {
+    accountId: string;
+  };
+}
+
+export type PostPayoutAccountsByAccountIdOnboardingLinkResponse = unknown;
+
+export interface PostPayoutAccountsByAccountIdSyncRequest {
+  path: {
+    accountId: string;
+  };
+}
+
+export type PostPayoutAccountsByAccountIdSyncResponse = unknown;
+
+export interface GetBookingsRequest {
+  query?: {
+    status?: "pending" | "confirmed" | "completed" | "cancelled" | "no-show";
+    tour?: string;
+    from?: string;
+    to?: string;
+    page?: number;
+    limit?: number;
+  };
+}
+
+export type GetBookingsResponse = unknown;
+
+export interface PostBookingsRequest {
+  headers?: {
+    "Idempotency-Key"?: string;
+  };
+  body: Schema.BookingInput;
+}
+
+export type PostBookingsResponse = {
+    status?: string;
+    booking?: Schema.Booking;
+  };
+
+export interface GetBookingsAvailabilityByTourIdRequest {
+  path: {
+    tourId: string;
+  };
+  query?: {
+    /** Exact YYYY-MM-DD calendar date */
+    date?: string;
+  };
+}
+
+export type GetBookingsAvailabilityByTourIdResponse = unknown;
+
+export interface GetBookingsByBookingIdRequest {
+  path: {
+    bookingId: string;
+  };
+}
+
+export type GetBookingsByBookingIdResponse = unknown;
+
+export interface PostBookingsByBookingIdCancelRequest {
+  path: {
+    bookingId: string;
+  };
+  body?: {
+    reason?: string;
+  };
+}
+
+export type PostBookingsByBookingIdCancelResponse = unknown;
+
+export interface PostBookingsByBookingIdConfirmRequest {
+  path: {
+    bookingId: string;
+  };
+}
+
+export type PostBookingsByBookingIdConfirmResponse = unknown;
+
+export interface PostBookingsByBookingIdCompleteRequest {
+  path: {
+    bookingId: string;
+  };
+}
+
+export type PostBookingsByBookingIdCompleteResponse = unknown;
+
+export interface PostBookingsByBookingIdNoShowRequest {
+  path: {
+    bookingId: string;
+  };
+}
+
+export type PostBookingsByBookingIdNoShowResponse = unknown;
 
 export type GetUsersMeResponse = {
     status?: string;
@@ -2288,10 +1704,305 @@ export interface DeleteReviewsByReviewIdRequest {
 
 export type DeleteReviewsByReviewIdResponse = unknown;
 
-export interface GetBookingsRequest {
+export type GetAdminPromoCodesResponse = unknown;
+
+export interface PostAdminPromoCodesRequest {
+  body: Schema.PromoCodeInput;
+}
+
+export type PostAdminPromoCodesResponse = unknown;
+
+export interface GetAdminPromoCodesByPromoCodeIdRequest {
+  path: {
+    promoCodeId: string;
+  };
+}
+
+export type GetAdminPromoCodesByPromoCodeIdResponse = unknown;
+
+export interface PatchAdminPromoCodesByPromoCodeIdRequest {
+  path: {
+    promoCodeId: string;
+  };
+  body: Schema.PromoCodeInput;
+}
+
+export type PatchAdminPromoCodesByPromoCodeIdResponse = unknown;
+
+export interface PostAdminPromoCodesByPromoCodeIdDeactivateRequest {
+  path: {
+    promoCodeId: string;
+  };
+}
+
+export type PostAdminPromoCodesByPromoCodeIdDeactivateResponse = unknown;
+
+export type GetAdminGiftCardsResponse = unknown;
+
+export interface PostAdminGiftCardsRequest {
+  body: {
+    code?: string;
+    amountMinor: number;
+    currency: "USD" | "ZiG";
+    recipientName?: string;
+    recipientEmail?: string;
+    purchaserName?: string;
+    purchaserEmail?: string;
+    issuedTo?: string;
+    expiresAt?: string;
+  };
+}
+
+export type PostAdminGiftCardsResponse = unknown;
+
+export interface GetAdminGiftCardsByGiftCardIdRequest {
+  path: {
+    giftCardId: string;
+  };
+}
+
+export type GetAdminGiftCardsByGiftCardIdResponse = unknown;
+
+export interface PatchAdminGiftCardsByGiftCardIdRequest {
+  path: {
+    giftCardId: string;
+  };
+}
+
+export type PatchAdminGiftCardsByGiftCardIdResponse = unknown;
+
+export interface PostAdminGiftCardsByGiftCardIdVoidRequest {
+  path: {
+    giftCardId: string;
+  };
+}
+
+export type PostAdminGiftCardsByGiftCardIdVoidResponse = unknown;
+
+export type GetAdminDepositSchedulesResponse = unknown;
+
+export interface PostAdminDepositSchedulesRequest {
+  body: {
+    booking: string;
+    depositPercentage: number;
+    balanceDueAt?: string;
+  };
+}
+
+export type PostAdminDepositSchedulesResponse = unknown;
+
+export interface GetAdminDepositSchedulesByScheduleIdRequest {
+  path: {
+    scheduleId: string;
+  };
+}
+
+export type GetAdminDepositSchedulesByScheduleIdResponse = unknown;
+
+export interface GetBookingsByBookingIdPaymentScheduleRequest {
+  path: {
+    bookingId: string;
+  };
+}
+
+export type GetBookingsByBookingIdPaymentScheduleResponse = unknown;
+
+export interface PostBookingsByBookingIdPaymentScheduleRequest {
+  path: {
+    bookingId: string;
+  };
+  body: {
+    depositPercentage: number;
+    balanceDueAt?: string;
+  };
+}
+
+export type PostBookingsByBookingIdPaymentScheduleResponse = unknown;
+
+export interface PostBookingsByBookingIdGiftCardsRequest {
+  path: {
+    bookingId: string;
+  };
+  body: {
+    code: string;
+  };
+}
+
+export type PostBookingsByBookingIdGiftCardsResponse = unknown;
+
+export interface PostAdminReconciliationImportsCsvRequest {
+  body: {
+    provider: "stripe" | "paynow";
+    periodStart: string;
+    periodEnd: string;
+    source?: string;
+    file: Blob;
+  };
+}
+
+export type PostAdminReconciliationImportsCsvResponse = unknown;
+
+export interface PostAdminReconciliationImportsRequest {
+  body: Schema.SettlementImport;
+}
+
+export type PostAdminReconciliationImportsResponse = unknown;
+
+export type GetAdminReconciliationReportsResponse = unknown;
+
+export interface GetAdminReconciliationReportsByReportIdRequest {
+  path: {
+    reportId: string;
+  };
+}
+
+export type GetAdminReconciliationReportsByReportIdResponse = unknown;
+
+export type GetAdminReconciliationRunsResponse = unknown;
+
+export interface PostAdminReconciliationRunsRequest {
+  body: {
+    reportId: string;
+    includeUnreportedLocal?: boolean;
+  };
+}
+
+export type PostAdminReconciliationRunsResponse = unknown;
+
+export interface GetAdminReconciliationRunsByRunIdRequest {
+  path: {
+    runId: string;
+  };
+}
+
+export type GetAdminReconciliationRunsByRunIdResponse = unknown;
+
+export type GetAdminReconciliationExceptionsResponse = unknown;
+
+export interface GetAdminReconciliationExceptionsByExceptionIdRequest {
+  path: {
+    exceptionId: string;
+  };
+}
+
+export type GetAdminReconciliationExceptionsByExceptionIdResponse = unknown;
+
+export interface PostAdminReconciliationExceptionsByExceptionIdResolveRequest {
+  path: {
+    exceptionId: string;
+  };
+  body: {
+    resolution: string;
+  };
+}
+
+export type PostAdminReconciliationExceptionsByExceptionIdResolveResponse = unknown;
+
+export type GetAdminInvoicesResponse = unknown;
+
+export interface PostAdminInvoicesRequest {
+  body: {
+    bookingId: string;
+    dueAt?: string;
+  };
+}
+
+export type PostAdminInvoicesResponse = unknown;
+
+export interface GetAdminInvoicesByInvoiceIdRequest {
+  path: {
+    invoiceId: string;
+  };
+}
+
+export type GetAdminInvoicesByInvoiceIdResponse = unknown;
+
+export interface PostAdminInvoicesByInvoiceIdVoidRequest {
+  path: {
+    invoiceId: string;
+  };
+}
+
+export type PostAdminInvoicesByInvoiceIdVoidResponse = unknown;
+
+export interface PostAdminInvoicesByInvoiceIdCreditNotesRequest {
+  path: {
+    invoiceId: string;
+  };
+  body: {
+    amountMinor: number;
+    reason: string;
+  };
+}
+
+export type PostAdminInvoicesByInvoiceIdCreditNotesResponse = unknown;
+
+export interface GetAdminAccountingIntegrityRequest {
   query?: {
-    status?: "pending" | "confirmed" | "completed" | "cancelled" | "no-show";
-    tour?: string;
+    currency?: "USD" | "ZiG";
+    limit?: number;
+  };
+}
+
+export type GetAdminAccountingIntegrityResponse = unknown;
+
+export type GetAdminAccountingExportersResponse = unknown;
+
+export type GetAdminAccountingExportsResponse = unknown;
+
+export interface PostAdminAccountingExportsRequest {
+  body: {
+    kind: "accounting.ledger" | "accounting.invoices" | "accounting.credit-notes";
+    format?: "csv" | "jsonl";
+    filters?: Record<string, unknown>;
+  };
+}
+
+export type PostAdminAccountingExportsResponse = unknown;
+
+export interface GetAdminAccountingExportsByExportIdRequest {
+  path: {
+    exportId: string;
+  };
+}
+
+export type GetAdminAccountingExportsByExportIdResponse = unknown;
+
+export interface GetAdminAccountingExportsByExportIdDownloadRequest {
+  path: {
+    exportId: string;
+  };
+}
+
+export type GetAdminAccountingExportsByExportIdDownloadResponse = unknown;
+
+export type GetNotificationsPreferencesResponse = {
+    status?: string;
+    preferences?: Schema.NotificationPreferences;
+  };
+
+export interface PatchNotificationsPreferencesRequest {
+  body: Schema.NotificationPreferences;
+}
+
+export type PatchNotificationsPreferencesResponse = {
+    status?: string;
+    preferences?: Schema.NotificationPreferences;
+  };
+
+export interface GetNotificationsUnsubscribeRequest {
+  query: {
+    token: string;
+  };
+}
+
+export type GetNotificationsUnsubscribeResponse = string;
+
+export interface GetAdminDeletionBatchesRequest {
+  query?: {
+    status?: "in_progress" | "completed" | "failed";
+    rootResourceType?: "user" | "profile" | "attraction" | "tour" | "destination" | "review";
+    actorId?: string;
     from?: string;
     to?: string;
     page?: number;
@@ -2299,761 +2010,968 @@ export interface GetBookingsRequest {
   };
 }
 
-export type GetBookingsResponse = unknown;
+export type GetAdminDeletionBatchesResponse = unknown;
 
-export interface PostBookingsRequest {
-  headers?: {
-    "Idempotency-Key"?: string;
+export interface GetAdminDeletionBatchesByBatchIdRequest {
+  path: {
+    batchId: string;
   };
-  body: Schema.BookingInput;
 }
 
-export type PostBookingsResponse = {
-    status?: string;
-    booking?: Schema.Booking;
-  };
+export type GetAdminDeletionBatchesByBatchIdResponse = unknown;
 
-export interface GetBookingsAvailabilityByTourIdRequest {
-  path: {
-    tourId: string;
-  };
+export interface GetAdminNotificationOutboxRequest {
   query?: {
-    /** Exact YYYY-MM-DD calendar date */
-    date?: string;
-  };
-}
-
-export type GetBookingsAvailabilityByTourIdResponse = unknown;
-
-export interface GetBookingsByBookingIdRequest {
-  path: {
-    bookingId: string;
-  };
-}
-
-export type GetBookingsByBookingIdResponse = unknown;
-
-export interface PostBookingsByBookingIdCancelRequest {
-  path: {
-    bookingId: string;
-  };
-  body?: {
-    reason?: string;
-  };
-}
-
-export type PostBookingsByBookingIdCancelResponse = unknown;
-
-export interface PostBookingsByBookingIdConfirmRequest {
-  path: {
-    bookingId: string;
-  };
-}
-
-export type PostBookingsByBookingIdConfirmResponse = unknown;
-
-export interface PostBookingsByBookingIdCompleteRequest {
-  path: {
-    bookingId: string;
-  };
-}
-
-export type PostBookingsByBookingIdCompleteResponse = unknown;
-
-export interface PostBookingsByBookingIdNoShowRequest {
-  path: {
-    bookingId: string;
-  };
-}
-
-export type PostBookingsByBookingIdNoShowResponse = unknown;
-
-export type GetAuthSessionsResponse = {
-    status?: string;
-    sessions?: {
-      id?: string;
-      userAgent?: string | null;
-      ipAddress?: string | null;
-      createdAt?: string;
-      lastUsedAt?: string;
-      expiresAt?: string;
-      current?: boolean;
-    }[];
-  };
-
-export interface DeleteAuthSessionsRequest {
-  query?: {
-    keepCurrent?: boolean;
-  };
-}
-
-export type DeleteAuthSessionsResponse = {
-    status?: string;
-    revoked?: number;
-  };
-
-export interface DeleteAuthSessionsBySessionIdRequest {
-  path: {
-    sessionId: string;
-  };
-}
-
-export type DeleteAuthSessionsBySessionIdResponse = void;
-
-export interface PatchUsersByUserIdRoleRequest {
-  path: {
-    userId: string;
-  };
-  body: {
-    role: "user" | "guide" | "leadGuide" | "admin";
-  };
-}
-
-export type PatchUsersByUserIdRoleResponse = unknown;
-
-export interface PostUsersByUserIdResetPasswordRequest {
-  path: {
-    userId: string;
-  };
-}
-
-export type PostUsersByUserIdResetPasswordResponse = unknown;
-
-export interface GetUsersByUserIdSessionsRequest {
-  path: {
-    userId: string;
-  };
-}
-
-export type GetUsersByUserIdSessionsResponse = unknown;
-
-export interface DeleteUsersByUserIdSessionsRequest {
-  path: {
-    userId: string;
-  };
-}
-
-export type DeleteUsersByUserIdSessionsResponse = unknown;
-
-export interface DeleteUsersByUserIdSessionsBySessionIdRequest {
-  path: {
-    userId: string;
-    sessionId: string;
-  };
-}
-
-export type DeleteUsersByUserIdSessionsBySessionIdResponse = void;
-
-export interface PostReviewsByReviewIdReportRequest {
-  path: {
-    reviewId: string;
-  };
-  body: {
-    reason: "spam" | "abuse" | "off_topic" | "false_information" | "other";
-    details?: string;
-  };
-}
-
-export type PostReviewsByReviewIdReportResponse = unknown;
-
-export interface GetReviewsReportsRequest {
-  query?: {
-    status?: "pending" | "resolved" | "dismissed";
-    reason?: "spam" | "abuse" | "off_topic" | "false_information" | "other";
-    review?: string;
-    reporter?: string;
-    page?: number;
-    limit?: number;
-  };
-}
-
-export type GetReviewsReportsResponse = unknown;
-
-export interface PatchReviewsReportsByReportIdRequest {
-  path: {
-    reportId: string;
-  };
-  body: {
-    status: "resolved" | "dismissed";
-    action?: "hide" | "restore" | "none";
-    resolution?: string;
-  };
-}
-
-export type PatchReviewsReportsByReportIdResponse = unknown;
-
-export interface PatchReviewsByReviewIdStatusRequest {
-  path: {
-    reviewId: string;
-  };
-  body: {
-    status: "published" | "hidden";
-    reason?: string;
-  };
-}
-
-export type PatchReviewsByReviewIdStatusResponse = unknown;
-
-export type GetAdminSummaryResponse = unknown;
-
-export type GetAdminOverviewResponse = {
-    status?: string;
-    overview?: Schema.AdminOverview;
-  };
-
-export interface GetAdminNotificationsRequest {
-  query?: {
-    page?: number;
-    limit?: number;
-  };
-}
-
-export type GetAdminNotificationsResponse = unknown;
-
-export interface PostPayoutAccountsOnboardingRequest {
-  body?: {
-    /** Admin only; onboard another user */
+    status?: "pending" | "processing" | "sent" | "failed" | "skipped";
+    type?: string;
+    channel?: "email" | "sms" | "whatsapp";
+    recipient?: string;
+    template?: string;
+    booking?: string;
     user?: string;
-  };
-}
-
-export type PostPayoutAccountsOnboardingResponse = unknown;
-
-export type GetPayoutAccountsMeResponse = unknown;
-
-export interface GetPayoutAccountsRequest {
-  query?: {
-    status?: "pending" | "onboarding" | "active" | "restricted" | "disabled";
-    user?: string;
+    from?: string;
+    to?: string;
     page?: number;
     limit?: number;
   };
 }
 
-export type GetPayoutAccountsResponse = unknown;
+export type GetAdminNotificationOutboxResponse = unknown;
 
-export interface GetPayoutAccountsByAccountIdRequest {
-  path: {
-    accountId: string;
-  };
-}
-
-export type GetPayoutAccountsByAccountIdResponse = unknown;
-
-export interface PostPayoutAccountsByAccountIdOnboardingLinkRequest {
-  path: {
-    accountId: string;
-  };
-}
-
-export type PostPayoutAccountsByAccountIdOnboardingLinkResponse = unknown;
-
-export interface PostPayoutAccountsByAccountIdSyncRequest {
-  path: {
-    accountId: string;
-  };
-}
-
-export type PostPayoutAccountsByAccountIdSyncResponse = unknown;
-
-export interface PostAdminNotificationOutboxByNotificationIdRetryRequest {
+export interface GetAdminNotificationOutboxByNotificationIdRequest {
   path: {
     notificationId: string;
   };
-  body?: {
-    reason?: string;
+}
+
+export type GetAdminNotificationOutboxByNotificationIdResponse = unknown;
+
+export interface GetAdminWebhooksRequest {
+  query?: {
+    provider?: "stripe" | "paynow";
+    status?: "processing" | "processed" | "failed" | "ignored";
+    type?: string;
+    eventId?: string;
+    payment?: string;
+    from?: string;
+    to?: string;
+    page?: number;
+    limit?: number;
   };
 }
 
-export type PostAdminNotificationOutboxByNotificationIdRetryResponse = unknown;
+export type GetAdminWebhooksResponse = unknown;
 
-export interface PostAdminSupportTicketsByTicketIdReplyRequest {
+export interface GetAdminWebhooksByWebhookEventIdRequest {
+  path: {
+    webhookEventId: string;
+  };
+}
+
+export type GetAdminWebhooksByWebhookEventIdResponse = unknown;
+
+export interface GetAdminJobsRequest {
+  query?: {
+    status?: "healthy" | "degraded" | "stale" | "running" | "never_run";
+  };
+}
+
+export type GetAdminJobsResponse = unknown;
+
+export interface GetAdminJobsByNameRequest {
+  path: {
+    name: string;
+  };
+}
+
+export type GetAdminJobsByNameResponse = unknown;
+
+export interface GetAdminSupportTicketsRequest {
+  query?: {
+    status?: "new" | "open" | "pending" | "resolved" | "closed";
+    priority?: "low" | "normal" | "high" | "urgent";
+    source?: "contact" | "booking_inquiry" | "email" | "admin" | "other";
+    assignee?: string;
+    user?: string;
+    booking?: string;
+    email?: string;
+    from?: string;
+    to?: string;
+    page?: number;
+    limit?: number;
+  };
+}
+
+export type GetAdminSupportTicketsResponse = unknown;
+
+export interface GetAdminSupportTicketsByTicketIdRequest {
+  path: {
+    ticketId: string;
+  };
+  query?: {
+    messagesPage?: number;
+    messagesLimit?: number;
+  };
+}
+
+export type GetAdminSupportTicketsByTicketIdResponse = unknown;
+
+export interface PatchAdminSupportTicketsByTicketIdRequest {
   path: {
     ticketId: string;
   };
   body: {
-    subject?: string;
-    body: string;
+    status?: "new" | "open" | "pending" | "resolved" | "closed";
+    expectedStatus?: "new" | "open" | "pending" | "resolved" | "closed";
+    priority?: "low" | "normal" | "high" | "urgent";
+    assigneeId?: string | null;
   };
 }
 
-export type PostAdminSupportTicketsByTicketIdReplyResponse = unknown;
+export type PatchAdminSupportTicketsByTicketIdResponse = unknown;
 
-export interface PostAdminWebhooksByWebhookEventIdReplayRequest {
-  path: {
-    webhookEventId: string;
-  };
-  body?: {
-    reason?: string;
-  };
-}
-
-export type PostAdminWebhooksByWebhookEventIdReplayResponse = unknown;
-
-export interface PostAdminDeletionBatchesByBatchIdRestoreRequest {
-  path: {
-    batchId: string;
-  };
-  body?: {
-    reason?: string;
-  };
-}
-
-export type PostAdminDeletionBatchesByBatchIdRestoreResponse = unknown;
-
-export interface PostAdminDeletionBatchesByBatchIdPurgeRequest {
-  path: {
-    batchId: string;
-  };
-  body?: {
-    reason?: string;
-  };
-}
-
-export type PostAdminDeletionBatchesByBatchIdPurgeResponse = unknown;
-
-export interface GetAdminMediaRequest {
+export interface GetAdminAnalyticsRevenueRequest {
   query?: {
-    folder?: string;
-    tag?: string;
-    status?: "active" | "orphaned" | "deleted";
-    search?: string;
+    from?: string;
+    to?: string;
+    granularity?: "day" | "week" | "month";
+    currency?: "USD" | "ZiG";
+  };
+}
+
+export type GetAdminAnalyticsRevenueResponse = unknown;
+
+export interface GetAdminAnalyticsTopToursRequest {
+  query?: {
+    from?: string;
+    to?: string;
+    currency?: "USD" | "ZiG";
+    limit?: number;
+  };
+}
+
+export type GetAdminAnalyticsTopToursResponse = unknown;
+
+export interface GetAdminAnalyticsTopDestinationsRequest {
+  query?: {
+    from?: string;
+    to?: string;
+    currency?: "USD" | "ZiG";
+    limit?: number;
+  };
+}
+
+export type GetAdminAnalyticsTopDestinationsResponse = unknown;
+
+export interface GetAdminAnalyticsConversionRequest {
+  query?: {
+    from?: string;
+    to?: string;
+  };
+}
+
+export type GetAdminAnalyticsConversionResponse = unknown;
+
+export interface GetAdminAnalyticsCancellationsRequest {
+  query?: {
+    from?: string;
+    to?: string;
+    currency?: "USD" | "ZiG";
+  };
+}
+
+export type GetAdminAnalyticsCancellationsResponse = unknown;
+
+export interface GetAdminAnalyticsGuideEarningsRequest {
+  query?: {
+    from?: string;
+    to?: string;
+    currency?: "USD" | "ZiG";
+    limit?: number;
+  };
+}
+
+export type GetAdminAnalyticsGuideEarningsResponse = unknown;
+
+export interface GetPaymentsRequest {
+  query?: {
+    status?: "requires_payment" | "requires_action" | "processing" | "requires_capture" | "requires_reconciliation" | "succeeded" | "failed" | "cancelled" | "partially_refunded" | "refunded";
+    provider?: "stripe" | "paynow";
+    booking?: string;
+    from?: string;
+    to?: string;
     page?: number;
     limit?: number;
   };
 }
 
-export type GetAdminMediaResponse = unknown;
+export type GetPaymentsResponse = unknown;
 
-export interface PostAdminMediaRequest {
-  body: {
-    file: Blob;
-    altText?: string;
-    /** JSON array of tag strings */
-    tags?: string;
+export interface PostPaymentsRequest {
+  headers?: {
+    "Idempotency-Key"?: string;
+  };
+  body: Schema.PaymentInput;
+}
+
+export type PostPaymentsResponse = {
+    status?: string;
+    payment?: Schema.Payment;
+    clientSecret?: string | null;
+  };
+
+export interface GetPaymentsLedgerRequest {
+  query?: {
+    type?: "charge" | "refund" | "payout" | "adjustment";
+    currency?: "USD" | "ZiG";
+    direction?: "in" | "out";
+    from?: string;
+    to?: string;
+    page?: number;
+    limit?: number;
   };
 }
 
-export type PostAdminMediaResponse = unknown;
+export type GetPaymentsLedgerResponse = {
+    status?: string;
+    ledger?: {
+      results?: Schema.LedgerEntry[];
+      page?: number;
+      limit?: number;
+      totalPages?: number;
+      totalResults?: number;
+    } & {
+      totals?: Schema.LedgerTotals[];
+    };
+  };
 
-export interface PostAdminMediaCleanupRequest {
+export interface GetPaymentsByPaymentIdRequest {
+  path: {
+    paymentId: string;
+  };
+}
+
+export type GetPaymentsByPaymentIdResponse = unknown;
+
+export interface PostPaymentsByPaymentIdSyncRequest {
+  path: {
+    paymentId: string;
+  };
+}
+
+export type PostPaymentsByPaymentIdSyncResponse = unknown;
+
+export interface PostPaymentsByPaymentIdCancelRequest {
+  path: {
+    paymentId: string;
+  };
+}
+
+export type PostPaymentsByPaymentIdCancelResponse = unknown;
+
+export interface PostPaymentsByPaymentIdCaptureRequest {
+  path: {
+    paymentId: string;
+  };
+}
+
+export type PostPaymentsByPaymentIdCaptureResponse = unknown;
+
+export interface PostPaymentsByPaymentIdRefundRequest {
+  path: {
+    paymentId: string;
+  };
+  body?: Schema.RefundInput;
+}
+
+export type PostPaymentsByPaymentIdRefundResponse = {
+    status?: string;
+    refund?: Schema.Refund;
+  };
+
+export interface GetPaymentsByPaymentIdRefundsRequest {
+  path: {
+    paymentId: string;
+  };
+  query?: {
+    status?: "pending" | "requires_reconciliation" | "succeeded" | "failed";
+    page?: number;
+    limit?: number;
+  };
+}
+
+export type GetPaymentsByPaymentIdRefundsResponse = unknown;
+
+export interface PostPaymentsByPaymentIdRefundsRequest {
+  path: {
+    paymentId: string;
+  };
+}
+
+export type PostPaymentsByPaymentIdRefundsResponse = unknown;
+
+export interface PostRefundsByRefundIdCompleteRequest {
+  path: {
+    refundId: string;
+  };
+  body: {
+    /** Bank or payment-provider reference proving the refund was paid */
+    evidenceReference: string;
+  };
+}
+
+export type PostRefundsByRefundIdCompleteResponse = unknown;
+
+export interface GetPayoutsRequest {
+  query?: {
+    status?: "pending" | "processing" | "paid" | "partially_reversed" | "failed";
+    provider?: "stripe_connect" | "paynow" | "manual";
+    currency?: "USD" | "ZiG";
+    page?: number;
+    limit?: number;
+  };
+}
+
+export type GetPayoutsResponse = unknown;
+
+export interface PostPayoutsRequest {
+  headers?: {
+    "Idempotency-Key"?: string;
+  };
+  body: Schema.PayoutInput;
+}
+
+export type PostPayoutsResponse = {
+    status?: string;
+    payout?: Schema.Payout;
+  };
+
+export interface GetPayoutsByPayoutIdRequest {
+  path: {
+    payoutId: string;
+  };
+}
+
+export type GetPayoutsByPayoutIdResponse = unknown;
+
+export interface PostPayoutsByPayoutIdMarkPaidRequest {
+  path: {
+    payoutId: string;
+  };
   body?: {
-    dryRun?: boolean;
+    reference?: string;
   };
 }
 
-export type PostAdminMediaCleanupResponse = unknown;
+export type PostPayoutsByPayoutIdMarkPaidResponse = unknown;
 
-export interface GetAdminMediaByAssetIdRequest {
+export interface PostPayoutsByPayoutIdFailRequest {
   path: {
-    assetId: string;
-  };
-}
-
-export type GetAdminMediaByAssetIdResponse = unknown;
-
-export interface PatchAdminMediaByAssetIdRequest {
-  path: {
-    assetId: string;
+    payoutId: string;
   };
   body?: {
-    altText?: string;
-    tags?: string[];
+    reason?: string;
   };
 }
 
-export type PatchAdminMediaByAssetIdResponse = unknown;
+export type PostPayoutsByPayoutIdFailResponse = unknown;
 
-export interface DeleteAdminMediaByAssetIdRequest {
-  path: {
-    assetId: string;
+export interface PostWebhooksStripeRequest {
+  headers: {
+    "Stripe-Signature": string;
   };
+  body: Record<string, unknown>;
 }
 
-export type DeleteAdminMediaByAssetIdResponse = unknown;
+export type PostWebhooksStripeResponse = unknown;
 
-export interface PostAdminMediaByAssetIdAttachRequest {
-  path: {
-    assetId: string;
+export interface PostWebhooksPaynowRequest {
+  body: Record<string, string>;
+}
+
+export type PostWebhooksPaynowResponse = unknown;
+
+export type GetGiftCardsProductsResponse = {
+    status?: string;
+    products?: Schema.GiftCardProduct[];
+  };
+
+export interface PostGiftCardsOrdersRequest {
+  headers?: {
+    "Idempotency-Key"?: string;
   };
   body: {
-    resourceType: "tour" | "attraction" | "destination" | "profile";
-    resourceId: string;
-    field: "mainImage" | "images" | "cover" | "photo";
+    productId: string;
+    provider: "stripe" | "paynow";
+    method?: string;
+    phone?: string;
+    purchaserName: string;
+    purchaserEmail: string;
+    recipientName?: string;
+    recipientEmail?: string;
   };
 }
 
-export type PostAdminMediaByAssetIdAttachResponse = unknown;
+export type PostGiftCardsOrdersResponse = {
+    status?: string;
+    replayed?: boolean;
+    order?: Schema.GiftCardOrder;
+    checkout?: Schema.GiftCardCheckout;
+    receiptToken?: string;
+    receiptTokenExpiresAt?: string;
+  };
 
-export interface DeleteAdminMediaByAssetIdReferencesByReferenceIdRequest {
+export interface GetGiftCardsOrdersByOrderIdRequest {
   path: {
-    assetId: string;
-    referenceId: string;
+    orderId: string;
+  };
+  headers: {
+    "X-Gift-Card-Receipt-Token": string;
   };
 }
 
-export type DeleteAdminMediaByAssetIdReferencesByReferenceIdResponse = unknown;
+export type GetGiftCardsOrdersByOrderIdResponse = {
+    status?: string;
+    order?: Schema.GiftCardOrder;
+    giftCard?: Schema.GiftCardClaim;
+  };
 
-export type GetAdminNotificationTemplatesResponse = unknown;
-
-export interface PostAdminNotificationTemplatesRequest {
+export interface PostGiftCardsBalanceRequest {
   body: {
-    key: string;
-    channel: "email" | "sms" | "whatsapp";
-    locale?: string;
-    subject?: string;
-    text: string;
-    html?: string;
-    variables?: string[];
+    code: string;
+    email: string;
   };
 }
 
-export type PostAdminNotificationTemplatesResponse = unknown;
+export type PostGiftCardsBalanceResponse = {
+    status?: string;
+    giftCard?: Schema.GiftCardClaim;
+  };
 
-export interface GetAdminNotificationTemplatesByTemplateIdRequest {
-  path: {
-    templateId: string;
+export interface GetAdminGiftCardOrdersExceptionsRequest {
+  query?: {
+    status?: "open" | "resolved";
+    order?: string;
+    page?: number;
+    limit?: number;
   };
 }
 
-export type GetAdminNotificationTemplatesByTemplateIdResponse = unknown;
+export type GetAdminGiftCardOrdersExceptionsResponse = {
+    status?: string;
+    exceptions?: {
+      results?: Schema.GiftCardOrderException[];
+    };
+  };
 
-export interface PatchAdminNotificationTemplatesByTemplateIdRequest {
+export interface PostAdminGiftCardOrdersExceptionsByExceptionIdResolveRequest {
   path: {
-    templateId: string;
-  };
-  body?: {
-    subject?: string;
-    text?: string;
-    html?: string;
-    variables?: string[];
-  };
-}
-
-export type PatchAdminNotificationTemplatesByTemplateIdResponse = unknown;
-
-export interface PostAdminNotificationTemplatesByTemplateIdPublishRequest {
-  path: {
-    templateId: string;
-  };
-}
-
-export type PostAdminNotificationTemplatesByTemplateIdPublishResponse = unknown;
-
-export interface PostAdminNotificationTemplatesByTemplateIdArchiveRequest {
-  path: {
-    templateId: string;
-  };
-}
-
-export type PostAdminNotificationTemplatesByTemplateIdArchiveResponse = unknown;
-
-export interface PostAdminNotificationTemplatesByTemplateIdPreviewRequest {
-  path: {
-    templateId: string;
-  };
-  body?: {
-    payload?: Record<string, unknown>;
-  };
-}
-
-export type PostAdminNotificationTemplatesByTemplateIdPreviewResponse = unknown;
-
-export interface PostAdminNotificationTemplatesByTemplateIdResendRequest {
-  path: {
-    templateId: string;
+    exceptionId: string;
   };
   body: {
-    recipient: string;
-    payload?: Record<string, unknown>;
+    resolution: string;
   };
 }
 
-export type PostAdminNotificationTemplatesByTemplateIdResendResponse = unknown;
+export type PostAdminGiftCardOrdersExceptionsByExceptionIdResolveResponse = {
+    status?: string;
+    exception?: Schema.GiftCardOrderException;
+  };
 
-export type GetAdminAnnouncementsResponse = unknown;
+export type GetAdminReportsResponse = {
+    status?: string;
+    reports?: Schema.ReportDefinition[];
+  };
 
-export interface PostAdminAnnouncementsRequest {
+export interface GetAdminReportsByReportKeyRunRequest {
+  path: {
+    reportKey: string;
+  };
+  query?: {
+    from?: string;
+    to?: string;
+    relativeRange?: "7d" | "30d" | "90d" | "180d" | "365d";
+    timezone?: string;
+    currency?: "USD" | "ZiG";
+    granularity?: "day" | "week" | "month";
+    limit?: number;
+  };
+}
+
+export type GetAdminReportsByReportKeyRunResponse = {
+    status?: string;
+    report?: Schema.ReportRun;
+  };
+
+export interface GetAdminAnalyticsLedgerSummaryRequest {
+  query?: {
+    from?: string;
+    to?: string;
+    relativeRange?: "7d" | "30d" | "90d" | "180d" | "365d";
+    timezone?: string;
+    currency?: "USD" | "ZiG";
+    granularity?: "day" | "week" | "month";
+  };
+}
+
+export type GetAdminAnalyticsLedgerSummaryResponse = {
+    status?: string;
+    report?: Schema.ReportRun;
+  };
+
+export interface GetAdminReportViewsRequest {
+  query?: {
+    reportKey?: string;
+  };
+}
+
+export type GetAdminReportViewsResponse = {
+    status?: string;
+    views?: Schema.SavedReportView[];
+  };
+
+export interface PostAdminReportViewsRequest {
   body: {
-    title: string;
-    body: string;
-    audience?: {
+    reportKey: string;
+    name: string;
+    /** Validated by the named report definition. */
+    parameters?: Record<string, unknown>;
+    isDefault?: boolean;
+  };
+}
+
+export type PostAdminReportViewsResponse = {
+    status?: string;
+    view?: Schema.SavedReportView;
+  };
+
+export interface GetAdminReportViewsByViewIdRequest {
+  path: {
+    viewId: string;
+  };
+}
+
+export type GetAdminReportViewsByViewIdResponse = {
+    status?: string;
+    view?: Schema.SavedReportView;
+  };
+
+export interface PatchAdminReportViewsByViewIdRequest {
+  path: {
+    viewId: string;
+  };
+  body: {
+    name?: string;
+    /** Revalidated against the current definition and refreshes definitionVersion. */
+    parameters?: Record<string, unknown>;
+    isDefault?: boolean;
+  };
+}
+
+export type PatchAdminReportViewsByViewIdResponse = {
+    status?: string;
+    view?: Schema.SavedReportView;
+  };
+
+export interface DeleteAdminReportViewsByViewIdRequest {
+  path: {
+    viewId: string;
+  };
+}
+
+export type DeleteAdminReportViewsByViewIdResponse = void;
+
+export interface GetAdminReportViewsByViewIdRunRequest {
+  path: {
+    viewId: string;
+  };
+}
+
+export type GetAdminReportViewsByViewIdRunResponse = {
+    status?: string;
+    report?: Schema.ReportRun;
+    view?: Schema.SavedReportView;
+  };
+
+export interface PostAuthMfaVerifyRequest {
+  body: {
+    mfaToken: string;
+    code: string;
+  };
+}
+
+export type PostAuthMfaVerifyResponse = {
+    user?: Schema.User;
+    tokens?: Schema.AuthTokens;
+  };
+
+export type GetAuthMfaStatusResponse = unknown;
+
+export interface PostAuthMfaSetupRequest {
+  body: {
+    password: string;
+  };
+}
+
+export type PostAuthMfaSetupResponse = unknown;
+
+export interface PostAuthMfaConfirmRequest {
+  body: {
+    code: string;
+  };
+}
+
+export type PostAuthMfaConfirmResponse = unknown;
+
+export interface PostAuthMfaDisableRequest {
+  body: {
+    password: string;
+    code: string;
+  };
+}
+
+export type PostAuthMfaDisableResponse = unknown;
+
+export interface PostAuthMfaRecoveryCodesRequest {
+  body: {
+    password: string;
+    code: string;
+  };
+}
+
+export type PostAuthMfaRecoveryCodesResponse = unknown;
+
+export type GetAdminSecurityPolicyResponse = unknown;
+
+export interface PatchAdminSecurityPolicyRequest {
+  body: {
+    mfa?: {
+      requiredRoles?: string[];
+      challengeExpiryMinutes?: number;
+      maxAttempts?: number;
+    };
+    adminIpAllowlist?: {
+      enabled?: boolean;
+      cidrs?: string[];
       roles?: string[];
-      userIds?: string[];
+    };
+    session?: {
+      accessTokenMinutes?: number;
+      refreshTokenDays?: number;
+      idleTimeoutMinutes?: number;
+      maxActiveSessions?: number;
+    };
+    audit?: {
+      retentionDays?: number;
     };
   };
 }
 
-export type PostAdminAnnouncementsResponse = unknown;
+export type PatchAdminSecurityPolicyResponse = unknown;
 
-export interface GetAdminAnnouncementsByAnnouncementIdRequest {
-  path: {
-    announcementId: string;
-  };
-}
-
-export type GetAdminAnnouncementsByAnnouncementIdResponse = unknown;
-
-export interface PatchAdminAnnouncementsByAnnouncementIdRequest {
-  path: {
-    announcementId: string;
-  };
-}
-
-export type PatchAdminAnnouncementsByAnnouncementIdResponse = unknown;
-
-export interface GetAdminAnnouncementsByAnnouncementIdPreviewRequest {
-  path: {
-    announcementId: string;
-  };
-}
-
-export type GetAdminAnnouncementsByAnnouncementIdPreviewResponse = unknown;
-
-export interface PostAdminAnnouncementsByAnnouncementIdSendRequest {
-  path: {
-    announcementId: string;
-  };
+export interface PostAdminSecurityAuditExportsRequest {
   body: {
-    confirm: boolean;
-    scheduledAt?: string;
-  };
-}
-
-export type PostAdminAnnouncementsByAnnouncementIdSendResponse = unknown;
-
-export interface PostAdminAnnouncementsByAnnouncementIdCancelRequest {
-  path: {
-    announcementId: string;
-  };
-}
-
-export type PostAdminAnnouncementsByAnnouncementIdCancelResponse = unknown;
-
-export interface GetAdminBulkOperationsRequest {
-  query?: {
-    status?: string;
-    action?: string;
-    page?: number;
-    limit?: number;
-  };
-}
-
-export type GetAdminBulkOperationsResponse = unknown;
-
-export interface PostAdminBulkOperationsRequest {
-  body: {
-    /** Server-registered action key */
-    action: string;
-    /** Action-specific target selection */
-    selection?: Record<string, unknown>;
-    /** Action-specific options */
-    options?: Record<string, unknown>;
-    reason?: string;
-    dryRun?: boolean;
-  };
-}
-
-export type PostAdminBulkOperationsResponse = unknown;
-
-export type GetAdminBulkOperationsActionsResponse = {
-    status?: string;
-    actions?: Schema.BulkActionDescriptor[];
-  };
-
-export interface GetAdminBulkOperationsByOperationIdRequest {
-  path: {
-    operationId: string;
-  };
-}
-
-export type GetAdminBulkOperationsByOperationIdResponse = unknown;
-
-export interface PostAdminBulkOperationsByOperationIdRetryRequest {
-  path: {
-    operationId: string;
-  };
-  body?: {
-    reason?: string;
-  };
-}
-
-export type PostAdminBulkOperationsByOperationIdRetryResponse = unknown;
-
-export interface PostAdminBulkOperationsByOperationIdCancelRequest {
-  path: {
-    operationId: string;
-  };
-  body?: {
-    reason?: string;
-  };
-}
-
-export type PostAdminBulkOperationsByOperationIdCancelResponse = unknown;
-
-export interface GetAdminApprovalsRequest {
-  query?: {
-    status?: string;
-    action?: string;
-    operation?: string;
-  };
-}
-
-export type GetAdminApprovalsResponse = unknown;
-
-export interface GetAdminApprovalsByApprovalIdRequest {
-  path: {
-    approvalId: string;
-  };
-}
-
-export type GetAdminApprovalsByApprovalIdResponse = unknown;
-
-export interface PostAdminApprovalsByApprovalIdApproveRequest {
-  path: {
-    approvalId: string;
-  };
-  body?: {
-    reason?: string;
-  };
-}
-
-export type PostAdminApprovalsByApprovalIdApproveResponse = unknown;
-
-export interface PostAdminApprovalsByApprovalIdRejectRequest {
-  path: {
-    approvalId: string;
-  };
-  body?: {
-    reason?: string;
-  };
-}
-
-export type PostAdminApprovalsByApprovalIdRejectResponse = unknown;
-
-export type GetAdminExportsExportersResponse = {
-    status?: string;
-    exporters?: Schema.ExportKind[];
-  };
-
-export interface GetAdminExportsRequest {
-  query?: {
-    status?: string;
-    kind?: string;
-    page?: number;
-    limit?: number;
-  };
-}
-
-export type GetAdminExportsResponse = unknown;
-
-export interface PostAdminExportsRequest {
-  body: {
-    kind: string;
     format?: "csv" | "jsonl";
     filters?: Record<string, unknown>;
   };
 }
 
-export type PostAdminExportsResponse = unknown;
+export type PostAdminSecurityAuditExportsResponse = unknown;
 
-export interface GetAdminExportsByExportIdRequest {
-  path: {
-    exportId: string;
+export type GetAdminRolesResponse = unknown;
+
+export interface PostAdminRolesRequest {
+  body: {
+    key: string;
+    name: string;
+    description?: string;
+    permissions?: string[];
   };
 }
 
-export type GetAdminExportsByExportIdResponse = unknown;
+export type PostAdminRolesResponse = unknown;
 
-export interface GetAdminExportsByExportIdDownloadRequest {
+export type GetAdminRolesPermissionsResponse = unknown;
+
+export interface GetAdminRolesByRoleKeyRequest {
   path: {
-    exportId: string;
+    roleKey: string;
   };
 }
 
-export type GetAdminExportsByExportIdDownloadResponse = string;
+export type GetAdminRolesByRoleKeyResponse = unknown;
 
-export interface GetUsersRequest {
+export interface PatchAdminRolesByRoleKeyRequest {
+  path: {
+    roleKey: string;
+  };
+  body: {
+    name?: string;
+    description?: string;
+    permissions?: string[];
+  };
+}
+
+export type PatchAdminRolesByRoleKeyResponse = unknown;
+
+export interface DeleteAdminRolesByRoleKeyRequest {
+  path: {
+    roleKey: string;
+  };
+}
+
+export type DeleteAdminRolesByRoleKeyResponse = void;
+
+export interface PostAuthRestoreAccountRequest {
+  body: {
+    /** trimmed and lowercased */
+    email: string;
+  };
+}
+
+export type PostAuthRestoreAccountResponse = void;
+
+export interface PostAuthRestoreAccountConfirmRequest {
+  body: {
+    token: string;
+  };
+}
+
+export type PostAuthRestoreAccountConfirmResponse = unknown;
+
+export interface GetRestoreRequestsRequest {
   query?: {
-    username?: string;
-    role?: string;
-    sortBy?: string;
-    limit?: number;
+    status?: "pending" | "approved" | "rejected" | "cancelled";
+  };
+}
+
+export type GetRestoreRequestsResponse = unknown;
+
+export interface PostRestoreRequestsRequest {
+  body: {
+    resourceType: "user" | "profile" | "attraction" | "tour" | "destination" | "review";
+    resourceId: string;
+    reason: string;
+  };
+}
+
+export type PostRestoreRequestsResponse = unknown;
+
+export type GetRestoreRequestsMineResponse = unknown;
+
+export interface PatchRestoreRequestsByRequestIdRequest {
+  path: {
+    requestId: string;
+  };
+  body: {
+    status: "approved" | "rejected";
+    decisionReason?: string;
+  };
+}
+
+export type PatchRestoreRequestsByRequestIdResponse = unknown;
+
+export interface DeleteRestoreRequestsByRequestIdRequest {
+  path: {
+    requestId: string;
+  };
+}
+
+export type DeleteRestoreRequestsByRequestIdResponse = unknown;
+
+export interface GetRestoreRequestsDeletedRequest {
+  query: {
+    resourceType: "user" | "profile" | "attraction" | "tour" | "destination" | "review";
     page?: number;
+    limit?: number;
+  };
+}
+
+export type GetRestoreRequestsDeletedResponse = unknown;
+
+export interface GetRestoreRequestsDeletedByResourceTypeByIdRequest {
+  path: {
+    resourceType: string;
+    id: string;
+  };
+}
+
+export type GetRestoreRequestsDeletedByResourceTypeByIdResponse = unknown;
+
+export interface DeleteRestoreRequestsPurgeByResourceTypeByIdRequest {
+  path: {
+    resourceType: string;
+    id: string;
+  };
+}
+
+export type DeleteRestoreRequestsPurgeByResourceTypeByIdResponse = unknown;
+
+export interface GetAuditEventsRequest {
+  query?: {
+    action?: string;
+    resourceType?: string;
+    batchId?: string;
+    sortBy?: "createdAt" | "-createdAt";
+    page?: number;
+    limit?: number;
     cursor?: string;
     pagination?: "page" | "cursor";
   };
 }
 
-export type GetUsersResponse = {
+export type GetAuditEventsResponse = unknown;
+
+export interface PostSupportTicketsRequest {
+  body: {
+    subject: string;
+    category?: "booking" | "payment" | "account" | "tour" | "other";
+    message: string;
+    name?: string;
+    email?: string;
+    phone?: string;
+  };
+}
+
+export type PostSupportTicketsResponse = {
     status?: string;
-    users?: Schema.PaginationMeta & {
-      results?: Schema.User[];
+    ticket?: Schema.PublicSupportTicket;
+    accessToken?: string;
+    accessTokenExpiresAt?: string;
+  };
+
+export interface GetSupportTicketsByTicketIdRequest {
+  path: {
+    ticketId: string;
+  };
+  headers?: {
+    "X-Support-Access-Token"?: string;
+  };
+}
+
+export type GetSupportTicketsByTicketIdResponse = {
+    status?: string;
+    ticket?: Schema.PublicSupportTicket;
+  };
+
+export interface PostSupportTicketsByTicketIdMessagesRequest {
+  path: {
+    ticketId: string;
+  };
+  headers?: {
+    "X-Support-Access-Token"?: string;
+  };
+  body: {
+    body: string;
+  };
+}
+
+export type PostSupportTicketsByTicketIdMessagesResponse = {
+    status?: string;
+    ticket?: Schema.PublicSupportTicket;
+    message?: Schema.PublicSupportMessage;
+  };
+
+export interface GetUsersMeInvoicesRequest {
+  query?: {
+    status?: string;
+    currency?: "USD" | "ZiG";
+    page?: number;
+    limit?: number;
+  };
+}
+
+export type GetUsersMeInvoicesResponse = {
+    status?: string;
+    invoices?: {
+      results?: Schema.TravellerInvoice[];
     };
   };
 
-export interface PostUsersRequest {
-  body: {
-    /** trimmed */
-    username: string;
-    /** trimmed and lowercased; must be unique */
-    email: string;
-    /** At least one number and one letter */
-    password: string;
-    role: "user" | "guide" | "leadGuide" | "admin";
+export interface GetUsersMeInvoicesByInvoiceIdRequest {
+  path: {
+    invoiceId: string;
   };
 }
 
-export type PostUsersResponse = {
+export type GetUsersMeInvoicesByInvoiceIdResponse = {
     status?: string;
-    user?: Schema.User;
+    invoice?: Schema.TravellerInvoice;
   };
 
-export interface GetUsersByUserIdRequest {
+export interface GetUsersMeInvoicesByInvoiceIdShareLinksRequest {
   path: {
-    userId: string;
+    invoiceId: string;
   };
 }
 
-export type GetUsersByUserIdResponse = {
+export type GetUsersMeInvoicesByInvoiceIdShareLinksResponse = {
     status?: string;
-    user?: Schema.User;
+    results?: Schema.InvoiceShareLink[];
   };
 
-export interface PatchUsersByUserIdRequest {
+export interface PostUsersMeInvoicesByInvoiceIdShareLinksRequest {
   path: {
-    userId: string;
+    invoiceId: string;
   };
-  body: {
-    /** trimmed */
-    username?: string;
+  body?: {
+    expiresInDays?: number;
   };
 }
 
-export type PatchUsersByUserIdResponse = Schema.User;
+export type PostUsersMeInvoicesByInvoiceIdShareLinksResponse = {
+    status?: string;
+    shareLink?: Schema.InvoiceShareLink;
+  };
 
-export interface DeleteUsersByUserIdRequest {
+export interface DeleteUsersMeInvoicesByInvoiceIdShareLinksByShareIdRequest {
   path: {
-    userId: string;
+    invoiceId: string;
+    shareId: string;
   };
 }
 
-export type DeleteUsersByUserIdResponse = void;
+export type DeleteUsersMeInvoicesByInvoiceIdShareLinksByShareIdResponse = void;
 
-export interface PostUsersByUserIdEmailChangeRequest {
+export interface GetPublicInvoicesByTokenRequest {
   path: {
-    userId: string;
-  };
-  body: {
-    newEmail: string;
-    /** The administrator's own current password */
-    currentPassword: string;
-    /** The administrator's TOTP or recovery code when MFA is enabled */
-    mfaCode?: string;
+    token: string;
   };
 }
 
-export type PostUsersByUserIdEmailChangeResponse = unknown;
+export type GetPublicInvoicesByTokenResponse = {
+    status?: string;
+    invoice?: Schema.TravellerInvoice;
+    share?: {
+      expiresAt?: string;
+    };
+  };
+
+export interface GetUsersMeAnnouncementsRequest {
+  query?: {
+    cursor?: string;
+    limit?: number;
+  };
+}
+
+export type GetUsersMeAnnouncementsResponse = {
+    status?: string;
+    results?: Schema.InboxItem[];
+    nextCursor?: string | null;
+    unreadCount?: number;
+  };
+
+export interface PostUsersMeAnnouncementsByAnnouncementIdReadRequest {
+  path: {
+    announcementId: string;
+  };
+}
+
+export type PostUsersMeAnnouncementsByAnnouncementIdReadResponse = {
+    status?: string;
+    delivery?: Schema.InboxItem;
+    unreadCount?: number;
+  };
 
 export interface PostAuthRegisterRequest {
   body: {
@@ -3172,3 +3090,85 @@ export interface PostAuthEmailChangeConfirmRequest {
 }
 
 export type PostAuthEmailChangeConfirmResponse = unknown;
+
+export interface GetUsersRequest {
+  query?: {
+    username?: string;
+    role?: string;
+    sortBy?: string;
+    limit?: number;
+    page?: number;
+    cursor?: string;
+    pagination?: "page" | "cursor";
+  };
+}
+
+export type GetUsersResponse = {
+    status?: string;
+    users?: Schema.PaginationMeta & {
+      results?: Schema.User[];
+    };
+  };
+
+export interface PostUsersRequest {
+  body: {
+    /** trimmed */
+    username: string;
+    /** trimmed and lowercased; must be unique */
+    email: string;
+    /** At least one number and one letter */
+    password: string;
+    role: "user" | "guide" | "leadGuide" | "admin";
+  };
+}
+
+export type PostUsersResponse = {
+    status?: string;
+    user?: Schema.User;
+  };
+
+export interface GetUsersByUserIdRequest {
+  path: {
+    userId: string;
+  };
+}
+
+export type GetUsersByUserIdResponse = {
+    status?: string;
+    user?: Schema.User;
+  };
+
+export interface PatchUsersByUserIdRequest {
+  path: {
+    userId: string;
+  };
+  body: {
+    /** trimmed */
+    username?: string;
+  };
+}
+
+export type PatchUsersByUserIdResponse = Schema.User;
+
+export interface DeleteUsersByUserIdRequest {
+  path: {
+    userId: string;
+  };
+}
+
+export type DeleteUsersByUserIdResponse = void;
+
+export interface PostUsersByUserIdEmailChangeRequest {
+  path: {
+    userId: string;
+  };
+  body: {
+    newEmail: string;
+    /** The administrator's own current password */
+    currentPassword: string;
+    /** The administrator's TOTP or recovery code when MFA is enabled */
+    mfaCode?: string;
+  };
+}
+
+export type PostUsersByUserIdEmailChangeResponse = unknown;

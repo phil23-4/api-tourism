@@ -2,186 +2,60 @@
 // Run `yarn openapi:generate && yarn sdk:generate` after changing routes or docs.
 /* eslint-disable */
 
-export interface PaymentInput {
-  booking: string;
-  provider: "stripe" | "paynow";
-  method?: "card" | "ecocash" | "onemoney" | "innbucks" | "paynow" | "other";
-  /** Required for ecocash and onemoney mobile-money prompts */
-  phone?: string;
-  returnUrl?: string;
-}
-
-export interface Payment {
-  id?: string;
-  reference?: string;
-  booking?: (string | Booking);
-  user?: string;
-  provider?: "stripe" | "paynow";
-  method?: "card" | "ecocash" | "onemoney" | "innbucks" | "paynow" | "other";
-  currency?: "USD" | "ZiG";
-  amountMinor?: number;
-  receivedAmountMinor?: number;
-  refundedAmountMinor?: number;
-  /** Amount reserved for pending refunds and unavailable to future refund requests */
-  reservedRefundMinor?: number;
-  capturedAmountMinor?: number;
-  status?: "requires_payment" | "requires_action" | "processing" | "requires_capture" | "requires_reconciliation" | "succeeded" | "failed" | "cancelled" | "partially_refunded" | "refunded";
-  active?: boolean;
-  captureMethod?: "automatic" | "manual";
-  providerPaymentId?: string | null;
-  providerChargeId?: string | null;
-  providerReference?: string | null;
-  providerStatus?: string | null;
-  pollUrl?: string | null;
-  redirectUrl?: string | null;
-  instructions?: string | null;
-  /** InnBucks authorization code returned by Paynow express checkout */
-  authorizationCode?: string | null;
-  /** Expiry of the InnBucks authorization code, in Paynow's display format */
-  authorizationExpires?: string | null;
-  failureCode?: string | null;
-  failureMessage?: string | null;
-  lastSyncedAt?: string | null;
-  paidAt?: string | null;
-  failedAt?: string | null;
-  cancelledAt?: string | null;
-  refundedAt?: string | null;
-}
-
-export interface RefundInput {
-  /** Defaults to the remaining refundable amount */
-  amountMinor?: number;
-  reason?: string;
-  /** Allow an admin to refund beyond the cancellation policy */
-  overridePolicy?: boolean;
-}
-
-export interface Refund {
-  id?: string;
-  reference?: string;
-  payment?: string;
-  booking?: string;
-  user?: string;
-  provider?: "stripe" | "paynow" | "manual";
-  currency?: "USD" | "ZiG";
-  amountMinor?: number;
-  status?: "pending" | "requires_reconciliation" | "succeeded" | "failed";
-  trigger?: "operator" | "cancellation" | "late_payment" | "chargeback";
-  reason?: string | null;
-  overridePolicy?: boolean;
-  manual?: boolean;
-  /** Bank or payment-provider reference supplied when an operator completes a manual refund */
-  evidenceReference?: string | null;
-  providerRefundId?: string | null;
-  providerStatus?: string | null;
-  failureCode?: string | null;
-  failureMessage?: string | null;
-  processedAt?: string | null;
-}
-
-export interface PayoutInput {
-  recipient: string;
-  amountMinor: number;
-  currency: "USD" | "ZiG";
-  provider: "stripe_connect" | "paynow" | "manual";
-  /** Stripe connected account id for stripe_connect payouts */
-  providerAccountId?: string;
-  booking?: string;
-  reference?: string;
+export interface BookingInput {
+  tour: string;
+  /** Exact YYYY-MM-DD calendar date (full ISO datetimes are rejected) */
+  departureDate: string;
+  partySize: number;
   notes?: string;
+  /** Optional promotional code; the discount is snapshotted on the booking */
+  promoCode?: string;
+  /** Optional gift-card code redeemed before a deposit schedule is created */
+  giftCardCode?: string;
+  /** Creates a deposit/balance schedule for the amount due after discounts and gift cards */
+  depositPercentage?: number;
+  balanceDueAt?: string;
 }
 
-export interface Payout {
+export interface Booking {
   id?: string;
-  reference?: string;
-  recipient?: (string | User);
-  booking?: string | null;
-  amountMinor?: number;
-  /** Cumulative amount of the transfer reversed by the provider */
-  reversedAmountMinor?: number;
+  user?: string;
+  tour?: (string | Tour);
+  departureDate?: string;
+  partySize?: number;
+  unitPriceMinor?: number;
+  totalPriceMinor?: number;
+  subtotalMinor?: number;
+  promoDiscountMinor?: number;
+  giftCardCreditMinor?: number;
+  /** Gift-card value restored or due back under the cancellation policy */
+  giftCardRefundDueMinor?: number;
+  /** Gift-card credit already restored after cancellation */
+  giftCardRefundedMinor?: number;
+  amountDueMinor?: number;
+  paidAmountMinor?: number;
+  fullyPaidAt?: string;
   currency?: "USD" | "ZiG";
-  provider?: "stripe_connect" | "paynow" | "manual";
-  providerAccountId?: string | null;
-  providerTransferId?: string | null;
-  status?: "pending" | "processing" | "paid" | "partially_reversed" | "failed";
-  referenceNote?: string | null;
-  notes?: string | null;
-  failureReason?: string | null;
-  processedAt?: string | null;
-}
-
-export interface LedgerEntry {
-  id?: string;
-  dedupeKey?: string;
-  type?: "charge" | "refund" | "payout" | "adjustment" | "provider_fee" | "promo_discount" | "gift_card_issue" | "gift_card_purchase" | "gift_card_reversal" | "gift_card_redeem" | "gift_card_refund" | "gift_card_void";
-  direction?: "in" | "out";
-  account?: "platform_cash" | "operator_payable" | "customer_refund" | "operator_payout" | "gift_card_liability" | "promo_discount";
-  amountMinor?: number;
-  currency?: "USD" | "ZiG";
-  payment?: string | null;
-  booking?: string | null;
-  refund?: string | null;
-  payout?: string | null;
-  description?: string | null;
-  createdAt?: string;
-  updatedAt?: string;
-}
-
-export interface LedgerTotals {
-  currency?: string;
-  chargesMinor?: number;
-  refundsMinor?: number;
-  payoutsMinor?: number;
-  adjustmentsInMinor?: number;
-  adjustmentsOutMinor?: number;
-  netMinor?: number;
-}
-
-export interface NotificationPreferences {
-  /** Booking created/confirmed/cancelled/refunded emails */
-  bookingUpdates?: boolean;
-  /** Departure reminder emails */
-  reminders?: boolean;
-  /** Post-trip review-request emails */
-  reviewRequests?: boolean;
-  /** Opt in to SMS delivery (default false) */
-  sms?: boolean;
-  /** Opt in to WhatsApp delivery (default false) */
-  whatsapp?: boolean;
-}
-
-export interface PromoCodeInput {
-  code: string;
-  description?: string;
-  discountType: "percentage" | "fixed";
-  value: number;
-  currency: "USD" | "ZiG";
-  minSpendMinor?: number;
-  maxDiscountMinor?: number;
-  usageLimit?: number;
-  perUserLimit?: number;
-  firstBookingOnly?: boolean;
-  validFrom?: string;
-  validUntil?: string;
-  appliesToTours?: string[];
-  active?: boolean;
-}
-
-export interface SettlementImport {
-  provider: "stripe" | "paynow";
-  periodStart: string;
-  periodEnd: string;
-  source?: string;
-  entries: {
-    providerTransactionId: string;
-    type: "payment" | "refund" | "payout";
-    amountMinor: number;
-    currency: "USD" | "ZiG";
-    status: "settled" | "pending" | "reversed" | "failed";
-    occurredAt: string;
-    feeMinor?: number;
-    reference?: string;
-  }[];
+  status?: "pending" | "confirmed" | "completed" | "cancelled" | "no-show";
+  paymentStatus?: "unpaid" | "requires_payment" | "paid" | "failed" | "refunded" | "partially_refunded";
+  refundStatus?: "none" | "pending" | "refunded" | "failed";
+  /** Refund amount due under the snapshotted cancellation policy */
+  refundAmountMinor?: number;
+  /** Sum of pending and succeeded refunds allocated against this booking */
+  refundAllocatedMinor?: number;
+  /** Funds held because of open payment disputes on this booking */
+  disputeHoldMinor?: number;
+  holdExpiresAt?: string | null;
+  /** Set when the booking's party places were returned to the departure */
+  capacityReleasedAt?: string | null;
+  cancellationPolicy?: {
+    freeCancellationHours?: number;
+    refundPercentage?: number;
+  };
+  notes?: string;
+  confirmedAt?: string;
+  cancelledAt?: string;
+  completedAt?: string;
 }
 
 export interface User {
@@ -635,59 +509,185 @@ export interface Error {
   message?: string;
 }
 
-export interface BookingInput {
-  tour: string;
-  /** Exact YYYY-MM-DD calendar date (full ISO datetimes are rejected) */
-  departureDate: string;
-  partySize: number;
-  notes?: string;
-  /** Optional promotional code; the discount is snapshotted on the booking */
-  promoCode?: string;
-  /** Optional gift-card code redeemed before a deposit schedule is created */
-  giftCardCode?: string;
-  /** Creates a deposit/balance schedule for the amount due after discounts and gift cards */
-  depositPercentage?: number;
-  balanceDueAt?: string;
+export interface PromoCodeInput {
+  code: string;
+  description?: string;
+  discountType: "percentage" | "fixed";
+  value: number;
+  currency: "USD" | "ZiG";
+  minSpendMinor?: number;
+  maxDiscountMinor?: number;
+  usageLimit?: number;
+  perUserLimit?: number;
+  firstBookingOnly?: boolean;
+  validFrom?: string;
+  validUntil?: string;
+  appliesToTours?: string[];
+  active?: boolean;
 }
 
-export interface Booking {
+export interface SettlementImport {
+  provider: "stripe" | "paynow";
+  periodStart: string;
+  periodEnd: string;
+  source?: string;
+  entries: {
+    providerTransactionId: string;
+    type: "payment" | "refund" | "payout";
+    amountMinor: number;
+    currency: "USD" | "ZiG";
+    status: "settled" | "pending" | "reversed" | "failed";
+    occurredAt: string;
+    feeMinor?: number;
+    reference?: string;
+  }[];
+}
+
+export interface NotificationPreferences {
+  /** Booking created/confirmed/cancelled/refunded emails */
+  bookingUpdates?: boolean;
+  /** Departure reminder emails */
+  reminders?: boolean;
+  /** Post-trip review-request emails */
+  reviewRequests?: boolean;
+  /** Opt in to SMS delivery (default false) */
+  sms?: boolean;
+  /** Opt in to WhatsApp delivery (default false) */
+  whatsapp?: boolean;
+}
+
+export interface PaymentInput {
+  booking: string;
+  provider: "stripe" | "paynow";
+  method?: "card" | "ecocash" | "onemoney" | "innbucks" | "paynow" | "other";
+  /** Required for ecocash and onemoney mobile-money prompts */
+  phone?: string;
+  returnUrl?: string;
+}
+
+export interface Payment {
   id?: string;
+  reference?: string;
+  booking?: (string | Booking);
   user?: string;
-  tour?: (string | Tour);
-  departureDate?: string;
-  partySize?: number;
-  unitPriceMinor?: number;
-  totalPriceMinor?: number;
-  subtotalMinor?: number;
-  promoDiscountMinor?: number;
-  giftCardCreditMinor?: number;
-  /** Gift-card value restored or due back under the cancellation policy */
-  giftCardRefundDueMinor?: number;
-  /** Gift-card credit already restored after cancellation */
-  giftCardRefundedMinor?: number;
-  amountDueMinor?: number;
-  paidAmountMinor?: number;
-  fullyPaidAt?: string;
+  provider?: "stripe" | "paynow";
+  method?: "card" | "ecocash" | "onemoney" | "innbucks" | "paynow" | "other";
   currency?: "USD" | "ZiG";
-  status?: "pending" | "confirmed" | "completed" | "cancelled" | "no-show";
-  paymentStatus?: "unpaid" | "requires_payment" | "paid" | "failed" | "refunded" | "partially_refunded";
-  refundStatus?: "none" | "pending" | "refunded" | "failed";
-  /** Refund amount due under the snapshotted cancellation policy */
-  refundAmountMinor?: number;
-  /** Sum of pending and succeeded refunds allocated against this booking */
-  refundAllocatedMinor?: number;
-  /** Funds held because of open payment disputes on this booking */
-  disputeHoldMinor?: number;
-  holdExpiresAt?: string | null;
-  /** Set when the booking's party places were returned to the departure */
-  capacityReleasedAt?: string | null;
-  cancellationPolicy?: {
-    freeCancellationHours?: number;
-    refundPercentage?: number;
-  };
+  amountMinor?: number;
+  receivedAmountMinor?: number;
+  refundedAmountMinor?: number;
+  /** Amount reserved for pending refunds and unavailable to future refund requests */
+  reservedRefundMinor?: number;
+  capturedAmountMinor?: number;
+  status?: "requires_payment" | "requires_action" | "processing" | "requires_capture" | "requires_reconciliation" | "succeeded" | "failed" | "cancelled" | "partially_refunded" | "refunded";
+  active?: boolean;
+  captureMethod?: "automatic" | "manual";
+  providerPaymentId?: string | null;
+  providerChargeId?: string | null;
+  providerReference?: string | null;
+  providerStatus?: string | null;
+  pollUrl?: string | null;
+  redirectUrl?: string | null;
+  instructions?: string | null;
+  /** InnBucks authorization code returned by Paynow express checkout */
+  authorizationCode?: string | null;
+  /** Expiry of the InnBucks authorization code, in Paynow's display format */
+  authorizationExpires?: string | null;
+  failureCode?: string | null;
+  failureMessage?: string | null;
+  lastSyncedAt?: string | null;
+  paidAt?: string | null;
+  failedAt?: string | null;
+  cancelledAt?: string | null;
+  refundedAt?: string | null;
+}
+
+export interface RefundInput {
+  /** Defaults to the remaining refundable amount */
+  amountMinor?: number;
+  reason?: string;
+  /** Allow an admin to refund beyond the cancellation policy */
+  overridePolicy?: boolean;
+}
+
+export interface Refund {
+  id?: string;
+  reference?: string;
+  payment?: string;
+  booking?: string;
+  user?: string;
+  provider?: "stripe" | "paynow" | "manual";
+  currency?: "USD" | "ZiG";
+  amountMinor?: number;
+  status?: "pending" | "requires_reconciliation" | "succeeded" | "failed";
+  trigger?: "operator" | "cancellation" | "late_payment" | "chargeback";
+  reason?: string | null;
+  overridePolicy?: boolean;
+  manual?: boolean;
+  /** Bank or payment-provider reference supplied when an operator completes a manual refund */
+  evidenceReference?: string | null;
+  providerRefundId?: string | null;
+  providerStatus?: string | null;
+  failureCode?: string | null;
+  failureMessage?: string | null;
+  processedAt?: string | null;
+}
+
+export interface PayoutInput {
+  recipient: string;
+  amountMinor: number;
+  currency: "USD" | "ZiG";
+  provider: "stripe_connect" | "paynow" | "manual";
+  /** Stripe connected account id for stripe_connect payouts */
+  providerAccountId?: string;
+  booking?: string;
+  reference?: string;
   notes?: string;
-  confirmedAt?: string;
-  cancelledAt?: string;
-  completedAt?: string;
+}
+
+export interface Payout {
+  id?: string;
+  reference?: string;
+  recipient?: (string | User);
+  booking?: string | null;
+  amountMinor?: number;
+  /** Cumulative amount of the transfer reversed by the provider */
+  reversedAmountMinor?: number;
+  currency?: "USD" | "ZiG";
+  provider?: "stripe_connect" | "paynow" | "manual";
+  providerAccountId?: string | null;
+  providerTransferId?: string | null;
+  status?: "pending" | "processing" | "paid" | "partially_reversed" | "failed";
+  referenceNote?: string | null;
+  notes?: string | null;
+  failureReason?: string | null;
+  processedAt?: string | null;
+}
+
+export interface LedgerEntry {
+  id?: string;
+  dedupeKey?: string;
+  type?: "charge" | "refund" | "payout" | "adjustment" | "provider_fee" | "promo_discount" | "gift_card_issue" | "gift_card_purchase" | "gift_card_reversal" | "gift_card_redeem" | "gift_card_refund" | "gift_card_void";
+  direction?: "in" | "out";
+  account?: "platform_cash" | "operator_payable" | "customer_refund" | "operator_payout" | "gift_card_liability" | "promo_discount";
+  amountMinor?: number;
+  currency?: "USD" | "ZiG";
+  payment?: string | null;
+  booking?: string | null;
+  refund?: string | null;
+  payout?: string | null;
+  description?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface LedgerTotals {
+  currency?: string;
+  chargesMinor?: number;
+  refundsMinor?: number;
+  payoutsMinor?: number;
+  adjustmentsInMinor?: number;
+  adjustmentsOutMinor?: number;
+  netMinor?: number;
 }
 
