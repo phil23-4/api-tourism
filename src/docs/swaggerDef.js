@@ -65,6 +65,8 @@ const swaggerDef = {
     { name: 'Support', description: 'Public support intake and requester access' },
     { name: 'Invoices', description: 'Traveller invoice access and share links' },
     { name: 'Gift cards', description: 'Public gift-card purchase and balance' },
+    { name: 'Discovery', description: 'Search autocomplete, similar tours, saved lists, and recently viewed history' },
+    { name: 'Guides', description: 'Guide and operator profiles and verification' },
   ],
 };
 

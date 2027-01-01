@@ -4,7 +4,14 @@ const applyRangeFilter = require('../utils/rangeFilter');
 const ApiError = require('../utils/ApiError');
 const catchAsync = require('../utils/catchAsync');
 const { Tour } = require('../models');
-const { factoryService, tourService, distanceService, uploadService, softDeleteService } = require('../services');
+const {
+  factoryService,
+  tourService,
+  distanceService,
+  uploadService,
+  softDeleteService,
+  discoveryService,
+} = require('../services');
 
 /**
  * Middleware to set default query parameters for fetching top tours.
@@ -203,6 +210,14 @@ const tourMonthlyPlan = catchAsync(async (req, res) => {
   res.status(httpStatus.OK).json({ plan });
 });
 
+const getSimilarTours = catchAsync(async (req, res) => {
+  const result = await discoveryService.similarTours({
+    tourId: req.params.tourId,
+    limit: req.query.limit,
+  });
+  res.status(httpStatus.OK).json({ status: 'success', ...result });
+});
+
 module.exports = {
   aliasTopTours,
   createTour,
@@ -215,4 +230,5 @@ module.exports = {
   getTourDistances,
   tourStats,
   tourMonthlyPlan,
+  getSimilarTours,
 };

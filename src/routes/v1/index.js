@@ -19,6 +19,8 @@ const adminRoute = require('./admin.route');
 const supportPublicRoute = require('./supportPublic.route');
 const publicInvoiceRoute = require('./publicInvoice.route');
 const giftCardPublicRoute = require('./giftCardPublic.route');
+const searchRoute = require('./search.route');
+const guideRoute = require('./guide.route');
 const payoutAccountRoute = require('./payoutAccount.route');
 const config = require('../../config/config');
 
@@ -101,6 +103,14 @@ const defaultRoutes = [
   {
     path: '/gift-cards',
     route: giftCardPublicRoute,
+  },
+  {
+    path: '/search',
+    route: searchRoute,
+  },
+  {
+    path: '/guides',
+    route: guideRoute,
   },
 ];
 

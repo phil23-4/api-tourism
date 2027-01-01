@@ -26,6 +26,7 @@ const invoiceRoute = require('./invoice.route');
 const accountingRoute = require('./accounting.route');
 const reportRoute = require('./report.route');
 const reportViewRoute = require('./reportView.route');
+const guideAdminRoute = require('./guideAdmin.route');
 
 const router = express.Router();
 
@@ -61,5 +62,6 @@ router.use('/invoices', invoiceRoute);
 router.use('/accounting', accountingRoute);
 router.use('/reports', reportRoute);
 router.use('/report-views', reportViewRoute);
+router.use('/guides', guideAdminRoute);
 
 module.exports = router;

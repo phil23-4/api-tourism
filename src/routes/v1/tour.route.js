@@ -1,7 +1,7 @@
 const express = require('express');
 const auth = require('../../middlewares/auth');
 const validate = require('../../middlewares/validate');
-const { tourValidation, geoValidation } = require('../../validations');
+const { tourValidation, geoValidation, searchValidation } = require('../../validations');
 const { tourController } = require('../../controllers');
 const reviewRoute = require('./review.route');
 const { multipleFiles } = require('../../utils/multer');
@@ -26,6 +26,7 @@ const {
   getTourDistances,
   tourMonthlyPlan,
   tourStats,
+  getSimilarTours,
 } = tourController;
 
 router.get('/top-5', aliasTopTours, getTours);
@@ -66,6 +67,7 @@ router
 
 router.get('/tour/:slug', validate(tourValidation.getTourBySlug), getTourBySlug);
 router.get('/slug/:slug', validate(tourValidation.getTourBySlug), getTourBySlug);
+router.get('/:tourId/similar', validate(searchValidation.similarTours), getSimilarTours);
 router.route('/tours-within/:distance/center/:latLng/unit/:unit').get(validate(geoValidation.within), getToursWithin);
 router.route('/distances/:latLng/unit/:unit').get(validate(geoValidation.distances), getTourDistances);
 

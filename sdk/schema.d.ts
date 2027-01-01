@@ -509,6 +509,172 @@ export interface Error {
   message?: string;
 }
 
+export type GuideProfileType = "guide" | "operator";
+
+export type GuideAvailabilityStatus = "available" | "busy" | "unavailable";
+
+export type GuideVerificationStatus = "unsubmitted" | "pending" | "verified" | "rejected" | "suspended";
+
+export interface GuideProfile {
+  id?: string;
+  userId?: string;
+  profileType?: GuideProfileType;
+  displayName?: string | null;
+  bio?: string | null;
+  licence?: {
+    number?: string | null;
+    authority?: string | null;
+    issuedAt?: string | null;
+    expiresAt?: string | null;
+  };
+  languages?: string[];
+  specialties?: string[];
+  availability?: {
+    status?: GuideAvailabilityStatus;
+    availableFrom?: string | null;
+    availableUntil?: string | null;
+    notes?: string | null;
+  };
+  verification?: {
+    status?: GuideVerificationStatus;
+    submittedAt?: string | null;
+    reviewedAt?: string | null;
+    reviewedBy?: string | null;
+    reason?: string | null;
+  };
+  user?: Record<string, unknown> | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface PublicGuide {
+  id?: string;
+  profileType?: GuideProfileType;
+  displayName?: string | null;
+  bio?: string | null;
+  licence?: {
+    number?: string | null;
+    authority?: string | null;
+    issuedAt?: string | null;
+    expiresAt?: string | null;
+  };
+  languages?: string[];
+  specialties?: string[];
+  availability?: {
+    status?: GuideAvailabilityStatus;
+    availableFrom?: string | null;
+    availableUntil?: string | null;
+    notes?: string | null;
+  };
+  verification?: {
+    status?: "verified";
+    verifiedAt?: string | null;
+  };
+  ratings?: {
+    average?: number;
+    quantity?: number;
+    toursCount?: number;
+  };
+  user?: {
+    id?: string;
+    username?: string;
+  };
+}
+
+export type DiscoveryTargetType = "tour" | "attraction" | "destination";
+
+export interface DiscoveryTargetInput {
+  targetType: DiscoveryTargetType;
+  targetId: string;
+}
+
+export interface DiscoveryTargetSummary {
+  id?: string;
+  type?: DiscoveryTargetType;
+  name?: string;
+  slug?: string | null;
+  category?: string | null;
+  summary?: string | null;
+  ratingsAverage?: number;
+  ratingsQuantity?: number;
+}
+
+export interface AutocompleteSuggestion {
+  type?: DiscoveryTargetType;
+  id?: string;
+  name?: string;
+  slug?: string | null;
+  category?: string | null;
+  destination?: string | null;
+  difficulty?: string | null;
+  duration?: number | null;
+  price?: number | null;
+  currency?: string | null;
+}
+
+export type SimilarTour = DiscoveryTargetSummary & {
+  matchScore?: number;
+  matchReasons?: string[];
+};
+
+export interface Favourite {
+  id?: string;
+  targetType?: DiscoveryTargetType;
+  targetId?: string;
+  createdAt?: string;
+  target?: DiscoveryTargetSummary;
+}
+
+export interface WishlistItem {
+  targetType?: DiscoveryTargetType;
+  targetId?: string;
+  note?: string | null;
+  addedAt?: string;
+  available?: boolean;
+  target?: DiscoveryTargetSummary;
+}
+
+export interface Wishlist {
+  id?: string;
+  name?: string;
+  description?: string;
+  itemCount?: number;
+  items?: WishlistItem[];
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface ItineraryItem {
+  targetType?: DiscoveryTargetType;
+  targetId?: string;
+  day?: number | null;
+  order?: number;
+  note?: string | null;
+  addedAt?: string;
+  available?: boolean;
+  target?: DiscoveryTargetSummary;
+}
+
+export interface Itinerary {
+  id?: string;
+  name?: string;
+  description?: string;
+  startDate?: string | null;
+  endDate?: string | null;
+  itemCount?: number;
+  items?: ItineraryItem[];
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface RecentlyViewedItem {
+  id?: string;
+  targetType?: DiscoveryTargetType;
+  targetId?: string;
+  viewedAt?: string;
+  target?: DiscoveryTargetSummary;
+}
+
 export interface PromoCodeInput {
   code: string;
   description?: string;
