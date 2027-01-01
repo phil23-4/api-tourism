@@ -51,7 +51,7 @@ describe('API client management and OAuth client credentials', () => {
     expect(created.body.apiClient).not.toHaveProperty('secretHash');
 
     const stored = await ApiClient.findOne({ clientId: created.body.apiClient.clientId }).lean();
-    expect(stored.secretHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(stored.secretHash).toMatch(/^\$2[aby]\$/);
     expect(JSON.stringify(created.body)).not.toContain(stored.secretHash);
 
     const list = await request(app).get('/v1/admin/api-clients').set(adminAuth).expect(httpStatus.OK);

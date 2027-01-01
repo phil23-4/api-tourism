@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const bcrypt = require('bcryptjs');
 const httpStatus = require('http-status');
 const jwt = require('jsonwebtoken');
 const config = require('../config/config');
@@ -18,14 +19,17 @@ const invalidScopes = (message = 'Invalid or empty scopes') =>
   new ApiError(httpStatus.BAD_REQUEST, message, true, '', 'INVALID_SCOPES');
 
 const plain = (doc) => (doc && typeof doc.toObject === 'function' ? doc.toObject() : doc || {});
-const hashSecret = (secret) => crypto.createHash('sha256').update(String(secret)).digest('hex');
+const hashSecret = (secret) => bcrypt.hash(String(secret), config.auth.passwordHashCost);
 const generateSecret = () => `zta_sk_${crypto.randomBytes(32).toString('base64url')}`;
 const generateClientId = () => `zta_${crypto.randomBytes(12).toString('hex')}`;
 
-const verifySecret = (presented, storedHash) => {
-  const presentedBuffer = Buffer.from(hashSecret(presented));
-  const storedBuffer = Buffer.from(String(storedHash || ''));
-  return presentedBuffer.length === storedBuffer.length && crypto.timingSafeEqual(presentedBuffer, storedBuffer);
+const verifySecret = async (presented, storedHash) => {
+  if (!presented || !storedHash) return false;
+  try {
+    return await bcrypt.compare(String(presented), String(storedHash));
+  } catch (error) {
+    return false;
+  }
 };
 
 const normalizeScopes = (scopes, fallback = DEFAULT_API_CLIENT_SCOPES) => {
@@ -71,6 +75,7 @@ const getClientDoc = async (clientId) => {
 const createClient = async ({ actor, input = {}, requestId } = {}) => {
   const scopes = normalizeScopes(input.scopes);
   const secret = generateSecret();
+  const secretHash = await hashSecret(secret);
   let client;
   for (let attempt = 0; attempt < 3 && !client; attempt += 1) {
     try {
@@ -79,7 +84,7 @@ const createClient = async ({ actor, input = {}, requestId } = {}) => {
         name: input.name,
         description: input.description || '',
         clientId: generateClientId(),
-        secretHash: hashSecret(secret),
+        secretHash,
         scopes,
         quotaPerMinute: input.quotaPerMinute || config.apiClients.defaultQuotaPerMinute,
         quotaPerDay: input.quotaPerDay || config.apiClients.defaultQuotaPerDay,
@@ -165,7 +170,7 @@ const updateClient = async ({ clientId, updates = {}, actor, requestId } = {}) =
 const rotateSecret = async ({ clientId, actor, requestId } = {}) => {
   const client = await getClientDoc(clientId);
   const secret = generateSecret();
-  client.secretHash = hashSecret(secret);
+  client.secretHash = await hashSecret(secret);
   client.tokenVersion += 1;
   await client.save();
   await auditService.recordAuditSafe({
@@ -212,7 +217,7 @@ const verifyOptions = () => {
 const issueToken = async ({ clientId, clientSecret, scopes } = {}) => {
   if (!clientId || !clientSecret) throw invalidClient();
   const client = await ApiClient.findOne({ clientId: { $eq: clientId } }).lean();
-  if (!client || !client.active || !verifySecret(clientSecret, client.secretHash)) throw invalidClient();
+  if (!client || !client.active || !(await verifySecret(clientSecret, client.secretHash))) throw invalidClient();
 
   const requested = typeof scopes === 'string' ? scopes.split(/\s+/).filter(Boolean) : [];
   if (requested.some((scope) => !client.scopes.includes(scope))) {
@@ -270,7 +275,7 @@ const authenticateApiKey = async (rawKey) => {
   const clientId = rawKey.slice(0, splitAt);
   const secret = rawKey.slice(splitAt + 1);
   const client = await ApiClient.findOne({ clientId: { $eq: clientId } }).lean();
-  if (!client || !client.active || !verifySecret(secret, client.secretHash)) throw invalidClient();
+  if (!client || !client.active || !(await verifySecret(secret, client.secretHash))) throw invalidClient();
   return { client, scopes: [...client.scopes] };
 };
 

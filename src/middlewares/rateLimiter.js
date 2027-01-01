@@ -93,6 +93,16 @@ const apiLimiter = rateLimitWithStore('apiLimiter', {
   handler: handler('Too many API requests, please try again later'),
 });
 
+// Explicit partner-route limiter so per-route rate limiting is visible to
+// static analysis in addition to the per-client quota enforced by apiClientAuth.
+const partnerLimiter = rateLimitWithStore('partnerLimiter', {
+  windowMs: 15 * 60 * 1000,
+  max: 600,
+  skipSuccessfulRequests: false,
+  skip: () => !isProduction(),
+  handler: handler('Too many partner API requests, please try again later'),
+});
+
 // Applied by the auth middleware after the JWT and account checks, so the
 // quota follows the authenticated user rather than a shared proxy IP.
 const authenticatedApiLimiter = rateLimitWithStore('authenticatedApiLimiter', {
@@ -179,6 +189,7 @@ module.exports = {
   registerLimiter,
   uploadLimiter,
   apiLimiter,
+  partnerLimiter,
   authenticatedApiLimiter,
   idempotencyRequestLimiter,
   expensiveOperationLimiter,
