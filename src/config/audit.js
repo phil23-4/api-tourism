@@ -186,6 +186,14 @@ const auditActions = [
   'deposit_schedule.deposit_paid',
   'deposit_schedule.completed',
   'deposit_schedule.cancelled',
+
+  // Guide and operator verification
+  'guide_profile.updated',
+  'guide_profile.submitted',
+  'guide_profile.verified',
+  'guide_profile.rejected',
+  'guide_profile.suspended',
+  'guide_profile.verification_reset',
 ];
 
 const auditResourceTypes = [
@@ -230,6 +238,7 @@ const auditResourceTypes = [
   'credit_note',
   'deposit_schedule',
   'job_lock',
+  'guide_profile',
 ];
 
 module.exports = { auditActions, auditResourceTypes };

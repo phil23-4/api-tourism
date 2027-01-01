@@ -302,6 +302,39 @@ export const createClient = (options: ApiClientOptions = {}) => {
     getReviewsByReviewId: (args: GetReviewsByReviewIdRequest): Promise<GetReviewsByReviewIdResponse> => request<GetReviewsByReviewIdResponse>('GET', '/reviews/{reviewId}', args),
     patchReviewsByReviewId: (args: PatchReviewsByReviewIdRequest): Promise<PatchReviewsByReviewIdResponse> => request<PatchReviewsByReviewIdResponse>('PATCH', '/reviews/{reviewId}', args),
     deleteReviewsByReviewId: (args: DeleteReviewsByReviewIdRequest): Promise<DeleteReviewsByReviewIdResponse> => request<DeleteReviewsByReviewIdResponse>('DELETE', '/reviews/{reviewId}', args),
+    getSearchAutocomplete: (args: GetSearchAutocompleteRequest): Promise<GetSearchAutocompleteResponse> => request<GetSearchAutocompleteResponse>('GET', '/search/autocomplete', args),
+    getToursByTourIdSimilar: (args: GetToursByTourIdSimilarRequest): Promise<GetToursByTourIdSimilarResponse> => request<GetToursByTourIdSimilarResponse>('GET', '/tours/{tourId}/similar', args),
+    getGuides: (args?: GetGuidesRequest): Promise<GetGuidesResponse> => request<GetGuidesResponse>('GET', '/guides', args),
+    getGuidesMe: (): Promise<GetGuidesMeResponse> => request<GetGuidesMeResponse>('GET', '/guides/me'),
+    putGuidesMe: (args: PutGuidesMeRequest): Promise<PutGuidesMeResponse> => request<PutGuidesMeResponse>('PUT', '/guides/me', args),
+    postGuidesMeVerification: (): Promise<PostGuidesMeVerificationResponse> => request<PostGuidesMeVerificationResponse>('POST', '/guides/me/verification'),
+    getGuidesByGuideId: (args: GetGuidesByGuideIdRequest): Promise<GetGuidesByGuideIdResponse> => request<GetGuidesByGuideIdResponse>('GET', '/guides/{guideId}', args),
+    getAdminGuides: (args?: GetAdminGuidesRequest): Promise<GetAdminGuidesResponse> => request<GetAdminGuidesResponse>('GET', '/admin/guides', args),
+    postAdminGuidesByGuideIdVerify: (args: PostAdminGuidesByGuideIdVerifyRequest): Promise<PostAdminGuidesByGuideIdVerifyResponse> => request<PostAdminGuidesByGuideIdVerifyResponse>('POST', '/admin/guides/{guideId}/verify', args),
+    postAdminGuidesByGuideIdReject: (args: PostAdminGuidesByGuideIdRejectRequest): Promise<PostAdminGuidesByGuideIdRejectResponse> => request<PostAdminGuidesByGuideIdRejectResponse>('POST', '/admin/guides/{guideId}/reject', args),
+    postAdminGuidesByGuideIdSuspend: (args: PostAdminGuidesByGuideIdSuspendRequest): Promise<PostAdminGuidesByGuideIdSuspendResponse> => request<PostAdminGuidesByGuideIdSuspendResponse>('POST', '/admin/guides/{guideId}/suspend', args),
+    getUsersMeFavourites: (args?: GetUsersMeFavouritesRequest): Promise<GetUsersMeFavouritesResponse> => request<GetUsersMeFavouritesResponse>('GET', '/users/me/favourites', args),
+    postUsersMeFavourites: (args: PostUsersMeFavouritesRequest): Promise<PostUsersMeFavouritesResponse> => request<PostUsersMeFavouritesResponse>('POST', '/users/me/favourites', args),
+    deleteUsersMeFavouritesByTargetTypeByTargetId: (args: DeleteUsersMeFavouritesByTargetTypeByTargetIdRequest): Promise<DeleteUsersMeFavouritesByTargetTypeByTargetIdResponse> => request<DeleteUsersMeFavouritesByTargetTypeByTargetIdResponse>('DELETE', '/users/me/favourites/{targetType}/{targetId}', args),
+    getUsersMeWishlists: (): Promise<GetUsersMeWishlistsResponse> => request<GetUsersMeWishlistsResponse>('GET', '/users/me/wishlists'),
+    postUsersMeWishlists: (args: PostUsersMeWishlistsRequest): Promise<PostUsersMeWishlistsResponse> => request<PostUsersMeWishlistsResponse>('POST', '/users/me/wishlists', args),
+    getUsersMeWishlistsByWishlistId: (args: GetUsersMeWishlistsByWishlistIdRequest): Promise<GetUsersMeWishlistsByWishlistIdResponse> => request<GetUsersMeWishlistsByWishlistIdResponse>('GET', '/users/me/wishlists/{wishlistId}', args),
+    patchUsersMeWishlistsByWishlistId: (args: PatchUsersMeWishlistsByWishlistIdRequest): Promise<PatchUsersMeWishlistsByWishlistIdResponse> => request<PatchUsersMeWishlistsByWishlistIdResponse>('PATCH', '/users/me/wishlists/{wishlistId}', args),
+    deleteUsersMeWishlistsByWishlistId: (args: DeleteUsersMeWishlistsByWishlistIdRequest): Promise<DeleteUsersMeWishlistsByWishlistIdResponse> => request<DeleteUsersMeWishlistsByWishlistIdResponse>('DELETE', '/users/me/wishlists/{wishlistId}', args),
+    postUsersMeWishlistsByWishlistIdItems: (args: PostUsersMeWishlistsByWishlistIdItemsRequest): Promise<PostUsersMeWishlistsByWishlistIdItemsResponse> => request<PostUsersMeWishlistsByWishlistIdItemsResponse>('POST', '/users/me/wishlists/{wishlistId}/items', args),
+    deleteUsersMeWishlistsByWishlistIdItemsByTargetTypeByTargetId: (args: DeleteUsersMeWishlistsByWishlistIdItemsByTargetTypeByTargetIdRequest): Promise<DeleteUsersMeWishlistsByWishlistIdItemsByTargetTypeByTargetIdResponse> => request<DeleteUsersMeWishlistsByWishlistIdItemsByTargetTypeByTargetIdResponse>('DELETE', '/users/me/wishlists/{wishlistId}/items/{targetType}/{targetId}', args),
+    getUsersMeItineraries: (): Promise<GetUsersMeItinerariesResponse> => request<GetUsersMeItinerariesResponse>('GET', '/users/me/itineraries'),
+    postUsersMeItineraries: (args: PostUsersMeItinerariesRequest): Promise<PostUsersMeItinerariesResponse> => request<PostUsersMeItinerariesResponse>('POST', '/users/me/itineraries', args),
+    getUsersMeItinerariesByItineraryId: (args: GetUsersMeItinerariesByItineraryIdRequest): Promise<GetUsersMeItinerariesByItineraryIdResponse> => request<GetUsersMeItinerariesByItineraryIdResponse>('GET', '/users/me/itineraries/{itineraryId}', args),
+    patchUsersMeItinerariesByItineraryId: (args: PatchUsersMeItinerariesByItineraryIdRequest): Promise<PatchUsersMeItinerariesByItineraryIdResponse> => request<PatchUsersMeItinerariesByItineraryIdResponse>('PATCH', '/users/me/itineraries/{itineraryId}', args),
+    deleteUsersMeItinerariesByItineraryId: (args: DeleteUsersMeItinerariesByItineraryIdRequest): Promise<DeleteUsersMeItinerariesByItineraryIdResponse> => request<DeleteUsersMeItinerariesByItineraryIdResponse>('DELETE', '/users/me/itineraries/{itineraryId}', args),
+    postUsersMeItinerariesByItineraryIdItems: (args: PostUsersMeItinerariesByItineraryIdItemsRequest): Promise<PostUsersMeItinerariesByItineraryIdItemsResponse> => request<PostUsersMeItinerariesByItineraryIdItemsResponse>('POST', '/users/me/itineraries/{itineraryId}/items', args),
+    patchUsersMeItinerariesByItineraryIdItemsByTargetTypeByTargetId: (args: PatchUsersMeItinerariesByItineraryIdItemsByTargetTypeByTargetIdRequest): Promise<PatchUsersMeItinerariesByItineraryIdItemsByTargetTypeByTargetIdResponse> => request<PatchUsersMeItinerariesByItineraryIdItemsByTargetTypeByTargetIdResponse>('PATCH', '/users/me/itineraries/{itineraryId}/items/{targetType}/{targetId}', args),
+    deleteUsersMeItinerariesByItineraryIdItemsByTargetTypeByTargetId: (args: DeleteUsersMeItinerariesByItineraryIdItemsByTargetTypeByTargetIdRequest): Promise<DeleteUsersMeItinerariesByItineraryIdItemsByTargetTypeByTargetIdResponse> => request<DeleteUsersMeItinerariesByItineraryIdItemsByTargetTypeByTargetIdResponse>('DELETE', '/users/me/itineraries/{itineraryId}/items/{targetType}/{targetId}', args),
+    getUsersMeRecentlyViewed: (args?: GetUsersMeRecentlyViewedRequest): Promise<GetUsersMeRecentlyViewedResponse> => request<GetUsersMeRecentlyViewedResponse>('GET', '/users/me/recently-viewed', args),
+    postUsersMeRecentlyViewed: (args: PostUsersMeRecentlyViewedRequest): Promise<PostUsersMeRecentlyViewedResponse> => request<PostUsersMeRecentlyViewedResponse>('POST', '/users/me/recently-viewed', args),
+    deleteUsersMeRecentlyViewed: (): Promise<DeleteUsersMeRecentlyViewedResponse> => request<DeleteUsersMeRecentlyViewedResponse>('DELETE', '/users/me/recently-viewed'),
+    deleteUsersMeRecentlyViewedByTargetTypeByTargetId: (args: DeleteUsersMeRecentlyViewedByTargetTypeByTargetIdRequest): Promise<DeleteUsersMeRecentlyViewedByTargetTypeByTargetIdResponse> => request<DeleteUsersMeRecentlyViewedByTargetTypeByTargetIdResponse>('DELETE', '/users/me/recently-viewed/{targetType}/{targetId}', args),
     getAdminPromoCodes: (): Promise<GetAdminPromoCodesResponse> => request<GetAdminPromoCodesResponse>('GET', '/admin/promo-codes'),
     postAdminPromoCodes: (args: PostAdminPromoCodesRequest): Promise<PostAdminPromoCodesResponse> => request<PostAdminPromoCodesResponse>('POST', '/admin/promo-codes', args),
     getAdminPromoCodesByPromoCodeId: (args: GetAdminPromoCodesByPromoCodeIdRequest): Promise<GetAdminPromoCodesByPromoCodeIdResponse> => request<GetAdminPromoCodesByPromoCodeIdResponse>('GET', '/admin/promo-codes/{promoCodeId}', args),
@@ -1703,6 +1736,373 @@ export interface DeleteReviewsByReviewIdRequest {
 }
 
 export type DeleteReviewsByReviewIdResponse = unknown;
+
+export interface GetSearchAutocompleteRequest {
+  query: {
+    q: string;
+    limit?: number;
+    type?: Schema.DiscoveryTargetType;
+  };
+}
+
+export type GetSearchAutocompleteResponse = {
+    status?: string;
+    query?: string;
+    suggestions?: {
+      tours?: Schema.AutocompleteSuggestion[];
+      attractions?: Schema.AutocompleteSuggestion[];
+      destinations?: Schema.AutocompleteSuggestion[];
+    };
+  };
+
+export interface GetToursByTourIdSimilarRequest {
+  path: {
+    tourId: string;
+  };
+  query?: {
+    limit?: number;
+  };
+}
+
+export type GetToursByTourIdSimilarResponse = {
+    status?: string;
+    source?: {
+      id?: string;
+      name?: string;
+      slug?: string | null;
+    };
+    similarTours?: Schema.SimilarTour[];
+  };
+
+export interface GetGuidesRequest {
+  query?: {
+    type?: "guide" | "operator";
+    language?: string;
+    specialty?: string;
+    availability?: Schema.GuideAvailabilityStatus;
+    page?: number;
+    limit?: number;
+  };
+}
+
+export type GetGuidesResponse = {
+    status?: string;
+    guides?: Schema.PaginationMeta & {
+      results?: Schema.PublicGuide[];
+    };
+  };
+
+export type GetGuidesMeResponse = {
+    status?: string;
+    guide?: Schema.GuideProfile;
+  };
+
+export interface PutGuidesMeRequest {
+  body: {
+    profileType?: "guide" | "operator";
+    displayName?: string;
+    bio?: string;
+    licence?: {
+      number?: string;
+      authority?: string;
+      issuedAt?: string | null;
+      expiresAt?: string | null;
+    };
+    languages?: string[];
+    specialties?: string[];
+    availability?: {
+      status?: Schema.GuideAvailabilityStatus;
+      availableFrom?: string | null;
+      availableUntil?: string | null;
+      notes?: string;
+    };
+  };
+}
+
+export type PutGuidesMeResponse = unknown;
+
+export type PostGuidesMeVerificationResponse = {
+    status?: string;
+    guide?: Schema.GuideProfile;
+  };
+
+export interface GetGuidesByGuideIdRequest {
+  path: {
+    guideId: string;
+  };
+}
+
+export type GetGuidesByGuideIdResponse = {
+    status?: string;
+    guide?: Schema.PublicGuide;
+  };
+
+export interface GetAdminGuidesRequest {
+  query?: {
+    status?: Schema.GuideVerificationStatus;
+    type?: "guide" | "operator";
+    language?: string;
+    specialty?: string;
+    page?: number;
+    limit?: number;
+  };
+}
+
+export type GetAdminGuidesResponse = {
+    status?: string;
+    guides?: Schema.PaginationMeta & {
+      results?: Schema.GuideProfile[];
+    };
+  };
+
+export interface PostAdminGuidesByGuideIdVerifyRequest {
+  path: {
+    guideId: string;
+  };
+}
+
+export type PostAdminGuidesByGuideIdVerifyResponse = unknown;
+
+export interface PostAdminGuidesByGuideIdRejectRequest {
+  path: {
+    guideId: string;
+  };
+  body: {
+    reason: string;
+  };
+}
+
+export type PostAdminGuidesByGuideIdRejectResponse = unknown;
+
+export interface PostAdminGuidesByGuideIdSuspendRequest {
+  path: {
+    guideId: string;
+  };
+  body: {
+    reason: string;
+  };
+}
+
+export type PostAdminGuidesByGuideIdSuspendResponse = unknown;
+
+export interface GetUsersMeFavouritesRequest {
+  query?: {
+    type?: Schema.DiscoveryTargetType;
+    page?: number;
+    limit?: number;
+  };
+}
+
+export type GetUsersMeFavouritesResponse = {
+    status?: string;
+    favourites?: Schema.PaginationMeta & {
+      results?: Schema.Favourite[];
+    };
+  };
+
+export interface PostUsersMeFavouritesRequest {
+  body: Schema.DiscoveryTargetInput;
+}
+
+export type PostUsersMeFavouritesResponse = unknown;
+
+export interface DeleteUsersMeFavouritesByTargetTypeByTargetIdRequest {
+  path: {
+    targetType: Schema.DiscoveryTargetType;
+    targetId: string;
+  };
+}
+
+export type DeleteUsersMeFavouritesByTargetTypeByTargetIdResponse = void;
+
+export type GetUsersMeWishlistsResponse = {
+    status?: string;
+    wishlists?: Schema.PaginationMeta & {
+      results?: Schema.Wishlist[];
+    };
+  };
+
+export interface PostUsersMeWishlistsRequest {
+  body: {
+    name: string;
+    description?: string;
+  };
+}
+
+export type PostUsersMeWishlistsResponse = unknown;
+
+export interface GetUsersMeWishlistsByWishlistIdRequest {
+  path: {
+    wishlistId: string;
+  };
+}
+
+export type GetUsersMeWishlistsByWishlistIdResponse = {
+    status?: string;
+    wishlist?: Schema.Wishlist;
+  };
+
+export interface PatchUsersMeWishlistsByWishlistIdRequest {
+  path: {
+    wishlistId: string;
+  };
+  body: {
+    name?: string;
+    description?: string;
+  };
+}
+
+export type PatchUsersMeWishlistsByWishlistIdResponse = unknown;
+
+export interface DeleteUsersMeWishlistsByWishlistIdRequest {
+  path: {
+    wishlistId: string;
+  };
+}
+
+export type DeleteUsersMeWishlistsByWishlistIdResponse = void;
+
+export interface PostUsersMeWishlistsByWishlistIdItemsRequest {
+  path: {
+    wishlistId: string;
+  };
+  body: Schema.DiscoveryTargetInput & {
+    note?: string;
+  };
+}
+
+export type PostUsersMeWishlistsByWishlistIdItemsResponse = unknown;
+
+export interface DeleteUsersMeWishlistsByWishlistIdItemsByTargetTypeByTargetIdRequest {
+  path: {
+    wishlistId: string;
+    targetType: Schema.DiscoveryTargetType;
+    targetId: string;
+  };
+}
+
+export type DeleteUsersMeWishlistsByWishlistIdItemsByTargetTypeByTargetIdResponse = unknown;
+
+export type GetUsersMeItinerariesResponse = {
+    status?: string;
+    itineraries?: Schema.PaginationMeta & {
+      results?: Schema.Itinerary[];
+    };
+  };
+
+export interface PostUsersMeItinerariesRequest {
+  body: {
+    name: string;
+    description?: string;
+    startDate?: string | null;
+    endDate?: string | null;
+  };
+}
+
+export type PostUsersMeItinerariesResponse = unknown;
+
+export interface GetUsersMeItinerariesByItineraryIdRequest {
+  path: {
+    itineraryId: string;
+  };
+}
+
+export type GetUsersMeItinerariesByItineraryIdResponse = {
+    status?: string;
+    itinerary?: Schema.Itinerary;
+  };
+
+export interface PatchUsersMeItinerariesByItineraryIdRequest {
+  path: {
+    itineraryId: string;
+  };
+  body: {
+    name?: string;
+    description?: string;
+    startDate?: string | null;
+    endDate?: string | null;
+  };
+}
+
+export type PatchUsersMeItinerariesByItineraryIdResponse = unknown;
+
+export interface DeleteUsersMeItinerariesByItineraryIdRequest {
+  path: {
+    itineraryId: string;
+  };
+}
+
+export type DeleteUsersMeItinerariesByItineraryIdResponse = void;
+
+export interface PostUsersMeItinerariesByItineraryIdItemsRequest {
+  path: {
+    itineraryId: string;
+  };
+  body: Schema.DiscoveryTargetInput & {
+    day?: number | null;
+    order?: number;
+    note?: string;
+  };
+}
+
+export type PostUsersMeItinerariesByItineraryIdItemsResponse = unknown;
+
+export interface PatchUsersMeItinerariesByItineraryIdItemsByTargetTypeByTargetIdRequest {
+  path: {
+    itineraryId: string;
+    targetType: Schema.DiscoveryTargetType;
+    targetId: string;
+  };
+  body: {
+    day?: number | null;
+    order?: number;
+    note?: string;
+  };
+}
+
+export type PatchUsersMeItinerariesByItineraryIdItemsByTargetTypeByTargetIdResponse = unknown;
+
+export interface DeleteUsersMeItinerariesByItineraryIdItemsByTargetTypeByTargetIdRequest {
+  path: {
+    itineraryId: string;
+    targetType: Schema.DiscoveryTargetType;
+    targetId: string;
+  };
+}
+
+export type DeleteUsersMeItinerariesByItineraryIdItemsByTargetTypeByTargetIdResponse = unknown;
+
+export interface GetUsersMeRecentlyViewedRequest {
+  query?: {
+    type?: Schema.DiscoveryTargetType;
+    limit?: number;
+  };
+}
+
+export type GetUsersMeRecentlyViewedResponse = {
+    status?: string;
+    recentlyViewed?: Schema.RecentlyViewedItem[];
+  };
+
+export interface PostUsersMeRecentlyViewedRequest {
+  body: Schema.DiscoveryTargetInput;
+}
+
+export type PostUsersMeRecentlyViewedResponse = {
+    status?: string;
+    viewed?: Schema.RecentlyViewedItem;
+  };
+
+export type DeleteUsersMeRecentlyViewedResponse = void;
+
+export interface DeleteUsersMeRecentlyViewedByTargetTypeByTargetIdRequest {
+  path: {
+    targetType: Schema.DiscoveryTargetType;
+    targetId: string;
+  };
+}
+
+export type DeleteUsersMeRecentlyViewedByTargetTypeByTargetIdResponse = void;
 
 export type GetAdminPromoCodesResponse = unknown;
 

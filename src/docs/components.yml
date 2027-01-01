@@ -1031,6 +1031,387 @@ components:
         errorCode: VALIDATION_ERROR
         message: email must be a valid email
 
+    GuideProfileType:
+      type: string
+      enum: [guide, operator]
+
+    GuideAvailabilityStatus:
+      type: string
+      enum: [available, busy, unavailable]
+
+    GuideVerificationStatus:
+      type: string
+      enum: [unsubmitted, pending, verified, rejected, suspended]
+
+    GuideProfile:
+      type: object
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        profileType:
+          $ref: '#/components/schemas/GuideProfileType'
+        displayName:
+          type: string
+          nullable: true
+        bio:
+          type: string
+          nullable: true
+        licence:
+          type: object
+          properties:
+            number:
+              type: string
+              nullable: true
+            authority:
+              type: string
+              nullable: true
+            issuedAt:
+              type: string
+              format: date-time
+              nullable: true
+            expiresAt:
+              type: string
+              format: date-time
+              nullable: true
+        languages:
+          type: array
+          items:
+            type: string
+        specialties:
+          type: array
+          items:
+            type: string
+        availability:
+          type: object
+          properties:
+            status:
+              $ref: '#/components/schemas/GuideAvailabilityStatus'
+            availableFrom:
+              type: string
+              format: date-time
+              nullable: true
+            availableUntil:
+              type: string
+              format: date-time
+              nullable: true
+            notes:
+              type: string
+              nullable: true
+        verification:
+          type: object
+          properties:
+            status:
+              $ref: '#/components/schemas/GuideVerificationStatus'
+            submittedAt:
+              type: string
+              format: date-time
+              nullable: true
+            reviewedAt:
+              type: string
+              format: date-time
+              nullable: true
+            reviewedBy:
+              type: string
+              nullable: true
+            reason:
+              type: string
+              nullable: true
+        user:
+          type: object
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    PublicGuide:
+      type: object
+      properties:
+        id:
+          type: string
+        profileType:
+          $ref: '#/components/schemas/GuideProfileType'
+        displayName:
+          type: string
+          nullable: true
+        bio:
+          type: string
+          nullable: true
+        licence:
+          type: object
+          properties:
+            number:
+              type: string
+              nullable: true
+            authority:
+              type: string
+              nullable: true
+            issuedAt:
+              type: string
+              format: date-time
+              nullable: true
+            expiresAt:
+              type: string
+              format: date-time
+              nullable: true
+        languages:
+          type: array
+          items:
+            type: string
+        specialties:
+          type: array
+          items:
+            type: string
+        availability:
+          type: object
+          properties:
+            status:
+              $ref: '#/components/schemas/GuideAvailabilityStatus'
+            availableFrom:
+              type: string
+              format: date-time
+              nullable: true
+            availableUntil:
+              type: string
+              format: date-time
+              nullable: true
+            notes:
+              type: string
+              nullable: true
+        verification:
+          type: object
+          properties:
+            status:
+              type: string
+              enum: [verified]
+            verifiedAt:
+              type: string
+              format: date-time
+              nullable: true
+        ratings:
+          type: object
+          properties:
+            average:
+              type: number
+            quantity:
+              type: integer
+            toursCount:
+              type: integer
+        user:
+          type: object
+          properties:
+            id:
+              type: string
+            username:
+              type: string
+
+    DiscoveryTargetType:
+      type: string
+      enum: [tour, attraction, destination]
+
+    DiscoveryTargetInput:
+      type: object
+      required: [targetType, targetId]
+      properties:
+        targetType:
+          $ref: '#/components/schemas/DiscoveryTargetType'
+        targetId:
+          type: string
+
+    DiscoveryTargetSummary:
+      type: object
+      nullable: true
+      properties:
+        id:
+          type: string
+        type:
+          $ref: '#/components/schemas/DiscoveryTargetType'
+        name:
+          type: string
+        slug:
+          type: string
+          nullable: true
+        category:
+          type: string
+          nullable: true
+        summary:
+          type: string
+          nullable: true
+        ratingsAverage:
+          type: number
+        ratingsQuantity:
+          type: integer
+
+    AutocompleteSuggestion:
+      type: object
+      properties:
+        type:
+          $ref: '#/components/schemas/DiscoveryTargetType'
+        id:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+          nullable: true
+        category:
+          type: string
+          nullable: true
+        destination:
+          type: string
+          nullable: true
+        difficulty:
+          type: string
+          nullable: true
+        duration:
+          type: number
+          nullable: true
+        price:
+          type: number
+          nullable: true
+        currency:
+          type: string
+          nullable: true
+
+    SimilarTour:
+      allOf:
+        - $ref: '#/components/schemas/DiscoveryTargetSummary'
+        - type: object
+          properties:
+            matchScore:
+              type: number
+            matchReasons:
+              type: array
+              items:
+                type: string
+
+    Favourite:
+      type: object
+      properties:
+        id:
+          type: string
+        targetType:
+          $ref: '#/components/schemas/DiscoveryTargetType'
+        targetId:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        target:
+          $ref: '#/components/schemas/DiscoveryTargetSummary'
+
+    WishlistItem:
+      type: object
+      properties:
+        targetType:
+          $ref: '#/components/schemas/DiscoveryTargetType'
+        targetId:
+          type: string
+        note:
+          type: string
+          nullable: true
+        addedAt:
+          type: string
+          format: date-time
+        available:
+          type: boolean
+        target:
+          $ref: '#/components/schemas/DiscoveryTargetSummary'
+
+    Wishlist:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        itemCount:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/WishlistItem'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    ItineraryItem:
+      type: object
+      properties:
+        targetType:
+          $ref: '#/components/schemas/DiscoveryTargetType'
+        targetId:
+          type: string
+        day:
+          type: integer
+          nullable: true
+        order:
+          type: integer
+        note:
+          type: string
+          nullable: true
+        addedAt:
+          type: string
+          format: date-time
+        available:
+          type: boolean
+        target:
+          $ref: '#/components/schemas/DiscoveryTargetSummary'
+
+    Itinerary:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        startDate:
+          type: string
+          format: date-time
+          nullable: true
+        endDate:
+          type: string
+          format: date-time
+          nullable: true
+        itemCount:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ItineraryItem'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    RecentlyViewedItem:
+      type: object
+      properties:
+        id:
+          type: string
+        targetType:
+          $ref: '#/components/schemas/DiscoveryTargetType'
+        targetId:
+          type: string
+        viewedAt:
+          type: string
+          format: date-time
+        target:
+          $ref: '#/components/schemas/DiscoveryTargetSummary'
+
   responses:
     BadRequest:
       description: Validation or business-rule error

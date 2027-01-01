@@ -10,10 +10,13 @@ production-readiness review into small, reviewable work items.
   and link the PR in the same change that completes it.
 - Keep PRs focused: one P0 theme per PR where possible.
 
-Last reviewed: 2027-01-01 (P0-08 API contract implementation on top of the
-2026-12-30 AWS staging deployment and backup-persistence update). P0-08 (v2
-normalized envelopes, cursor pagination, and the generated SDK client wrapper)
-is implemented. The staging ECS stack is deployed behind HTTPS, the encrypted
+Last reviewed: 2027-01-01 (P0-08 API contract and P2 discovery implementation
+on top of the 2026-12-30 AWS staging deployment and backup-persistence update).
+P0-08 (v2 normalized envelopes, cursor pagination, and the generated SDK client
+wrapper) is implemented, and the P2 discovery items (autocomplete/similar
+tours, guide/operator verification, favourites/wishlists/itineraries/recently
+viewed) are implemented; Atlas Search remains open pending an Atlas search
+index. The staging ECS stack is deployed behind HTTPS, the encrypted
 MongoDB backup now uploads to S3, and the live staging probe passes all 9
 checks, including Alertmanager visibility. The full 34-check VAL-1 evidence
 record, VAL-2 load/rollback/restore evidence, the open product items below and
@@ -23,6 +26,15 @@ implementation evidence is tracked in
 
 ## Progress log
 
+- **2027-01-01 — P2 discovery implemented:** added prefix autocomplete across
+  tours, attractions and destinations and ranked similar-tour recommendations;
+  user-scoped favourites, wishlists, itineraries (day/order items and date
+  ranges) and recently-viewed history with hydration, idempotent writes and
+  private cache headers; and guide/operator profiles with licence, languages,
+  specialties, availability, derived tour ratings, submission and admin
+  verify/reject/suspend workflows. Verification actions write audit events.
+  Integration coverage: `discoverySearch`, `personalDiscovery`,
+  `guideVerification`. Atlas Search remains open.
 - **2027-01-01 — P0-08 API contract completed:** added a `/v2` mount that
   normalizes every JSON success body to `{ status: 'success', data, meta? }`
   and every error to `{ status: 'fail' | 'error', error: { code, message,
@@ -637,12 +649,20 @@ Remaining staging items before VAL-1/2 evidence is complete:
 
 - [ ] Full-text/Atlas Search across destinations, attractions, and tours,
       with filters for dates, price, duration, rating, and category.
-- [ ] Autocomplete and "similar tours" recommendations.
+- [x] Autocomplete and "similar tours" recommendations. Prefix autocomplete is
+      at `GET /v1/search/autocomplete`; `GET /v1/tours/:tourId/similar` ranks
+      public tours by shared attraction, category, difficulty, guides and price.
 - [x] Reviews tied to completed bookings ("verified traveller"), reporting,
       and an admin moderation queue.
-- [ ] Guide/operator verification: licence, languages, specialties,
-      availability, and ratings.
-- [ ] Favourites/wishlists, itineraries, and recently viewed.
+- [x] Guide/operator verification: licence, languages, specialties,
+      availability, and ratings. `/v1/guides/me` self-service profile and
+      verification submission; `/v1/guides` public directory shows verified,
+      unexpired profiles with ratings derived from their tours;
+      `/v1/admin/guides` verify/reject/suspend actions are audited.
+- [x] Favourites/wishlists, itineraries, and recently viewed. Private
+      `/v1/users/me/favourites`, `/wishlists`, `/itineraries` and
+      `/recently-viewed` APIs with target validation, hydrated summaries,
+      ownership checks and bounded collections.
 - [x] Admin MFA, session listing/revocation, and refresh-token reuse detection.
       Sessions and reuse detection are in
       [AUTH_2_IMPLEMENTATION.md](./AUTH_2_IMPLEMENTATION.md); admin MFA and

@@ -60,14 +60,17 @@
     "depositschedules",
     "destinations",
     "exportjobs",
+    "favourites",
     "giftcardorderexceptions",
     "giftcardorderreversals",
     "giftcardorders",
     "giftcards",
     "giftcardtransactions",
+    "guideprofiles",
     "idempotencykeys",
     "invoices",
     "invoicesharelinks",
+    "itineraries",
     "jobheartbeats",
     "joblocks",
     "ledgerentries",
@@ -86,6 +89,7 @@
     "promocodes",
     "promoredemptions",
     "ratelimitcounters",
+    "recentlyvieweds",
     "reconciliationexceptions",
     "reconciliationruns",
     "refunds",
@@ -104,6 +108,7 @@
     "tours",
     "unsubscribetokens",
     "users",
-    "webhookevents"
+    "webhookevents",
+    "wishlists"
   ]
 }

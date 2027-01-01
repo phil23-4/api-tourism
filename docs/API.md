@@ -635,6 +635,29 @@ refer to the matrix above.
 | DELETE | `/v1/tours/:tourId` | Auth | `manageTours` |
 | GET | `/v1/tours/tour/:slug` | Public | — |
 | GET | `/v1/tours/slug/:slug` | Public | — |
+| GET | `/v1/tours/:tourId/similar` | Public | — |
+| GET | `/v1/search/autocomplete` | Public | — |
+| GET | `/v1/guides` | Public | — |
+| GET | `/v1/guides/:guideId` | Public | — |
+| GET | `/v1/guides/me` | Auth | — |
+| PUT | `/v1/guides/me` | Auth | — |
+| POST | `/v1/guides/me/verification` | Auth | — |
+| GET | `/v1/admin/guides` | Auth | `manageGuides` |
+| POST | `/v1/admin/guides/:guideId/verify` | Auth | `manageGuides` |
+| POST | `/v1/admin/guides/:guideId/reject` | Auth | `manageGuides` |
+| POST | `/v1/admin/guides/:guideId/suspend` | Auth | `manageGuides` |
+| GET/POST | `/v1/users/me/favourites` | Auth | — |
+| DELETE | `/v1/users/me/favourites/:targetType/:targetId` | Auth | — |
+| GET/POST | `/v1/users/me/wishlists` | Auth | — |
+| GET/PATCH/DELETE | `/v1/users/me/wishlists/:wishlistId` | Auth | — |
+| POST | `/v1/users/me/wishlists/:wishlistId/items` | Auth | — |
+| DELETE | `/v1/users/me/wishlists/:wishlistId/items/:targetType/:targetId` | Auth | — |
+| GET/POST | `/v1/users/me/itineraries` | Auth | — |
+| GET/PATCH/DELETE | `/v1/users/me/itineraries/:itineraryId` | Auth | — |
+| POST | `/v1/users/me/itineraries/:itineraryId/items` | Auth | — |
+| PATCH/DELETE | `/v1/users/me/itineraries/:itineraryId/items/:targetType/:targetId` | Auth | — |
+| GET/POST/DELETE | `/v1/users/me/recently-viewed` | Auth | — |
+| DELETE | `/v1/users/me/recently-viewed/:targetType/:targetId` | Auth | — |
 | POST | `/v1/bookings` | Auth | — |
 | GET | `/v1/bookings` | Auth | — (admins see all) |
 | GET | `/v1/bookings/availability/:tourId` | Public | — |
@@ -2901,6 +2924,132 @@ rights, and cannot remove the last role manager. Assign roles with
 revokes the target's sessions. Creating a user with a role uses the same grant
 check.
 
+## Discovery endpoints
+
+### `GET /v1/search/autocomplete`
+
+Public. Prefix autocomplete across public, non-deleted, non-secret tours,
+attractions and destinations. Unknown query parameters are stripped.
+
+| Parameter | Type | Notes |
+| --- | --- | --- |
+| `q` | string 2–60 | Required prefix |
+| `type` | `tour` \| `attraction` \| `destination` | Optional type filter |
+| `limit` | integer 1–10 | Per-group maximum, default `5` |
+
+```json
+{
+  "status": "success",
+  "query": "victoria",
+  "suggestions": {
+    "tours": [{ "type": "tour", "id": "…", "name": "Victoria Falls Adventure Tour", "slug": "victoria-falls-adventure-tour", "category": "adventure", "difficulty": "easy", "duration": 2, "price": 100, "currency": "USD", "mainImage": {} }],
+    "attractions": [{ "type": "attraction", "id": "…", "name": "Victoria Falls Bridge", "slug": "…", "category": "…", "destination": "…", "ratingsAverage": 4.5, "ratingsQuantity": 2, "mainImage": {} }],
+    "destinations": [{ "type": "destination", "id": "…", "name": "Victoria Falls", "slug": "victoria-falls", "summary": "…" }]
+  }
+}
+```
+
+### `GET /v1/tours/:tourId/similar`
+
+Public. Ranks up to `limit` (1–10, default `5`) public tours by shared
+attraction (+4), category (+3), difficulty (+1), guide (+2) and price proximity
+(up to +2 when currencies match); ties break on rating, rating count and name.
+Self, secret and soft-deleted tours are excluded. Unknown ids return
+`404 TOUR_NOT_FOUND`.
+
+```json
+{
+  "status": "success",
+  "source": { "id": "…", "name": "Victoria Falls Adventure Tour", "slug": "…" },
+  "similarTours": [
+    { "id": "…", "type": "tour", "name": "Similar Strong Match", "slug": "…", "matchScore": 9.9, "matchReasons": ["same_attraction", "same_category", "same_difficulty", "similar_price"] }
+  ]
+}
+```
+
+## Saved discovery collections
+
+All endpoints below are authenticated, private to the caller and return
+`Cache-Control: private, no-store`. `targetType` is one of `tour`,
+`attraction` or `destination`; `targetId` is the target ObjectId. Adding a
+target verifies it exists and is public (`404 TARGET_NOT_FOUND` otherwise).
+Hydrated target summaries are allow-listed; missing/deleted targets are omitted
+from favourites/recently-viewed listings and returned with `"target": null`,
+`available: false` in wishlists and itineraries.
+
+### Favourites
+
+| Method | Path | Behavior |
+| --- | --- | --- |
+| GET | `/v1/users/me/favourites` | `{ status, favourites: { results, page, limit, totalPages, totalResults } }`; optional `type`, `page`, `limit` (max 100) |
+| POST | `/v1/users/me/favourites` | Body `{ targetType, targetId }`; idempotent, `201` when created and `200` when already saved; max 500 per user (`400 FAVOURITE_LIMIT_REACHED`) |
+| DELETE | `/v1/users/me/favourites/:targetType/:targetId` | Idempotent, returns `204` |
+
+### Wishlists
+
+| Method | Path | Behavior |
+| --- | --- | --- |
+| GET | `/v1/users/me/wishlists` | Paginated `{ results: [{ id, name, description, itemCount, createdAt, updatedAt }], page, limit, totalPages, totalResults }` |
+| POST | `/v1/users/me/wishlists` | Body `{ name, description? }`; names are unique per owner (case-insensitive, `409 WISHLIST_NAME_TAKEN`); max 50 lists (`400 WISHLIST_LIMIT_REACHED`) |
+| GET | `/v1/users/me/wishlists/:wishlistId` | Hydrated `wishlist` with `items`; other owners get `404 WISHLIST_NOT_FOUND` |
+| PATCH | `/v1/users/me/wishlists/:wishlistId` | Update `name` and/or `description` |
+| DELETE | `/v1/users/me/wishlists/:wishlistId` | Deletes the list; `204` |
+| POST | `/v1/users/me/wishlists/:wishlistId/items` | Body `{ targetType, targetId, note? }`; idempotent, updates `note` if supplied; max 100 items (`400 WISHLIST_ITEM_LIMIT`) |
+| DELETE | `/v1/users/me/wishlists/:wishlistId/items/:targetType/:targetId` | Removes the item and returns the hydrated `wishlist` |
+
+Wishlist items include `targetType`, `targetId`, `note`, `addedAt`, `available`
+and `target`.
+
+### Itineraries
+
+| Method | Path | Behavior |
+| --- | --- | --- |
+| GET | `/v1/users/me/itineraries` | Paginated `itineraries`; includes `startDate`, `endDate`, `itemCount` |
+| POST | `/v1/users/me/itineraries` | Body `{ name, description?, startDate?, endDate? }`; unique names per owner (`409 ITINERARY_NAME_TAKEN`); max 50 (`400 ITINERARY_LIMIT_REACHED`); invalid range `400 ITINERARY_INVALID_DATES` |
+| GET | `/v1/users/me/itineraries/:itineraryId` | Hydrated itinerary; items are sorted by `day`, then `order`, then `addedAt` |
+| PATCH | `/v1/users/me/itineraries/:itineraryId` | Update `name`, `description`, `startDate`, `endDate`; invalid combined range `400 ITINERARY_INVALID_DATES` |
+| DELETE | `/v1/users/me/itineraries/:itineraryId` | Deletes the itinerary; `204` |
+| POST | `/v1/users/me/itineraries/:itineraryId/items` | Body `{ targetType, targetId, day?, order?, note? }`; idempotent; `day` 1–60 and must fit the itinerary's date range (`400 ITINERARY_INVALID_DAY`); max 100 items (`400 ITINERARY_ITEM_LIMIT`) |
+| PATCH | `/v1/users/me/itineraries/:itineraryId/items/:targetType/:targetId` | Update `day`, `order`, `note`; missing item `404 ITINERARY_ITEM_NOT_FOUND` |
+| DELETE | `/v1/users/me/itineraries/:itineraryId/items/:targetType/:targetId` | Removes the item and returns the hydrated `itinerary` |
+
+### Recently viewed
+
+| Method | Path | Behavior |
+| --- | --- | --- |
+| GET | `/v1/users/me/recently-viewed` | `{ status, recentlyViewed: [{ id, targetType, targetId, viewedAt, target }] }`, newest first; optional `type` and `limit` (1–50, default 20) |
+| POST | `/v1/users/me/recently-viewed` | Body `{ targetType, targetId }`; upserts the view (`{ status, viewed }`) and trims history to the newest 200 entries |
+| DELETE | `/v1/users/me/recently-viewed` | Clears the caller's history; `204` |
+| DELETE | `/v1/users/me/recently-viewed/:targetType/:targetId` | Removes one entry; `204` |
+
+Entries expire after 90 days via a MongoDB TTL index.
+
+## Guide and operator verification
+
+Guide profiles are private drafts until an administrator verifies them. Verified
+profiles with an unexpired licence are listed publicly; ratings are derived
+from the ratings of public tours that list the guide user (`guides`).
+
+| Method | Path | Behavior |
+| --- | --- | --- |
+| GET | `/v1/guides` | Public directory of verified, unexpired profiles; query `type`, `language`, `specialty`, `availability`, `page`, `limit` (max 50); returns paginated `guides` |
+| GET | `/v1/guides/:guideId` | Public verified profile; `404 GUIDE_NOT_FOUND` if unverified, expired, suspended or missing |
+| GET | `/v1/guides/me` | Caller's profile with verification status/reason; `404 GUIDE_PROFILE_NOT_FOUND` before creation |
+| PUT | `/v1/guides/me` | Create (`201`) or update (`200`) `profileType`, `displayName`, `bio`, `licence`, `languages`, `specialties`, `availability`; `languages`/`specialties` are trimmed and de-duplicated case-insensitively; invalid availability range `400 GUIDE_AVAILABILITY_INVALID` |
+| POST | `/v1/guides/me/verification` | Submit for review. Idempotent while pending; already verified/suspended `409 GUIDE_INVALID_STATUS`; missing required fields `400 GUIDE_PROFILE_INCOMPLETE`; expired licence `400 GUIDE_LICENCE_EXPIRED` |
+| GET | `/v1/admin/guides` | Admin list (`manageGuides`); filters `status`, `type`, `language`, `specialty`, `page`, `limit`; includes verification metadata and user contact details |
+| POST | `/v1/admin/guides/:guideId/verify` | Verifies a `pending` profile; other states `409 GUIDE_INVALID_STATUS` |
+| POST | `/v1/admin/guides/:guideId/reject` | Rejects a `pending` profile; body `{ reason }` required |
+| POST | `/v1/admin/guides/:guideId/suspend` | Suspends a `verified` profile; body `{ reason }` required |
+
+Changing licence number, authority, issue date or expiry on a verified profile
+resets it to `unsubmitted` and writes `guide_profile.verification_reset`, so it
+must be resubmitted and re-verified. Verification actions are audited under
+`guide_profile.*`. Public profiles expose licence number, authority and dates,
+languages, specialties, availability, verified timestamp, and derived
+`ratings: { average, quantity, toursCount }`; they never expose the reviewer,
+private reason, or user email.
+
 ## Route mounting and aliases
 
 The routers are mounted in `src/routes/v1/index.js`:
@@ -2926,6 +3075,13 @@ The routers are mounted in `src/routes/v1/index.js`:
 | `/v1/admin` | `admin.route.js` |
 | `/v1/openapi.json` | `openapi.route.js` — static generated spec |
 | `/v1/docs` | `docs.route.js` — **development only** |
+| `/v1/search` | `search.route.js` — autocomplete |
+| `/v1/guides` | `guide.route.js` — public directory, own profile and verification submission |
+| `/v1/admin/guides` | `guideAdmin.route.js` — verification review |
+| `/v1/users/me/favourites` | `favourite.route.js` |
+| `/v1/users/me/wishlists` | `wishlist.route.js` |
+| `/v1/users/me/itineraries` | `itinerary.route.js` |
+| `/v1/users/me/recently-viewed` | `recentlyViewed.route.js` |
 
 Aliases:
 

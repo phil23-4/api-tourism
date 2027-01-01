@@ -1,0 +1,1021 @@
+paths:
+  /search/autocomplete:
+    get:
+      summary: Autocomplete destinations, attractions and tours
+      description: Prefix matches on public, non-deleted content. Secret tours are excluded.
+      tags: [Discovery]
+      parameters:
+        - in: query
+          name: q
+          required: true
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 60
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 10
+            default: 5
+        - in: query
+          name: type
+          schema:
+            $ref: '#/components/schemas/DiscoveryTargetType'
+      responses:
+        '200':
+          description: Suggestions grouped by target type
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  query:
+                    type: string
+                  suggestions:
+                    type: object
+                    properties:
+                      tours:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/AutocompleteSuggestion'
+                      attractions:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/AutocompleteSuggestion'
+                      destinations:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/AutocompleteSuggestion'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /tours/{tourId}/similar:
+    get:
+      summary: Similar tour recommendations
+      description: Ranks public tours by shared attraction, category, difficulty, guides and price proximity.
+      tags: [Discovery, Tours]
+      parameters:
+        - in: path
+          name: tourId
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 10
+            default: 5
+      responses:
+        '200':
+          description: Ranked similar tours
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  source:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      name:
+                        type: string
+                      slug:
+                        type: string
+                        nullable: true
+                  similarTours:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SimilarTour'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /guides:
+    get:
+      summary: List verified guides and operators
+      description: Only verified profiles with an unexpired licence are listed.
+      tags: [Guides]
+      parameters:
+        - in: query
+          name: type
+          schema:
+            type: string
+            enum: [guide, operator]
+        - in: query
+          name: language
+          schema:
+            type: string
+        - in: query
+          name: specialty
+          schema:
+            type: string
+        - in: query
+          name: availability
+          schema:
+            $ref: '#/components/schemas/GuideAvailabilityStatus'
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+      responses:
+        '200':
+          description: Verified guide directory
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  guides:
+                    allOf:
+                      - $ref: '#/components/schemas/PaginationMeta'
+                      - type: object
+                        properties:
+                          results:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/PublicGuide'
+
+  /guides/me:
+    get:
+      summary: Read the caller's guide or operator profile
+      tags: [Guides]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Own profile including verification status and reason
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  guide:
+                    $ref: '#/components/schemas/GuideProfile'
+        '404':
+          description: No guide profile exists for the caller
+    put:
+      summary: Create or update the caller's guide or operator profile
+      description: Verified profiles return to unsubmitted when licence identity or expiry changes.
+      tags: [Guides]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                profileType:
+                  type: string
+                  enum: [guide, operator]
+                displayName:
+                  type: string
+                  maxLength: 100
+                bio:
+                  type: string
+                  maxLength: 2000
+                licence:
+                  type: object
+                  properties:
+                    number:
+                      type: string
+                      maxLength: 100
+                    authority:
+                      type: string
+                      maxLength: 150
+                    issuedAt:
+                      type: string
+                      format: date-time
+                      nullable: true
+                    expiresAt:
+                      type: string
+                      format: date-time
+                      nullable: true
+                languages:
+                  type: array
+                  maxItems: 20
+                  items:
+                    type: string
+                specialties:
+                  type: array
+                  maxItems: 20
+                  items:
+                    type: string
+                availability:
+                  type: object
+                  properties:
+                    status:
+                      $ref: '#/components/schemas/GuideAvailabilityStatus'
+                    availableFrom:
+                      type: string
+                      format: date-time
+                      nullable: true
+                    availableUntil:
+                      type: string
+                      format: date-time
+                      nullable: true
+                    notes:
+                      type: string
+                      maxLength: 500
+      responses:
+        '200':
+          description: Profile updated
+        '201':
+          description: Profile created
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /guides/me/verification:
+    post:
+      summary: Submit the caller's profile for verification
+      tags: [Guides]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Profile submitted or already pending
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  guide:
+                    $ref: '#/components/schemas/GuideProfile'
+        '400':
+          description: Profile is incomplete or the licence has expired
+        '409':
+          description: Profile is already verified or suspended
+
+  /guides/{guideId}:
+    get:
+      summary: Get one verified guide or operator
+      tags: [Guides]
+      parameters:
+        - in: path
+          name: guideId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Public verified profile with derived ratings
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  guide:
+                    $ref: '#/components/schemas/PublicGuide'
+        '404':
+          description: Not found or not publicly verified
+
+  /admin/guides:
+    get:
+      summary: List guide profiles for verification review
+      tags: [Guides]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: status
+          schema:
+            $ref: '#/components/schemas/GuideVerificationStatus'
+        - in: query
+          name: type
+          schema:
+            type: string
+            enum: [guide, operator]
+        - in: query
+          name: language
+          schema:
+            type: string
+        - in: query
+          name: specialty
+          schema:
+            type: string
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: Guide profiles with verification metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  guides:
+                    allOf:
+                      - $ref: '#/components/schemas/PaginationMeta'
+                      - type: object
+                        properties:
+                          results:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/GuideProfile'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/guides/{guideId}/verify:
+    post:
+      summary: Verify a pending guide profile
+      tags: [Guides]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: guideId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Guide verified
+        '409':
+          description: Profile is not pending
+
+  /admin/guides/{guideId}/reject:
+    post:
+      summary: Reject a pending guide profile
+      tags: [Guides]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: guideId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  maxLength: 500
+      responses:
+        '200':
+          description: Guide rejected
+        '409':
+          description: Profile is not pending
+
+  /admin/guides/{guideId}/suspend:
+    post:
+      summary: Suspend a verified guide profile
+      tags: [Guides]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: guideId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  maxLength: 500
+      responses:
+        '200':
+          description: Guide suspended
+        '409':
+          description: Profile is not verified
+
+  /users/me/favourites:
+    get:
+      summary: List the caller's favourites
+      tags: [Discovery]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: type
+          schema:
+            $ref: '#/components/schemas/DiscoveryTargetType'
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: Paginated favourites with hydrated targets
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  favourites:
+                    allOf:
+                      - $ref: '#/components/schemas/PaginationMeta'
+                      - type: object
+                        properties:
+                          results:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/Favourite'
+    post:
+      summary: Add a favourite idempotently
+      tags: [Discovery]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DiscoveryTargetInput'
+      responses:
+        '200':
+          description: Target was already a favourite
+        '201':
+          description: Favourite created
+        '404':
+          description: Target not found
+  /users/me/favourites/{targetType}/{targetId}:
+    delete:
+      summary: Remove a favourite by target
+      tags: [Discovery]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: targetType
+          required: true
+          schema:
+            $ref: '#/components/schemas/DiscoveryTargetType'
+        - in: path
+          name: targetId
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Removed (idempotent)
+
+  /users/me/wishlists:
+    get:
+      summary: List the caller's wishlists
+      tags: [Discovery]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Paginated wishlists
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  wishlists:
+                    allOf:
+                      - $ref: '#/components/schemas/PaginationMeta'
+                      - type: object
+                        properties:
+                          results:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/Wishlist'
+    post:
+      summary: Create a private wishlist
+      tags: [Discovery]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  maxLength: 80
+                description:
+                  type: string
+                  maxLength: 500
+      responses:
+        '201':
+          description: Wishlist created
+        '409':
+          description: Wishlist name already exists
+
+  /users/me/wishlists/{wishlistId}:
+    get:
+      summary: Read one of the caller's wishlists
+      tags: [Discovery]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: wishlistId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Wishlist with hydrated items
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  wishlist:
+                    $ref: '#/components/schemas/Wishlist'
+        '404':
+          description: Wishlist not found for this owner
+    patch:
+      summary: Rename or describe a wishlist
+      tags: [Discovery]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: wishlistId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  maxLength: 80
+                description:
+                  type: string
+                  maxLength: 500
+      responses:
+        '200':
+          description: Wishlist updated
+        '409':
+          description: Wishlist name already exists
+    delete:
+      summary: Delete a wishlist
+      tags: [Discovery]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: wishlistId
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Wishlist deleted
+
+  /users/me/wishlists/{wishlistId}/items:
+    post:
+      summary: Add a target to a wishlist idempotently
+      tags: [Discovery]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: wishlistId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/DiscoveryTargetInput'
+                - type: object
+                  properties:
+                    note:
+                      type: string
+                      maxLength: 500
+      responses:
+        '200':
+          description: Wishlist updated
+        '404':
+          description: Wishlist or target not found
+
+  /users/me/wishlists/{wishlistId}/items/{targetType}/{targetId}:
+    delete:
+      summary: Remove a target from a wishlist
+      tags: [Discovery]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: wishlistId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: targetType
+          required: true
+          schema:
+            $ref: '#/components/schemas/DiscoveryTargetType'
+        - in: path
+          name: targetId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Wishlist updated
+        '404':
+          description: Wishlist not found
+
+  /users/me/itineraries:
+    get:
+      summary: List the caller's itineraries
+      tags: [Discovery]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Paginated itineraries
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  itineraries:
+                    allOf:
+                      - $ref: '#/components/schemas/PaginationMeta'
+                      - type: object
+                        properties:
+                          results:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/Itinerary'
+    post:
+      summary: Create a private itinerary
+      tags: [Discovery]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  maxLength: 80
+                description:
+                  type: string
+                  maxLength: 500
+                startDate:
+                  type: string
+                  format: date
+                  nullable: true
+                endDate:
+                  type: string
+                  format: date
+                  nullable: true
+      responses:
+        '201':
+          description: Itinerary created
+        '400':
+          description: Invalid date range
+
+  /users/me/itineraries/{itineraryId}:
+    get:
+      summary: Read one of the caller's itineraries
+      tags: [Discovery]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: itineraryId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Itinerary with ordered hydrated items
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  itinerary:
+                    $ref: '#/components/schemas/Itinerary'
+        '404':
+          description: Itinerary not found for this owner
+    patch:
+      summary: Update itinerary details
+      tags: [Discovery]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: itineraryId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  maxLength: 80
+                description:
+                  type: string
+                  maxLength: 500
+                startDate:
+                  type: string
+                  format: date
+                  nullable: true
+                endDate:
+                  type: string
+                  format: date
+                  nullable: true
+      responses:
+        '200':
+          description: Itinerary updated
+        '400':
+          description: Invalid date range
+    delete:
+      summary: Delete an itinerary
+      tags: [Discovery]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: itineraryId
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Itinerary deleted
+
+  /users/me/itineraries/{itineraryId}/items:
+    post:
+      summary: Add a target to an itinerary
+      tags: [Discovery]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: itineraryId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/DiscoveryTargetInput'
+                - type: object
+                  properties:
+                    day:
+                      type: integer
+                      minimum: 1
+                      maximum: 60
+                      nullable: true
+                    order:
+                      type: integer
+                      minimum: 0
+                      maximum: 1000
+                    note:
+                      type: string
+                      maxLength: 500
+      responses:
+        '200':
+          description: Itinerary updated
+        '400':
+          description: Day is outside the itinerary date range
+        '404':
+          description: Itinerary or target not found
+
+  /users/me/itineraries/{itineraryId}/items/{targetType}/{targetId}:
+    patch:
+      summary: Update an itinerary item
+      tags: [Discovery]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: itineraryId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: targetType
+          required: true
+          schema:
+            $ref: '#/components/schemas/DiscoveryTargetType'
+        - in: path
+          name: targetId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                day:
+                  type: integer
+                  minimum: 1
+                  maximum: 60
+                  nullable: true
+                order:
+                  type: integer
+                  minimum: 0
+                  maximum: 1000
+                note:
+                  type: string
+                  maxLength: 500
+      responses:
+        '200':
+          description: Itinerary updated
+        '404':
+          description: Itinerary or item not found
+    delete:
+      summary: Remove a target from an itinerary
+      tags: [Discovery]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: itineraryId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: targetType
+          required: true
+          schema:
+            $ref: '#/components/schemas/DiscoveryTargetType'
+        - in: path
+          name: targetId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Itinerary updated
+        '404':
+          description: Itinerary not found
+
+  /users/me/recently-viewed:
+    get:
+      summary: List recently viewed targets, newest first
+      tags: [Discovery]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: type
+          schema:
+            $ref: '#/components/schemas/DiscoveryTargetType'
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+      responses:
+        '200':
+          description: Recently viewed targets
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  recentlyViewed:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RecentlyViewedItem'
+    post:
+      summary: Record a view of a target
+      tags: [Discovery]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DiscoveryTargetInput'
+      responses:
+        '200':
+          description: View recorded or refreshed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  viewed:
+                    $ref: '#/components/schemas/RecentlyViewedItem'
+        '404':
+          description: Target not found
+    delete:
+      summary: Clear the caller's recently viewed history
+      tags: [Discovery]
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: History cleared
+
+  /users/me/recently-viewed/{targetType}/{targetId}:
+    delete:
+      summary: Remove one target from recently viewed history
+      tags: [Discovery]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: targetType
+          required: true
+          schema:
+            $ref: '#/components/schemas/DiscoveryTargetType'
+        - in: path
+          name: targetId
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Entry removed (idempotent)
