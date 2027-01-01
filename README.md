@@ -182,7 +182,6 @@ data anywhere real. See [docs/OPERATIONS.md#seed-data](docs/OPERATIONS.md#seed-d
 | `yarn test` | Full Jest suite (serial, requires `MONGODB_TEST_URL`) |
 | `yarn test:watch` | Jest watch mode |
 | `yarn coverage` | Coverage report (text, lcov, clover, html) |
-| `yarn coverage:coveralls` | Coverage upload to Coveralls |
 | `yarn audit:prod` | Audit production dependencies; fails on unallowlisted critical/high advisories |
 | `NODE_ENV=production yarn check:financial-integrity` | Run the read-only financial-integrity report (supports `--json`, `--currency`, `--limit`) |
 | `NODE_ENV=production yarn mfa:rotate-encryption` | Re-encrypt stored MFA secrets to the current versioned key and report recovery-code hashes on old keys |
