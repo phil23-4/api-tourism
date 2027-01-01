@@ -140,7 +140,9 @@
   "resolutions": {
     "pm2/@pm2/js-api/async": "2.6.4",
     "pm2/@pm2/js-api/extrareqp2/follow-redirects": "1.16.3",
+    "pm2/js-yaml": "4.3.3",
     "pm2/semver": "7.8.6",
-    "swagger-jsdoc/glob": "14.0.9"
+    "swagger-jsdoc/glob": "14.0.9",
+    "ws": "8.23.4"
   }
 }
