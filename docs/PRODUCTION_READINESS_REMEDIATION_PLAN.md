@@ -871,7 +871,7 @@ tests. Reconciled [PRODUCTION_READINESS.md](./PRODUCTION_READINESS.md) with
 current evidence and merged PR links. The final go/no-go decision and the
 operator evidence items remain open.
 
-### 2027-01-01 — Bundle E privacy controls
+### 2027-01-01 — Bundle E privacy controls (PR #107)
 
 Implemented granular consent records with policy version/history and
 notification/unsubscribe synchronization; self-service DSAR access exports; an

@@ -1,7 +1,7 @@
 # Privacy, Consent, and Data Subject Rights
 
 **Status:** Technical privacy controls and operator procedures implemented in
-Bundle E (2027-01-01). Formal legal review, Data Protection Officer sign-off,
+Bundle E (2027-01-01, PR #107). Formal legal review, Data Protection Officer sign-off,
 controller registration/licensing, processor agreements, and publication of a
 public privacy notice remain operator/counsel actions. This document is
 engineering and operational guidance, not legal advice.

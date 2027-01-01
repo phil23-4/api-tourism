@@ -41,7 +41,7 @@ Merged PRs covering the recent bundles: [#100](https://github.com/phil23-4/api-t
 
 ## Progress log
 
-- **2027-01-01 — Bundle E privacy implemented:** added granular marketing
+- **2027-01-01 — Bundle E privacy implemented ([PR #107](https://github.com/phil23-4/api-tourism/pull/107)):** added granular marketing
   consent records (`ConsentRecord` per user/purpose with policy version,
   source, grant/withdraw timestamps, append-only history, and audit events)
   exposed at `GET/PUT /v1/privacy/consents`, mirrored into the marketing
