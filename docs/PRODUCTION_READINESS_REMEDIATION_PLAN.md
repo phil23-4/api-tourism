@@ -569,11 +569,20 @@ real deployed network/proxy configuration:
 
 ### VAL-3 — Documentation refresh and go/no-go
 
-- [ ] Update [PRODUCTION_READINESS.md](./PRODUCTION_READINESS.md) to reflect
+- [x] Update [PRODUCTION_READINESS.md](./PRODUCTION_READINESS.md) to reflect
       what is implemented, what changed in this plan, and the evidence for each
-      checked item. Remove stale entries and link every completed PR.
-- [ ] Bring the production environment template and configuration documentation
+      checked item. Remove stale entries and link every completed PR. Done in
+      Bundle D (2027-01-01): security review, migrations, template/config
+      single source, current P0/P2/P3 status, recent merged PR links, and
+      Bundle D progress evidence.
+- [x] Bring the production environment template and configuration documentation
       into one reviewed source of truth; ensure no production `.env` is needed.
+      Done in Bundle D (2027-01-01): `.env.example` (local) and
+      `deploy/production.env.example` (production) are the only templates, the
+      stale `.env.production.example` was removed, production ignores repository
+      `.env` and uses secret-store injection/`SECRETS_DIR`, and the
+      `docsConfiguration`/`productionTemplate` tests guard schema and template
+      drift.
 - [ ] Record the final go/no-go decision with the date, attendees, remaining
       waivers (if any), evidence links, and rollback owner. A waiver cannot
       cover a known money-integrity or privilege-escalation defect.
@@ -848,3 +857,16 @@ heartbeats were healthy. See [VAL_1_IMPLEMENTATION.md](./VAL_1_IMPLEMENTATION.md
 and [val1-local-probe-result.json](./val1-local-probe-result.json). The real
 staging run with test-mode provider credentials, real proxy/network,
 collector/DSN, and production-like backup is still required.
+
+### 2027-01-01 — VAL-3 documentation refresh and docs/ops completion (PR #106)
+
+Completed the repository-level security review of authentication, uploads,
+CORS, and proxy configuration in
+[SECURITY_REVIEW.md](./SECURITY_REVIEW.md), including the F-1 webhook
+sanitization hardening fix. Added the tracked schema-migrations framework and
+expand/contract schema-change runbook, removed the stale
+`.env.production.example` template in favour of the canonical
+`deploy/production.env.example`, and added schema/template/config-doc drift
+tests. Reconciled [PRODUCTION_READINESS.md](./PRODUCTION_READINESS.md) with
+current evidence and merged PR links. The final go/no-go decision and the
+operator evidence items remain open.

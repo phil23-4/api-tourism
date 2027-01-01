@@ -10,21 +10,52 @@ production-readiness review into small, reviewable work items.
   and link the PR in the same change that completes it.
 - Keep PRs focused: one P0 theme per PR where possible.
 
-Last reviewed: 2027-01-01 (P0-08 API contract, P2 discovery, and P3 platform
-implementation on top of the 2026-12-30 AWS staging deployment and
+Last reviewed: 2027-01-01 (P0-08 API contract, P2 discovery, P3 platform, and
+Bundle D docs/ops on top of the 2026-12-30 AWS staging deployment and
 backup-persistence update). P0-08, the P2 discovery items (except Atlas Search,
 which needs a hosted Atlas index), and the P3 platform items (partner API
 clients/OAuth/scopes/quotas/usage, signed outbound webhooks, optional Redis
-adapters) are implemented. The staging ECS stack is deployed behind HTTPS, the encrypted
-MongoDB backup now uploads to S3, and the live staging probe passes all 9
-checks, including Alertmanager visibility. The full 34-check VAL-1 evidence
-record, VAL-2 load/rollback/restore evidence, the open product items below and
-the formal `VAL-3` go/no-go decision remain pending. Work-package
-implementation evidence is tracked in
+adapters) are implemented. Bundle D completed the repository security review,
+the tracked migrations framework and schema-change runbook, and the
+single-source production template/configuration documentation. The staging ECS
+stack is deployed behind HTTPS, the encrypted MongoDB backup now uploads to S3,
+and the last recorded live staging probe passed all 9 checks, including
+Alertmanager visibility. The full 34-check VAL-1 evidence record, VAL-2
+load/rollback/restore evidence, the open product items below and the formal
+`VAL-3` go/no-go decision remain pending. Work-package implementation evidence
+is tracked in
 [PRODUCTION_READINESS_REMEDIATION_PLAN.md](./PRODUCTION_READINESS_REMEDIATION_PLAN.md).
+
+Merged PRs covering the recent bundles: [#100](https://github.com/phil23-4/api-tourism/pull/100)
+(P0-08 API contract), [#101](https://github.com/phil23-4/api-tourism/pull/101)
+(audit dependency fix), [#102](https://github.com/phil23-4/api-tourism/pull/102)
+(safe dependency updates), [#103](https://github.com/phil23-4/api-tourism/pull/103)
+(vulnerability remediation), [#104](https://github.com/phil23-4/api-tourism/pull/104)
+(P2 discovery), and [#105](https://github.com/phil23-4/api-tourism/pull/105)
+(P3 platform).
 
 ## Progress log
 
+- **2027-01-01 — Bundle D docs/ops ([PR #106](https://github.com/phil23-4/api-tourism/pull/106)):** added the evidence-backed security review
+  of authentication, uploads, CORS, proxy/HTTP-edge configuration, and the
+  production secrets baseline in
+  [SECURITY_REVIEW.md](./SECURITY_REVIEW.md); fixed low-severity Finding F-1 by
+  skipping Mongo operator sanitization of raw webhook bodies (regression test
+  `requestSanitize`). Added the tracked migrations framework: a
+  `SchemaMigration` model, checksum/lock-protected
+  `scripts/migrate.js` (`status`, `up`, `down`, `--dry-run`, `--to`), and an
+  idempotent `migrations/` baseline, with seven migration tests and the
+  expand/contract runbook in [OPERATIONS.md](./OPERATIONS.md#schema-migrations).
+  Removed the stale `.env.production.example`; `.env.example` and
+  `deploy/production.env.example` are now the single documented local and
+  production templates, production's no-repository-`.env` behavior is
+  documented, `SECRETS_DIR` is in the configuration table, and
+  `docsConfiguration` tests assert every config-schema key and template
+  variable is documented and the production template uses only schema keys.
+  Reconciled this guide and the `VAL-3` checklist. Review/verification evidence:
+  16 targeted security suites (120 tests), 7 migration tests, 4
+  docs/config drift tests, `yarn lint` with zero errors, and the full Jest
+  suite (143 suites, 937 tests on a replica set) all passed.
 - **2027-01-01 — P3 platform implemented:** added admin-managed partner API
   clients with OAuth 2.0 client-credentials tokens, `catalog:read` /
   `guides:read` / `usage:read` scopes, per-minute and per-day quotas, API-key
@@ -70,7 +101,7 @@ implementation evidence is tracked in
   favour of schema validation, client output encoding and Helmet's CSP; added
   the 6-hourly `reconcile-ratings` worker job (13 scheduled heartbeats total)
   with unit tests, backlog/metrics and VAL-1 probe coverage; and activated
-  `JWT_ISSUER`/`JWT_AUDIENCE` in both production env templates and the CDK
+  `JWT_ISSUER`/`JWT_AUDIENCE` in the production environment templates and the CDK
   task environment with token-service unit tests. Staging verification of the
   JWT claims and the new job heartbeat remains pending until the staging stack
   is redeployed.
@@ -334,8 +365,8 @@ until 2027-03-31 and are not on the HTTP request path.
       account/reviewer environment and staging rotation must be configured by
       the operator.
 - [~] Add `JWT_ISSUER`/`JWT_AUDIENCE` to the production template and verify
-      them in staging. Values are now active in both production env templates,
-      injected into the CDK task environment via `jwtIssuer`/`jwtAudience`,
+      them in staging. Values are now active in the reviewed production
+      template, injected into the CDK task environment via `jwtIssuer`/`jwtAudience`,
       and covered by token-service unit tests; staging verification is still
       pending until the staging stack is redeployed.
 - [x] Add admin MFA and per-account login-lockout semantics. TOTP MFA and
@@ -531,7 +562,14 @@ All of these must be true before calling the API production-ready:
 - [ ] `/ready` alerting and on-call ownership are live.
 - [ ] Rollback path tested for the current image and the last migration.
 - [ ] Load test at 2× expected launch traffic.
-- [ ] Security review of auth, uploads, CORS, and proxy configuration.
+- [x] Security review of auth, uploads, CORS, and proxy configuration.
+      Repository-level review in [SECURITY_REVIEW.md](./SECURITY_REVIEW.md)
+      covers bearer/JWT auth, sessions, MFA and authorization, upload byte
+      validation and route ordering, CORS allowlisting, trusted-proxy/HTTP-edge
+      limits, and the production secrets baseline. Finding F-1 (raw webhook
+      bodies walked by the Mongo sanitizer) is fixed with a regression test.
+      Deployment-specific verification remains in the open staging smoke,
+      secret rotation, backup/restore, rollback, alerting, and load-test items.
 
 ## Staging automation review (2026-12-29)
 
@@ -704,10 +742,13 @@ Remaining staging items before VAL-1/2 evidence is complete:
       Mongo-backed single worker runtime in
       [ADR 0002](./adr/0002-worker-runtime.md) provides leases, fencing,
       retries and job accounting; no Redis/BullMQ broker is used.
-- [~] Migrations framework and a schema-change runbook. `yarn migrate:indexes`,
-      `migrate:refunds` and `migrate:fin4` are one-off scripts with a deployment
-      checklist in [OPERATIONS.md](./OPERATIONS.md); no migration framework
-      exists yet.
+- [x] Migrations framework and a schema-change runbook. Tracked migrations in
+      `migrations/` are applied by `yarn migrate status|up|down` with
+      checksum drift detection, a `schema-migrations` lock, dry-run/`--to`
+      support, and a `schemamigrations` tracking collection. The expand/contract
+      runbook is in [OPERATIONS.md](./OPERATIONS.md#schema-migrations); legacy
+      `migrate:indexes`, `migrate:refunds`, and `migrate:fin4` scripts remain
+      for databases predating the framework.
 - [~] Data export/DSAR, consent records, and retention policy aligned with
       Zimbabwe's Cyber and Data Protection Act. Soft-delete, audit, export and
       webhook retention windows are configurable, but there is no DSAR/consent

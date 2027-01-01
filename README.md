@@ -193,6 +193,9 @@ data anywhere real. See [docs/OPERATIONS.md#seed-data](docs/OPERATIONS.md#seed-d
 | `NODE_ENV=production yarn migrate:indexes --dry-run` | Preview the DATA-1 active-review index migration |
 | `NODE_ENV=production yarn migrate:refunds` | Backfill refund reservations/allocations for existing pending or completed refunds |
 | `NODE_ENV=production yarn migrate:fin4` | Backfill gift-card versions/refund defaults and payout-availability locks (supports `--dry-run`) |
+| `NODE_ENV=production yarn migrate status` | List tracked schema migrations as pending, applied, modified, or missing |
+| `NODE_ENV=production yarn migrate up [--dry-run] [--to <name>]` | Apply tracked schema migrations in filename order (see [schema migrations](docs/OPERATIONS.md#schema-migrations)) |
+| `NODE_ENV=production yarn migrate down [--name <name>] [--dry-run]` | Roll back the latest applied tracked migration |
 | `NODE_ENV=production yarn worker:run` | Run all due scheduled jobs through one leased worker runtime |
 | `NODE_ENV=production node scripts/run-worker.js --all` | Force every registered worker job once |
 | `NODE_ENV=production node scripts/run-worker.js --job=<name>` | Run one registered worker job |
@@ -399,11 +402,12 @@ For a Render image-backed staging service with an Atlas M10-class cluster, see
 
 The full decision is in
 [docs/adr/0001-production-topology.md](docs/adr/0001-production-topology.md).
-Before rollout: back up MongoDB, run `NODE_ENV=production yarn migrate:indexes`
-(and `migrate:fin4` when crossing FIN-4) as a one-off task using the release
-digest, verify `/ready`, then schedule `purge-deleted` and
-`reconcile-soft-deletes`. The deployment checklist, rotation runbook,
-monitoring, backups, and troubleshooting are in
+Before rollout: back up MongoDB, run `yarn migrate status` and `yarn migrate up`
+(plus the historical `migrate:indexes` / `migrate:fin4` scripts for databases
+that predate the tracked framework) as one-off tasks using the release digest,
+verify `/ready`, then schedule `purge-deleted` and `reconcile-soft-deletes`.
+The [schema-change runbook](docs/OPERATIONS.md#schema-migrations), deployment
+checklist, rotation runbook, monitoring, backups, and troubleshooting are in
 [docs/OPERATIONS.md](docs/OPERATIONS.md).
 
 ## Contributing

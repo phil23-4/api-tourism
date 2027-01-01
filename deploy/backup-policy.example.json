@@ -102,6 +102,7 @@
     "reviews",
     "roles",
     "savedreportviews",
+    "schemamigrations",
     "securitypolicies",
     "settlemententries",
     "settlementreports",

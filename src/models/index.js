@@ -71,3 +71,4 @@ module.exports.ApiClient = require('./apiClient.model');
 module.exports.ApiClientUsage = require('./apiClientUsage.model');
 module.exports.OutboundWebhook = require('./outboundWebhook.model');
 module.exports.OutboundWebhookDelivery = require('./outboundWebhookDelivery.model');
+module.exports.SchemaMigration = require('./schemaMigration.model');

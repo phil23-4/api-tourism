@@ -57,7 +57,15 @@ app.use(express.urlencoded({ extended: true, limit: config.http.bodyLimit, param
 // Request payloads stay unmodified: this is a JSON API whose clients escape
 // rendered values, schemas validate every input, and Helmet sets a strict CSP.
 // The deprecated xss-clean global HTML-escaping middleware was removed.
-app.use(mongoSanitize());
+const sanitizeRequest = mongoSanitize();
+const isRawWebhookPath = (req) => req.path === '/v1/webhooks' || req.path.startsWith('/v1/webhooks/');
+app.use((req, res, next) => {
+  // Webhook bodies are raw Buffers verified by provider signatures. They have
+  // no operator keys to strip, and walking a 1 MB buffer byte-by-byte before
+  // the signature check is wasted work an unauthenticated caller could force.
+  if (isRawWebhookPath(req)) return next();
+  return sanitizeRequest(req, res, next);
+});
 
 // gzip compression
 app.use(compression());

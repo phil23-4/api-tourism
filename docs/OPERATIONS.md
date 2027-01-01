@@ -430,12 +430,14 @@ production-Compose deployment path.
    environment reviewer, then tags the same digest and creates the GitHub
    release with the SBOM, manifest, deploy command, and previous-release
    rollback command. Never deploy a branch rebuild or `latest`.
-5. **Back up**, then run migrations as a **one-off platform task using the
-   released image digest**, with the same runtime secrets: `yarn
-   migrate:indexes` (it drops obsolete indexes and builds current ones; it
+5. **Back up**, then run migrations as a **one-off platform task using the new
+   release's image digest**, with the same runtime secrets. For databases that
+   predate the tracked framework, run the historical one-off scripts first:
+   `yarn migrate:indexes` (it drops obsolete indexes and builds current ones; it
    refuses duplicate active reviews), `yarn migrate:refunds` when required, and
-   `yarn migrate:fin4` after a `--dry-run` when crossing FIN-4. Startup also
-   awaits `model.init()`.
+   `yarn migrate:fin4` after a `--dry-run` when crossing FIN-4. Then run
+   `yarn migrate status` and `yarn migrate up` as described in
+   [Schema migrations](#schema-migrations). Startup also awaits `model.init()`.
 6. **Deploy the published immutable release** with `gh workflow run deploy.yml -f
    version=<version> -f reason=<ticket>`. The workflow verifies the release
    manifest and GHCR tag digest, calls the platform deploy webhook for the
@@ -457,8 +459,10 @@ production-Compose deployment path.
 10. **Rollback**: use the previous published release version recorded in the
     release manifest's `rollback.previousVersion`/`command` (or release notes):
     `gh workflow run deploy.yml -f version=<previous-version> -f reason=rollback-from-<current-version>`.
-    It deploys the previous immutable digest without rebuilding. Restore from the
-    managed backup/PITR if a migration must be undone; index migrations are not
+    It deploys the previous immutable digest without rebuilding. For the latest
+    tracked migration with a safe `down()`, roll it back first from a one-off
+    task using the deployed image; otherwise restore the managed backup/PITR
+    point and redeploy the matching release. Index migrations are not
     automatically reversed.
 
 ### Deploy or roll back a published release
@@ -528,6 +532,86 @@ than expecting index migrations to reverse themselves.
   curl -fsS https://api.example.com/health
   curl -i -H 'Origin: https://app.example.com' https://api.example.com/v1/tours | grep -i access-control
   ```
+
+## Schema migrations
+
+Schema changes are versioned in [`migrations/`](../migrations) and applied by
+[`scripts/migrate.js`](../scripts/migrate.js). The runner records each applied
+file in the `schemamigrations` collection with its SHA-256 checksum, timestamp,
+duration, and release identifier. It serializes runs with the
+`schema-migrations` job lock, so an API deployment and an operator task cannot
+apply migrations concurrently.
+
+### Commands
+
+Run these against production from a one-off platform task using the release's
+image digest and the same runtime secrets as the API:
+
+```bash
+NODE_ENV=production yarn migrate status
+NODE_ENV=production yarn migrate up --dry-run
+NODE_ENV=production yarn migrate up
+NODE_ENV=production yarn migrate up --to 20270101000000-ensure-model-indexes
+NODE_ENV=production yarn migrate down --dry-run
+NODE_ENV=production yarn migrate down
+```
+
+- `status` lists each file as `pending`, `applied`, `modified`, or `missing`
+  and summarizes the counts.
+- `up` applies pending migrations in filename order and stops at the first
+  failure; migrations that already completed stay recorded. `--to` stops after
+  the named migration. `--dry-run` prints the plan without changing data.
+- `down` rolls back the latest applied migration. `--name` is accepted only
+  when that migration is currently the latest; roll back newer migrations
+  first. `--dry-run` prints the target without reverting.
+
+### Writing a migration
+
+- Filename: `<YYYYMMDDHHMMSS>-<kebab-case>.js` in `migrations/`.
+- Export `up(context)` and `down(context)`. The context provides `mongoose`,
+  the registered `models`, and `logger`.
+- Make `up()` idempotent: the tracking record is written only after `up()`
+  resolves, so a crash between the change and the record means it runs again.
+- Never edit or delete an applied file. `status`, `up`, and `down` detect
+  checksum drift and refuse to proceed; add a new migration instead.
+- Use additive writes and `createIndexes()`. Do not call `syncIndexes()` or
+  drop collections/indexes in an up migration.
+- Prefer a reversible `down()`. For irreversible changes, make `down()` a
+  documented no-op and plan rollback via backup/PITR.
+
+### Schema-change runbook (expand/contract)
+
+1. **Back up and record the baseline.** Confirm the latest managed backup/PITR
+   point and run `yarn migrate status`. Inject runtime secrets from the secret
+   store; production never reads a repository `.env`.
+2. **Expand first (backward-compatible).** Add new collections, optional
+   fields/defaults, or indexes that the old application version can ignore.
+   Run `yarn migrate up --dry-run`, then `yarn migrate up`, from a one-off task
+   using the new release image before deploying that release to the service.
+3. **Deploy the application version** that reads and writes the new shape.
+   Startup still awaits `model.init()`, which creates declared indexes but is
+   not a replacement for tracked data migrations.
+4. **Contract last (destructive).** Remove old fields/collections or tighten
+   validation only after every running replica and rollback target uses the
+   new shape. Put destructive steps in a later migration. An application
+   rollback after a destructive migration may require restoring from
+   backup/PITR.
+5. **Verify.** Run `yarn migrate status` (all `applied`), confirm `/ready`
+   returns 200, and perform the release smoke read/write. A failed migration
+   leaves later files pending; fix forward with a new migration or use
+   `yarn migrate down` only for the latest applied file.
+6. **Rollback.** Deploy the previous immutable release. Roll back the latest
+   migration with `yarn migrate down` only when its `down()` is safe and the
+   old code does not require the expanded state; otherwise restore the
+   backup/PITR point and redeploy the matching release. Index-only migrations
+   are not reversed automatically.
+
+For databases that predate the tracked framework, run the historical one-off
+scripts first (`yarn migrate:indexes`, and `yarn migrate:refunds` /
+`yarn migrate:fin4` when applicable), then adopt the tracked baseline with
+`yarn migrate up`. The first tracked migration
+(`20270101000000-ensure-model-indexes`) is an idempotent index baseline; the
+legacy scripts remain available for upgrades that need their drops/backfills.
 
 ## Monitoring and health
 

@@ -28,6 +28,8 @@
     "migrate:indexes": "node scripts/migrate-indexes.js",
     "migrate:refunds": "node scripts/backfill-refund-allocations.js",
     "migrate:fin4": "node scripts/backfill-fin4.js",
+    "migrate": "node scripts/migrate.js",
+    "migrate:status": "node scripts/migrate.js status",
     "check:financial-integrity": "node scripts/check-financial-integrity.js",
     "diagnose:email": "node scripts/diagnose-email.js",
     "mfa:rotate-encryption": "node scripts/rotate-mfa-encryption.js",
