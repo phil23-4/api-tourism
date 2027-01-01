@@ -10,20 +10,24 @@ production-readiness review into small, reviewable work items.
   and link the PR in the same change that completes it.
 - Keep PRs focused: one P0 theme per PR where possible.
 
-Last reviewed: 2027-01-01 (P0-08 API contract, P2 discovery, P3 platform, and
-Bundle D docs/ops on top of the 2026-12-30 AWS staging deployment and
-backup-persistence update). P0-08, the P2 discovery items (except Atlas Search,
-which needs a hosted Atlas index), and the P3 platform items (partner API
-clients/OAuth/scopes/quotas/usage, signed outbound webhooks, optional Redis
-adapters) are implemented. Bundle D completed the repository security review,
-the tracked migrations framework and schema-change runbook, and the
-single-source production template/configuration documentation. The staging ECS
-stack is deployed behind HTTPS, the encrypted MongoDB backup now uploads to S3,
-and the last recorded live staging probe passed all 9 checks, including
-Alertmanager visibility. The full 34-check VAL-1 evidence record, VAL-2
-load/rollback/restore evidence, the open product items below and the formal
-`VAL-3` go/no-go decision remain pending. Work-package implementation evidence
-is tracked in
+Last reviewed: 2027-01-01 (P0-08 API contract, P2 discovery, P3 platform,
+Bundle D docs/ops, and the Bundle E privacy implementation on top of the
+2026-12-30 AWS staging deployment and backup-persistence update). P0-08, the P2
+discovery items (except Atlas Search, which needs a hosted Atlas index), and
+the P3 platform items (partner API clients/OAuth/scopes/quotas/usage, signed
+outbound webhooks, optional Redis adapters) are implemented. Bundle D completed
+the repository security review, the tracked migrations framework and
+schema-change runbook, and the single-source production
+template/configuration documentation. Bundle E added the consent ledger,
+self-service DSAR access exports, an admin-reviewed erasure workflow with
+immediate anonymization/purge and documented retention exceptions, and
+[PRIVACY.md](./PRIVACY.md) with the CDPA mapping and operator checklist. The
+staging ECS stack is deployed behind HTTPS, the encrypted MongoDB backup now
+uploads to S3, and the last recorded live staging probe passed all 9 checks,
+including Alertmanager visibility. The full 34-check VAL-1 evidence record,
+VAL-2 load/rollback/restore evidence, the open product/legal items below and
+the formal `VAL-3` go/no-go decision remain pending. Work-package
+implementation evidence is tracked in
 [PRODUCTION_READINESS_REMEDIATION_PLAN.md](./PRODUCTION_READINESS_REMEDIATION_PLAN.md).
 
 Merged PRs covering the recent bundles: [#100](https://github.com/phil23-4/api-tourism/pull/100)
@@ -31,11 +35,36 @@ Merged PRs covering the recent bundles: [#100](https://github.com/phil23-4/api-t
 (audit dependency fix), [#102](https://github.com/phil23-4/api-tourism/pull/102)
 (safe dependency updates), [#103](https://github.com/phil23-4/api-tourism/pull/103)
 (vulnerability remediation), [#104](https://github.com/phil23-4/api-tourism/pull/104)
-(P2 discovery), and [#105](https://github.com/phil23-4/api-tourism/pull/105)
-(P3 platform).
+(P2 discovery), [#105](https://github.com/phil23-4/api-tourism/pull/105)
+(P3 platform), and [#106](https://github.com/phil23-4/api-tourism/pull/106)
+(Bundle D docs/ops).
 
 ## Progress log
 
+- **2027-01-01 — Bundle E privacy implemented ([PR #107](https://github.com/phil23-4/api-tourism/pull/107)):** added granular marketing
+  consent records (`ConsentRecord` per user/purpose with policy version,
+  source, grant/withdraw timestamps, append-only history, and audit events)
+  exposed at `GET/PUT /v1/privacy/consents`, mirrored into the marketing
+  notification preference and synchronized from preference changes and signed
+  unsubscribe links; added an idempotent legacy-opt-in backfill migration.
+  Added self-service DSAR access exports (`POST /v1/privacy/access-requests`)
+  with allow-listed personal data, no credentials/tokens/MFA secrets/other
+  users' records, `Cache-Control: private, no-store`, and request/audit
+  records. Added the reauthenticated erasure workflow
+  (`POST /v1/privacy/erasure-requests`, own list/get/cancel) and operator
+  queue (`/v1/admin/privacy/requests` + decision with
+  `privacy.read`/`privacy.manage`), with immediate purge/anonymization, review
+  attribution anonymization, personal-data cleanup, financial-record
+  retention, outcome/audit evidence, and
+  `PRIVACY_REQUEST_DUE_DAYS`/`PRIVACY_REQUEST_RETENTION_DAYS` with a TTL.
+  Documented the processing inventory, consent model, DSAR procedure,
+  retention schedule, processors/cross-border list, breach response, and CDPA
+  compliance mapping/open legal items in [PRIVACY.md](./PRIVACY.md); updated
+  API/OpenAPI/SDK/config/architecture/operations/README docs and the backup
+  policy. Evidence: 7 privacy integration tests, config-doc/template and
+  backup-policy tests, OpenAPI/SDK artifact tests, `yarn lint` with 0 errors,
+  and the full Jest suite (144 suites, 944 tests on a replica set). The
+  legal/DPO review remains open as its own P3 item.
 - **2027-01-01 — Bundle D docs/ops ([PR #106](https://github.com/phil23-4/api-tourism/pull/106)):** added the evidence-backed security review
   of authentication, uploads, CORS, proxy/HTTP-edge configuration, and the
   production secrets baseline in
@@ -749,10 +778,21 @@ Remaining staging items before VAL-1/2 evidence is complete:
       runbook is in [OPERATIONS.md](./OPERATIONS.md#schema-migrations); legacy
       `migrate:indexes`, `migrate:refunds`, and `migrate:fin4` scripts remain
       for databases predating the framework.
-- [~] Data export/DSAR, consent records, and retention policy aligned with
-      Zimbabwe's Cyber and Data Protection Act. Soft-delete, audit, export and
-      webhook retention windows are configurable, but there is no DSAR/consent
-      implementation or legal-alignment review yet.
+- [x] Data export/DSAR, consent records, and retention controls. Granular
+      marketing consent with policy versioning/history and notification/
+      unsubscribe synchronization; self-service JSON access exports; an
+      admin-reviewed erasure workflow with immediate anonymization/purge,
+      personal-data cleanup, and documented financial/audit retention
+      exceptions; privacy-request due/retention configuration; and the
+      processing inventory/retention schedule in [PRIVACY.md](./PRIVACY.md).
+      Covered by the seven privacy integration tests and the consent backfill
+      migration.
+- [~] Data-protection legal review and DPO/controller sign-off aligned with
+      Zimbabwe's Cyber and Data Protection Act. The technical compliance
+      mapping and operator checklist are in [PRIVACY.md](./PRIVACY.md), but
+      legal counsel review, controller registration/licensing, DPO appointment,
+      processor agreements, the public privacy notice, and the breach
+      notification contact/register remain operator or counsel actions.
 - [~] Load/soak testing, capacity plan, and disaster-recovery runbook. The k6
       load harness and the backup/DR runbook exist; soak results, a capacity
       plan and the pre-launch load evidence are still missing.

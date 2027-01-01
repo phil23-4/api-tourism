@@ -51,3 +51,4 @@ module.exports.guideAdminController = require('./guideAdmin.controller');
 module.exports.oauthController = require('./oauth.controller');
 module.exports.apiClientController = require('./apiClient.controller');
 module.exports.outboundWebhookController = require('./outboundWebhook.controller');
+module.exports.privacyController = require('./privacy.controller');

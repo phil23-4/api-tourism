@@ -70,6 +70,16 @@ describe('OpenAPI artifact', () => {
     expect(res.body.paths['/users/me/recently-viewed']).toBeDefined();
     expect(res.body.paths['/admin/gift-card-orders/exceptions']).toBeDefined();
     expect(res.body.paths['/admin/gift-card-orders/exceptions/{exceptionId}/resolve']).toBeDefined();
+    expect(res.body.paths['/privacy/consents']).toBeDefined();
+    expect(res.body.paths['/privacy/consents/{purpose}']).toBeDefined();
+    expect(res.body.paths['/privacy/access-requests']).toBeDefined();
+    expect(res.body.paths['/privacy/erasure-requests']).toBeDefined();
+    expect(res.body.paths['/privacy/requests']).toBeDefined();
+    expect(res.body.paths['/privacy/requests/{requestId}']).toBeDefined();
+    expect(res.body.paths['/privacy/requests/{requestId}/cancel']).toBeDefined();
+    expect(res.body.paths['/admin/privacy/requests']).toBeDefined();
+    expect(res.body.paths['/admin/privacy/requests/{requestId}']).toBeDefined();
+    expect(res.body.paths['/admin/privacy/requests/{requestId}/decision']).toBeDefined();
     expect(res.body.components.schemas.Error.properties.errorCode).toBeDefined();
     expect(res.body.components.schemas.EffectivePermissions).toBeDefined();
     expect(res.body.components.schemas.BulkActionDescriptor).toBeDefined();
@@ -78,6 +88,9 @@ describe('OpenAPI artifact', () => {
     expect(res.body.components.schemas.ReportRun).toBeDefined();
     expect(res.body.components.schemas.SavedReportView).toBeDefined();
     expect(res.body.components.schemas.ExportKind).toBeDefined();
+    expect(res.body.components.schemas.ConsentRecord).toBeDefined();
+    expect(res.body.components.schemas.PrivacyRequest).toBeDefined();
+    expect(res.body.components.schemas.PrivacyExport).toBeDefined();
     expect(res.body.components.schemas.PublicSupportTicket).toBeDefined();
     expect(res.body.components.schemas.TravellerInvoice).toBeDefined();
     expect(res.body.components.schemas.InboxItem).toBeDefined();

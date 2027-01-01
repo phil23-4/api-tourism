@@ -29,6 +29,7 @@ const reportViewRoute = require('./reportView.route');
 const guideAdminRoute = require('./guideAdmin.route');
 const apiClientRoute = require('./apiClient.route');
 const outboundWebhookRoute = require('./outboundWebhook.route');
+const privacyAdminRoute = require('./privacyAdmin.route');
 
 const router = express.Router();
 
@@ -67,5 +68,6 @@ router.use('/report-views', reportViewRoute);
 router.use('/guides', guideAdminRoute);
 router.use('/api-clients', apiClientRoute);
 router.use('/outbound-webhooks', outboundWebhookRoute);
+router.use('/privacy', privacyAdminRoute);
 
 module.exports = router;

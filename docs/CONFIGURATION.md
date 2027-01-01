@@ -145,6 +145,8 @@ Upload routes still enforce their own 5 MB/image checks.
 | `MONGODB_SERVER_SELECTION_TIMEOUT_MS` | No | `5000` | Server selection timeout per attempt |
 | `DELETED_RETENTION_DAYS` | No | `90` | How long soft-deleted records remain restorable before purge |
 | `AUDIT_RETENTION_DAYS` | No | `365` | Audit-event lifetime (TTL index) |
+| `PRIVACY_REQUEST_DUE_DAYS` | No | `30` | Target response window for a data-subject access or erasure request |
+| `PRIVACY_REQUEST_RETENTION_DAYS` | No | `1095` | Retention of privacy request records (TTL `expireAt`) |
 | `MFA_ISSUER` | No | `Zim Tourism` | Issuer label in generated TOTP `otpauth` URIs |
 | `MFA_ENCRYPTION_KEY` | Yes in production | JWT secret in dev/test | Independent key used to encrypt TOTP secrets and key recovery-code hashes; production requires at least 32 characters and rejects the JWT secret |
 | `MFA_ENCRYPTION_KEY_ID` | No | `v1` | Version id embedded in new MFA ciphertext and recovery-code hashes |
@@ -425,6 +427,10 @@ under `SECRETS_DIR` / `<NAME>_FILE`; see
 [Runtime secrets in production](#runtime-secrets-in-production). The old
 `.env.production.example` file was removed because it had drifted from this
 document and from config validation; do not recreate or deploy it.
+
+Privacy request timing and retention use `PRIVACY_REQUEST_DUE_DAYS` (default
+30) and `PRIVACY_REQUEST_RETENTION_DAYS` (default 1095). The full processing
+inventory and retention schedule are in [PRIVACY.md](./PRIVACY.md).
 
 Minimum local setup:
 

@@ -3172,6 +3172,89 @@ are retained for `OUTBOUND_WEBHOOK_RETENTION_DAYS` (default 90) via a TTL index.
 Endpoint URLs must be `http(s)` without embedded credentials; production
 requires `https` and rejects private/loopback hosts.
 
+## Privacy, consent, and data-subject requests
+
+These endpoints are bearer-authenticated and rate-limited. The full processing
+inventory, retention schedule, erasure exceptions, CDPA mapping, and operator
+procedure are in [PRIVACY.md](./PRIVACY.md). Admin routes require
+`privacy.read` (list/get) or `privacy.manage` (decision). Privacy request and
+consent mutations are audited; access exports are returned with
+`Cache-Control: private, no-store` and an attachment filename.
+
+### Consent records
+
+| Method | Path | Behavior |
+| --- | --- | --- |
+| GET | `/v1/privacy/consents` | `{ status, policyVersion, consents }`; one entry per purpose with `status`, `source`, `grantedAt`, `withdrawnAt`, `updatedAt`, and full `history` |
+| PUT | `/v1/privacy/consents/:purpose` | Body `{ granted: boolean }`; purpose is `marketing_email`, `marketing_sms`, or `marketing_whatsapp`. Repeating the current status is idempotent; a change appends history and records `consent.granted`/`consent.withdrawn` |
+
+Current policy version: `2027-01-01`. Sources are server-controlled
+(`account_settings`, `notification_preferences`, `unsubscribe_link`, `erasure`,
+`legacy_opt_in`, `admin`). `marketing_email` is mirrored into
+`notificationPreferences.marketing`, the predicate used by announcement
+audiences; changing the marketing notification preference or using a signed
+`marketing` unsubscribe link records the same consent withdrawal. Withdrawal
+only affects future marketing sends. The legacy-opt-in backfill migration is
+idempotent and never overwrites an existing record.
+
+```json
+{
+  "status": "success",
+  "policyVersion": "2027-01-01",
+  "consents": [
+    {
+      "purpose": "marketing_email",
+      "status": "granted",
+      "policyVersion": "2027-01-01",
+      "source": "account_settings",
+      "grantedAt": "2027-01-01T12:00:00.000Z",
+      "withdrawnAt": null,
+      "history": [{ "status": "granted", "policyVersion": "2027-01-01", "source": "account_settings", "at": "2027-01-01T12:00:00.000Z" }]
+    }
+  ]
+}
+```
+
+### Access export
+
+`POST /v1/privacy/access-requests` accepts an optional `{ "reason": "…" }`,
+returns `201` with `{ status, request, data }`, records a completed `access`
+request, and writes `privacy.access_requested`. The export is synchronous and
+only contains the caller's own allow-listed records: account/profile,
+bookings, payments, refunds, invoices, credit notes, payouts/payout accounts,
+reviews/reports, saved discovery, guide profile, notifications, announcement
+deliveries, deposit schedules, promo redemptions, approval requests, support
+tickets and customer-visible messages, consent history, privacy requests,
+session metadata, MFA status metadata, and up to the latest 500 relevant audit
+events. Passwords, token values, MFA secrets/recovery hashes, idempotency
+keys, provider authorization codes, internal-only support messages, and other
+users' data are excluded. No export bundle is stored; only the request record
+(with `exportFormatVersion: "1.0"`) remains.
+
+### Erasure requests and operator queue
+
+| Method | Path | Behavior |
+| --- | --- | --- |
+| POST | `/v1/privacy/erasure-requests` | Body `{ currentPassword, mfaCode?, confirm: true, reason? }`; reauthenticates, returns `202` with a pending request, or `409 PRIVACY_REQUEST_PENDING` |
+| GET | `/v1/privacy/requests` | Paginated caller requests; query `status`, `type`, `page`, `limit` |
+| GET | `/v1/privacy/requests/:requestId` | Caller-owned request; another user's id returns `404 PRIVACY_REQUEST_NOT_FOUND` |
+| POST | `/v1/privacy/requests/:requestId/cancel` | Cancel a pending request (`409 PRIVACY_REQUEST_NOT_PENDING` otherwise) |
+| GET | `/v1/admin/privacy/requests` | Operator list with subject/processor details; same filters plus `privacy.read` |
+| GET | `/v1/admin/privacy/requests/:requestId` | Operator detail; `privacy.read` |
+| POST | `/v1/admin/privacy/requests/:requestId/decision` | Body `{ decision: "approve" \| "reject", note? }`; `privacy.manage`; only pending erasure requests |
+
+Approval performs the erasure immediately: a user with reviews is anonymized
+(username/email/password replaced, profile removed), otherwise the user and
+profile are removed; sessions, MFA, notifications, saved discovery, guide
+profile, submitted review reports, and linked support communications are
+removed; review attribution becomes `"Deleted user"`; marketing consents are
+withdrawn. Financial/accounting records, review content, audit events, and the
+request record remain under the retention exceptions in
+[PRIVACY.md](./PRIVACY.md#5-retention-schedule). The response records
+`decision`, `processedBy`, timestamps, and `outcome`. Pending requests carry
+`dueAt` (`PRIVACY_REQUEST_DUE_DAYS`, default 30) and `expireAt`
+(`PRIVACY_REQUEST_RETENTION_DAYS`, default 1095) for the TTL.
+
 ## Route mounting and aliases
 
 The routers are mounted in `src/routes/v1/index.js`:

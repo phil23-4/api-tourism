@@ -53,6 +53,14 @@ const permissionGroups = [
     ],
   },
   {
+    key: 'privacy',
+    label: 'Privacy and data rights',
+    permissions: [
+      { key: 'privacy.read', label: 'View privacy requests and consent records', risk: 'medium' },
+      { key: 'privacy.manage', label: 'Decide erasure requests and manage consent records', risk: 'high' },
+    ],
+  },
+  {
     key: 'finance',
     label: 'Finance',
     permissions: [

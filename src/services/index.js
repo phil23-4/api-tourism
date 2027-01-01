@@ -58,3 +58,5 @@ module.exports.recentlyViewedService = require('./recentlyViewed.service');
 module.exports.guideService = require('./guide.service');
 module.exports.apiClientService = require('./apiClient.service');
 module.exports.outboundWebhookService = require('./outboundWebhook.service');
+module.exports.consentService = require('./consent.service');
+module.exports.privacyService = require('./privacy.service');

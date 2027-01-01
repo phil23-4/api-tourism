@@ -790,6 +790,13 @@ keeps the target for investigation.
 
 ## Security operations
 
+Privacy operations (consent records, DSAR access/erasure requests, retention
+schedule, and legal/DPO open items) are documented in
+[PRIVACY.md](./PRIVACY.md). Operators with `privacy.read` monitor
+`/v1/admin/privacy/requests`; `privacy.manage` is required to approve or reject
+erasure requests. Keep the consent backfill migration in the release
+migration run when upgrading an existing database.
+
 ### Credential rotation runbook
 
 Production credentials live in the platform's managed secret store only. Do not

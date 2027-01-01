@@ -202,6 +202,8 @@ erDiagram
 | `job_locks` | Cross-process job locks | `key` unique, `expiresAt` TTL index |
 | `jobheartbeats` | Last successful/failed maintenance job | `name` unique, `lastSuccessAt`, `lastErrorAt` |
 | `schemamigrations` | Applied tracked schema migrations | `name` unique, SHA-256 `checksum`, `appliedAt`, `durationMs`, `executedBy` |
+| `consentrecords` | Per-user/purpose marketing consent state and history | unique `{user, purpose}`, `status`, `policyVersion`, `source`, `grantedAt`/`withdrawnAt`, append-only `history` |
+| `privacyrequests` | DSAR access and erasure request records | `user`, `type` (`access`/`erasure`), `status`, `requestedAt`, `dueAt`, `decision`, `processedBy`, `outcome`, TTL `expireAt`; one pending erasure per user |
 | `idempotency_keys` | Replayable mutation responses | compound unique `{user,key}`, `requestHash`, `state` (`processing`/`completed`/`retryable`), TTL `expiresAt`; processing records are never auto-reclaimed to rerun an unknown outcome |
 | `bookings` | Tour reservations | user/tour ids, departure date, party size, minor-unit price snapshot, currency, status, hold expiry; actor-scoped idempotency key partial unique index |
 | `tour_departures` | Per-date capacity ledger | unique `{tour,date}`, `capacity`, `remaining` |
@@ -230,6 +232,11 @@ Model conventions:
 - Users populate `profile` on every find; tours populate `guides`; attractions
   populate `destination` (name only). Virtual populations expose `reviews`,
   `tours`, and `includesAttraction`.
+- Privacy requests are self-scoped for users; `privacy.read`/`privacy.manage`
+  govern the operator queue. Access exports are allow-listed per subject and
+  never serialize credentials or other users' records. Approved erasure runs
+  the normal deletion guards with immediate purge/anonymization and then
+  removes non-retained personal data. See [PRIVACY.md](./PRIVACY.md).
 
 ## Authentication internals
 

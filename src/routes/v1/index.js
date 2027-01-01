@@ -24,6 +24,7 @@ const guideRoute = require('./guide.route');
 const oauthRoute = require('./oauth.route');
 const partnerRoute = require('./partner.route');
 const payoutAccountRoute = require('./payoutAccount.route');
+const privacyRoute = require('./privacy.route');
 const config = require('../../config/config');
 
 const router = express.Router();
@@ -85,6 +86,10 @@ const defaultRoutes = [
   {
     path: '/notifications',
     route: notificationRoute,
+  },
+  {
+    path: '/privacy',
+    route: privacyRoute,
   },
   {
     path: '/admin',

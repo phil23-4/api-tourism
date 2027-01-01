@@ -72,3 +72,5 @@ module.exports.ApiClientUsage = require('./apiClientUsage.model');
 module.exports.OutboundWebhook = require('./outboundWebhook.model');
 module.exports.OutboundWebhookDelivery = require('./outboundWebhookDelivery.model');
 module.exports.SchemaMigration = require('./schemaMigration.model');
+module.exports.ConsentRecord = require('./consentRecord.model');
+module.exports.PrivacyRequest = require('./privacyRequest.model');
