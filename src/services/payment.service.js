@@ -17,12 +17,24 @@ const depositScheduleService = require('./depositSchedule.service');
 const invoiceService = require('./invoice.service');
 const financialIntegrityService = require('./financialIntegrity.service');
 const providers = require('./payments');
+const outboundWebhookService = require('./outboundWebhook.service');
 
 const HOLD_MS = config.payments.holdMinutes * 60 * 1000;
 const ACTIVE_STATUSES = ['requires_payment', 'requires_action', 'processing', 'requires_capture'];
 const REFUNDABLE_STATUSES = ['succeeded', 'partially_refunded'];
 
 const isAdmin = (actor) => Boolean(actor && actor.role === 'admin');
+
+const paymentEventData = (payment) => ({
+  paymentId: String(payment._id),
+  bookingId: payment.booking ? String(payment.booking) : null,
+  userId: payment.user ? String(payment.user) : null,
+  provider: payment.provider,
+  status: payment.status,
+  amountMinor: payment.amountMinor,
+  currency: payment.currency,
+  failureCode: payment.failureCode || null,
+});
 
 const bookingAmountDue = (booking) => {
   if (booking.amountDueMinor !== null && booking.amountDueMinor !== undefined) return booking.amountDueMinor;
@@ -676,7 +688,9 @@ const markPaymentSucceeded = async (payment, details, actor, requestId) => {
   await auditPayment(updated, 'payment.succeeded', actor, requestId, {
     providerChargeId: updated.providerChargeId,
   });
-  return applySucceededSideEffects(updated, actor, requestId);
+  const applied = await applySucceededSideEffects(updated, actor, requestId);
+  await outboundWebhookService.emitEventSafe({ type: 'payment.succeeded', data: paymentEventData(updated) });
+  return applied;
 };
 
 const markPaymentFailed = async (payment, details, actor, requestId) => {
@@ -705,6 +719,7 @@ const markPaymentFailed = async (payment, details, actor, requestId) => {
     { _id: updated.booking, paymentStatus: 'requires_payment' },
     { $set: { paymentStatus: 'failed' } }
   );
+  await outboundWebhookService.emitEventSafe({ type: 'payment.failed', data: paymentEventData(updated) });
   return updated;
 };
 
@@ -1209,6 +1224,18 @@ const completeRefund = async (refund, details = {}, actor, requestId, options = 
   await notificationService
     .enqueueRefundNotification(outcome.refund._id)
     .catch((error) => logger.warn(`Unable to enqueue refund notification: ${error.message}`));
+  await outboundWebhookService.emitEventSafe({
+    type: 'refund.completed',
+    data: {
+      refundId: String(outcome.refund._id),
+      paymentId: String(outcome.refund.payment),
+      bookingId: String(outcome.refund.booking),
+      userId: outcome.refund.user ? String(outcome.refund.user) : null,
+      amountMinor: outcome.refund.amountMinor,
+      currency: outcome.refund.currency,
+      status: outcome.refund.status,
+    },
+  });
 
   return outcome.refund;
 };

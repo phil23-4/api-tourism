@@ -1,7 +1,7 @@
 const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const httpStatus = require('http-status');
 const config = require('../config/config');
-const { MongoRateLimitStore } = require('../utils/mongoRateLimitStore');
+const { getRateLimitStore } = require('../utils/rateLimitCounter');
 
 const isProduction = () => config.env === 'production';
 
@@ -18,7 +18,7 @@ const accountIpKey = (req) => {
 };
 
 const rateLimitWithStore = (name, options) =>
-  rateLimit({ ...options, store: new MongoRateLimitStore(`rate-limit:${name}`, options.windowMs) });
+  rateLimit({ ...options, store: getRateLimitStore(`rate-limit:${name}`, options.windowMs) });
 
 const handler = (message) => (req, res) => {
   res.status(httpStatus.TOO_MANY_REQUESTS).json({

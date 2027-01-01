@@ -67,3 +67,7 @@ module.exports.Wishlist = require('./wishlist.model');
 module.exports.Itinerary = require('./itinerary.model');
 module.exports.RecentlyViewed = require('./recentlyViewed.model');
 module.exports.GuideProfile = require('./guideProfile.model');
+module.exports.ApiClient = require('./apiClient.model');
+module.exports.ApiClientUsage = require('./apiClientUsage.model');
+module.exports.OutboundWebhook = require('./outboundWebhook.model');
+module.exports.OutboundWebhookDelivery = require('./outboundWebhookDelivery.model');

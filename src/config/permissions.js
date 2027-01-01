@@ -32,6 +32,10 @@ const permissionGroups = [
       { key: 'exports.create', label: 'Create export jobs', risk: 'medium' },
       { key: 'exports.download', label: 'Download export files', risk: 'high' },
       { key: 'jobs.read', label: 'View job heartbeats and locks', risk: 'low' },
+      { key: 'apiClients.read', label: 'View partner API clients and usage', risk: 'medium' },
+      { key: 'apiClients.manage', label: 'Create, rotate, and revoke partner API clients', risk: 'high' },
+      { key: 'webhooks.outbound.read', label: 'View outbound webhook endpoints and deliveries', risk: 'medium' },
+      { key: 'webhooks.outbound.manage', label: 'Manage outbound webhook endpoints and retries', risk: 'high' },
     ],
   },
   {

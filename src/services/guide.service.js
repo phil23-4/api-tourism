@@ -3,6 +3,7 @@ const httpStatus = require('http-status');
 const ApiError = require('../utils/ApiError');
 const { GuideProfile, Tour, User } = require('../models');
 const auditService = require('./audit.service');
+const outboundWebhookService = require('./outboundWebhook.service');
 
 const GUIDE_REVIEW_ACTIONS = Object.freeze({ approve: 'verified', reject: 'rejected', suspend: 'suspended' });
 
@@ -422,7 +423,22 @@ const reviewGuide = async ({ guideId, actor, action, reason, requestId } = {}) =
   });
 
   const users = await getUserMap([profile.user]);
-  return adminView(profile, users.get(String(profile.user)) || null);
+  const user = users.get(String(profile.user)) || null;
+  if (action === 'approve') {
+    await outboundWebhookService.emitEventSafe({
+      type: 'guide.verified',
+      data: {
+        guideId: String(profile._id),
+        profileType: profile.profileType,
+        displayName: profile.displayName,
+        languages: profile.languages || [],
+        specialties: profile.specialties || [],
+        verifiedAt: profile.verification.reviewedAt,
+        user: user ? { id: String(user._id), username: user.username } : null,
+      },
+    });
+  }
+  return adminView(profile, user);
 };
 
 module.exports = {

@@ -47,6 +47,7 @@ const logout = async (refreshToken) => {
     throw new ApiError(httpStatus.NOT_FOUND, 'Not found');
   }
   await refreshTokenDoc.deleteOne();
+  await sessionService.invalidateSessionCache(refreshTokenDoc.user);
   return refreshTokenDoc;
 };
 
@@ -64,6 +65,7 @@ const handleRefreshFailure = async (refreshToken, payload, user, requestId) => {
     user: payload.sub,
     type: tokenTypes.REFRESH,
   });
+  if (result.deletedCount) await sessionService.invalidateSessionCache(payload.sub);
   if (user) {
     await auditService.recordAuditSafe({
       action: 'auth.refresh_token_reuse_detected',
@@ -154,6 +156,7 @@ const resetPassword = async (resetPasswordToken, newPassword) => {
       user: user.id,
       type: { $in: [tokenTypes.REFRESH, tokenTypes.RESET_PASSWORD] },
     });
+    await sessionService.invalidateSessionCache(user.id);
     await clearPendingEmailChange(user.id);
     await MfaChallenge.deleteMany({ user: user.id });
     await userService.updateUserById(user.id, { password: newPassword });
@@ -193,6 +196,7 @@ const passwordChange = async (currentPassword, password, userId) => {
       user: user.id,
       type: { $in: [tokenTypes.REFRESH, tokenTypes.RESET_PASSWORD] },
     });
+    await sessionService.invalidateSessionCache(user.id);
     await clearPendingEmailChange(user.id);
     await MfaChallenge.deleteMany({ user: user.id });
     user.password = password;

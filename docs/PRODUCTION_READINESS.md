@@ -10,13 +10,12 @@ production-readiness review into small, reviewable work items.
   and link the PR in the same change that completes it.
 - Keep PRs focused: one P0 theme per PR where possible.
 
-Last reviewed: 2027-01-01 (P0-08 API contract and P2 discovery implementation
-on top of the 2026-12-30 AWS staging deployment and backup-persistence update).
-P0-08 (v2 normalized envelopes, cursor pagination, and the generated SDK client
-wrapper) is implemented, and the P2 discovery items (autocomplete/similar
-tours, guide/operator verification, favourites/wishlists/itineraries/recently
-viewed) are implemented; Atlas Search remains open pending an Atlas search
-index. The staging ECS stack is deployed behind HTTPS, the encrypted
+Last reviewed: 2027-01-01 (P0-08 API contract, P2 discovery, and P3 platform
+implementation on top of the 2026-12-30 AWS staging deployment and
+backup-persistence update). P0-08, the P2 discovery items (except Atlas Search,
+which needs a hosted Atlas index), and the P3 platform items (partner API
+clients/OAuth/scopes/quotas/usage, signed outbound webhooks, optional Redis
+adapters) are implemented. The staging ECS stack is deployed behind HTTPS, the encrypted
 MongoDB backup now uploads to S3, and the live staging probe passes all 9
 checks, including Alertmanager visibility. The full 34-check VAL-1 evidence
 record, VAL-2 load/rollback/restore evidence, the open product items below and
@@ -26,6 +25,21 @@ implementation evidence is tracked in
 
 ## Progress log
 
+- **2027-01-01 — P3 platform implemented:** added admin-managed partner API
+  clients with OAuth 2.0 client-credentials tokens, `catalog:read` /
+  `guides:read` / `usage:read` scopes, per-minute and per-day quotas, API-key
+  and bearer authentication, `/v1/partner/*` catalog endpoints, per-key daily
+  usage counters and admin usage dashboards. Added signed outbound webhooks
+  (`outbound-webhook` services/models) with HMAC-SHA256 signatures, exponential
+  retries, dead-letter manual retry, deletion/rotation, admin event-log
+  endpoints, a new `outbound-webhooks:deliver` worker job (14 scheduled
+  heartbeats total), and emissions from booking, payment, refund and guide
+  verification flows. Added optional Redis support (`REDIS_URL`): Redis-backed
+  rate-limit store and API-client quotas with MongoDB fallback, Redis JSON
+  cache for autocomplete/similar tours, and a short-TTL session-listing cache
+  (MongoDB remains the session source of truth). Integration coverage:
+  `apiClients`, `outboundWebhooks`, `redisPlatform`; backup policy updated for
+  the four new collections.
 - **2027-01-01 — P2 discovery implemented:** added prefix autocomplete across
   tours, attractions and destinations and ranked similar-tour recommendations;
   user-scoped favourites, wishlists, itineraries (day/order items and date
@@ -672,11 +686,20 @@ Remaining staging items before VAL-1/2 evidence is complete:
 
 ## P3 — Platform and scale
 
-- [ ] API keys/OAuth client credentials, scopes, quotas, and per-key usage
-      dashboards for partners.
-- [ ] Signed outbound webhooks with retries and an event log.
-- [ ] Redis for distributed rate limits, cache, and sessions. Limiter state is
-      already shared via MongoDB; Redis remains optional platform hardening.
+- [x] API keys/OAuth client credentials, scopes, quotas, and per-key usage
+      dashboards for partners. OAuth tokens at `POST /v1/oauth/token`;
+      `X-API-Key` or bearer auth; scopes `catalog:read`, `guides:read`,
+      `usage:read`; per-minute/day quotas; `/v1/partner/*` endpoints;
+      `/v1/admin/api-clients` management and `/usage` dashboard.
+- [x] Signed outbound webhooks with retries and an event log.
+      `/v1/admin/outbound-webhooks` endpoints, one-time signing secrets,
+      HMAC-SHA256 signatures, delivery attempts log, exponential backoff, dead
+      lettering, manual retry, and the `outbound-webhooks:deliver` worker job.
+- [x] Redis for distributed rate limits, cache, and sessions. Optional
+      `REDIS_URL` selects a Redis rate-limit store for all limiters and API
+      client quotas (MongoDB fallback), a Redis JSON cache for discovery reads,
+      and a short-TTL session-listing cache; MongoDB remains authoritative for
+      session and auth state.
 - [x] BullMQ (or equivalent) for purge/reconcile/email/webhook jobs. The
       Mongo-backed single worker runtime in
       [ADR 0002](./adr/0002-worker-runtime.md) provides leases, fencing,

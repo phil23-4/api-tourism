@@ -1412,6 +1412,218 @@ components:
         target:
           $ref: '#/components/schemas/DiscoveryTargetSummary'
 
+    ApiClientScope:
+      type: string
+      enum: [catalog:read, guides:read, usage:read]
+
+    PartnerApiClient:
+      type: object
+      properties:
+        clientId:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        scopes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApiClientScope'
+        quotaPerMinute:
+          type: integer
+        quotaPerDay:
+          type: integer
+        active:
+          type: boolean
+        lastUsedAt:
+          type: string
+          format: date-time
+          nullable: true
+        lastTokenIssuedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    ApiClientUsage:
+      type: object
+      properties:
+        client:
+          $ref: '#/components/schemas/PartnerApiClient'
+        range:
+          type: object
+          properties:
+            days:
+              type: integer
+            fromDay:
+              type: string
+            toDay:
+              type: string
+        summary:
+          type: object
+          properties:
+            requests:
+              type: integer
+            clientErrors:
+              type: integer
+            serverErrors:
+              type: integer
+            totalErrors:
+              type: integer
+            totalDurationMs:
+              type: integer
+            averageDurationMs:
+              type: integer
+        daily:
+          type: array
+          items:
+            type: object
+            properties:
+              day:
+                type: string
+              requests:
+                type: integer
+              clientErrors:
+                type: integer
+              serverErrors:
+                type: integer
+              totalDurationMs:
+                type: integer
+
+    OAuthToken:
+      type: object
+      properties:
+        access_token:
+          type: string
+        token_type:
+          type: string
+          example: Bearer
+        expires_in:
+          type: integer
+          example: 3600
+        scope:
+          type: string
+
+    OutboundWebhook:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        url:
+          type: string
+        events:
+          type: array
+          items:
+            type: string
+        active:
+          type: boolean
+        secretPreview:
+          type: string
+          nullable: true
+        lastDeliveryAt:
+          type: string
+          format: date-time
+          nullable: true
+        lastSuccessAt:
+          type: string
+          format: date-time
+          nullable: true
+        lastFailureAt:
+          type: string
+          format: date-time
+          nullable: true
+        failureCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    OutboundWebhookAttempt:
+      type: object
+      properties:
+        attempt:
+          type: integer
+        at:
+          type: string
+          format: date-time
+        statusCode:
+          type: integer
+          nullable: true
+        durationMs:
+          type: integer
+        error:
+          type: string
+          nullable: true
+
+    OutboundWebhookDelivery:
+      type: object
+      properties:
+        id:
+          type: string
+        webhook:
+          type: object
+          properties:
+            id:
+              type: string
+            name:
+              type: string
+            url:
+              type: string
+        eventId:
+          type: string
+        eventType:
+          type: string
+        payload:
+          type: object
+        status:
+          type: string
+          enum: [pending, processing, retrying, delivered, dead_letter]
+        attempts:
+          type: integer
+        maxAttempts:
+          type: integer
+        nextAttemptAt:
+          type: string
+          format: date-time
+          nullable: true
+        lastAttemptAt:
+          type: string
+          format: date-time
+          nullable: true
+        deliveredAt:
+          type: string
+          format: date-time
+          nullable: true
+        lastStatusCode:
+          type: integer
+          nullable: true
+        lastError:
+          type: string
+          nullable: true
+        attemptsLog:
+          type: array
+          items:
+            $ref: '#/components/schemas/OutboundWebhookAttempt'
+
+  parameters:
+    ApiClientId:
+      in: path
+      name: clientId
+      required: true
+      schema:
+        type: string
+        pattern: '^zta_[a-z0-9]{8,64}$'
+
   responses:
     BadRequest:
       description: Validation or business-rule error

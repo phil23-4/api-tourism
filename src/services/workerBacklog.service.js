@@ -11,6 +11,7 @@ const {
   GiftCardOrder,
   JobHeartbeat,
   Notification,
+  OutboundWebhookDelivery,
   Payment,
   Profile,
   ReconciliationException,
@@ -118,6 +119,13 @@ const backlogQueries = {
   },
   'financial:integrity': async () => 0,
   'backup:mongodb': async () => 0,
+  'outbound-webhooks:deliver': (now) =>
+    OutboundWebhookDelivery.countDocuments({
+      $or: [
+        { status: { $in: ['pending', 'retrying'] }, nextAttemptAt: { $lte: now } },
+        { status: 'processing', lockedUntil: { $lte: now } },
+      ],
+    }),
   'webhooks:reclaim': (now) => {
     const staleBefore = new Date(now.getTime() - 5 * MINUTE);
     return WebhookEvent.countDocuments({
@@ -134,6 +142,7 @@ const deadLetterQueries = {
   'announcements:process': () => Announcement.countDocuments({ status: 'failed' }),
   'reconcile-soft-deletes': () => DeletionBatch.countDocuments({ status: 'failed' }),
   'webhooks:reclaim': () => WebhookEvent.countDocuments({ status: 'failed' }),
+  'outbound-webhooks:deliver': () => OutboundWebhookDelivery.countDocuments({ status: 'dead_letter' }),
   'reconcile-payments': () => ReconciliationException.countDocuments({ status: 'open' }),
   'backup:mongodb': () => JobHeartbeat.countDocuments({ name: 'backup:mongodb', lastRunStatus: 'failed' }),
 };

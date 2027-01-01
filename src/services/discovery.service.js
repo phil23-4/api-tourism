@@ -3,6 +3,8 @@ const mongoose = require('mongoose');
 const ApiError = require('../utils/ApiError');
 const { Tour, Attraction, Destination } = require('../models');
 const { DISCOVERY_TARGET_TYPES } = require('../config/discovery');
+const config = require('../config/config');
+const cache = require('../utils/cache');
 
 const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const valueOr = (value, fallback) => (value === undefined || value === null ? fallback : value);
@@ -155,6 +157,9 @@ const getTargetSummaryOrThrow = async (targetType, targetId) => {
 const autocomplete = async ({ q, limit = 5, type } = {}) => {
   const term = String(q || '').trim();
   const safeLimit = Math.min(10, Math.max(1, Number(limit) || 5));
+  const cacheKey = `autocomplete:${type || 'all'}:${safeLimit}:${term.toLowerCase()}`;
+  const cached = await cache.getJson(cacheKey);
+  if (cached) return cached;
   // eslint-disable-next-line security/detect-non-literal-regexp
   const prefix = new RegExp(`^${escapeRegex(term)}`, 'i');
   const types = type ? [type] : DISCOVERY_TARGET_TYPES;
@@ -228,7 +233,9 @@ const autocomplete = async ({ q, limit = 5, type } = {}) => {
     })
   );
 
-  return { query: term, suggestions };
+  const result = { query: term, suggestions };
+  await cache.setJson(cacheKey, result, config.redis.cacheTtlSeconds);
+  return result;
 };
 
 const guideIdsOf = (doc) =>
@@ -236,6 +243,9 @@ const guideIdsOf = (doc) =>
 
 const similarTours = async ({ tourId, limit = 5 } = {}) => {
   const safeLimit = Math.min(10, Math.max(1, Number(limit) || 5));
+  const cacheKey = `similar-tours:${tourId}:${safeLimit}`;
+  const cached = await cache.getJson(cacheKey);
+  if (cached) return cached;
   const source = await Tour.collection.findOne(
     { _id: new mongoose.Types.ObjectId(tourId), ...visibilityFilter('tour') },
     { projection: TARGET_PROJECTIONS.tour }
@@ -314,7 +324,7 @@ const similarTours = async ({ tourId, limit = 5 } = {}) => {
   });
 
   const sourceSummary = summarizeTarget('tour', source);
-  return {
+  const result = {
     source: { id: sourceSummary.id, name: sourceSummary.name, slug: sourceSummary.slug },
     similarTours: scored.slice(0, safeLimit).map(({ candidate, score, reasons }) => ({
       ...summarizeTarget('tour', candidate),
@@ -322,6 +332,8 @@ const similarTours = async ({ tourId, limit = 5 } = {}) => {
       matchReasons: reasons,
     })),
   };
+  await cache.setJson(cacheKey, result, config.redis.cacheTtlSeconds);
+  return result;
 };
 
 module.exports = {

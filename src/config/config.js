@@ -267,6 +267,20 @@ const envVarsSchema = Joi.object()
       .default(true)
       .description('Run due scheduled jobs from the API process when no external scheduler is configured'),
     WORKER_INPROCESS_INTERVAL_SECONDS: Joi.number().integer().min(5).max(3600).default(60),
+    OAUTH_ACCESS_TOKEN_MINUTES: Joi.number().integer().min(1).max(1440).default(60),
+    API_CLIENT_DEFAULT_QUOTA_PER_MINUTE: Joi.number().integer().min(1).max(10000).default(60),
+    API_CLIENT_DEFAULT_QUOTA_PER_DAY: Joi.number().integer().min(1).max(1000000).default(10000),
+    OUTBOUND_WEBHOOK_RETRY_BASE_SECONDS: Joi.number().integer().min(5).max(3600).default(60),
+    OUTBOUND_WEBHOOK_MAX_ATTEMPTS: Joi.number().integer().min(1).max(20).default(8),
+    OUTBOUND_WEBHOOK_TIMEOUT_MS: Joi.number().integer().min(100).max(30000).default(10000),
+    OUTBOUND_WEBHOOK_RETENTION_DAYS: Joi.number().integer().min(1).max(365).default(90),
+    REDIS_URL: Joi.string()
+      .uri({ scheme: ['redis', 'rediss'] })
+      .empty('')
+      .optional()
+      .description('Optional Redis URL for distributed rate limits, cache, and session listing cache'),
+    REDIS_CACHE_TTL_SECONDS: Joi.number().integer().min(1).max(3600).default(30),
+    REDIS_SESSION_CACHE_SECONDS: Joi.number().integer().min(1).max(300).default(15),
     MEDIA_ORPHAN_GRACE_HOURS: Joi.number().integer().min(1).max(8760).default(24),
     DB_PASSWORD: Joi.string().description('Database password'),
     JWT_SECRET: Joi.string()
@@ -522,6 +536,24 @@ module.exports = {
     leaseSeconds: envVars.WORKER_LEASE_SECONDS,
     inProcessEnabled: envVars.WORKER_INPROCESS_ENABLED,
     inProcessIntervalMs: envVars.WORKER_INPROCESS_INTERVAL_SECONDS * 1000,
+  },
+  oauth: {
+    accessTokenMinutes: envVars.OAUTH_ACCESS_TOKEN_MINUTES,
+  },
+  apiClients: {
+    defaultQuotaPerMinute: envVars.API_CLIENT_DEFAULT_QUOTA_PER_MINUTE,
+    defaultQuotaPerDay: envVars.API_CLIENT_DEFAULT_QUOTA_PER_DAY,
+  },
+  outboundWebhooks: {
+    retryBaseSeconds: envVars.OUTBOUND_WEBHOOK_RETRY_BASE_SECONDS,
+    maxAttempts: envVars.OUTBOUND_WEBHOOK_MAX_ATTEMPTS,
+    timeoutMs: envVars.OUTBOUND_WEBHOOK_TIMEOUT_MS,
+    retentionDays: envVars.OUTBOUND_WEBHOOK_RETENTION_DAYS,
+  },
+  redis: {
+    url: envVars.REDIS_URL || '',
+    cacheTtlSeconds: envVars.REDIS_CACHE_TTL_SECONDS,
+    sessionCacheSeconds: envVars.REDIS_SESSION_CACHE_SECONDS,
   },
   exports: {
     retentionDays: envVars.EXPORT_RETENTION_DAYS,

@@ -9,6 +9,7 @@ const userService = require('./user.service');
 const securityPolicyService = require('./securityPolicy.service');
 const { Token, User } = require('../models');
 const { tokenTypes } = require('../config/tokens');
+const cache = require('../utils/cache');
 
 const getSignOptions = () => {
   const options = { algorithm: 'HS256' };
@@ -187,6 +188,7 @@ const generateAuthTokens = async (user, context = {}) => {
     lastUsedAt: new Date(),
   });
   await enforceMaxActiveSessions(user.id, sessionId, sessionPolicy);
+  await cache.del(`sessions:${String(user.id)}`);
   return tokens;
 };
 

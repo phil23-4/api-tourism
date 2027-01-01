@@ -48,6 +48,8 @@
   "requiredCollections": [
     "announcementdeliveries",
     "announcements",
+    "apiclients",
+    "apiclientusages",
     "approvalrequests",
     "attractions",
     "auditevents",
@@ -80,6 +82,8 @@
     "mfacredentials",
     "notifications",
     "notificationtemplates",
+    "outboundwebhookdeliveries",
+    "outboundwebhooks",
     "paymentdisputes",
     "payments",
     "payoutaccounts",

@@ -67,6 +67,8 @@ const swaggerDef = {
     { name: 'Gift cards', description: 'Public gift-card purchase and balance' },
     { name: 'Discovery', description: 'Search autocomplete, similar tours, saved lists, and recently viewed history' },
     { name: 'Guides', description: 'Guide and operator profiles and verification' },
+    { name: 'Partner API', description: 'OAuth client-credentials tokens, scopes, quotas, and per-client usage' },
+    { name: 'Outbound webhooks', description: 'Signed outbound webhook endpoints, deliveries, retries, and event log' },
   ],
 };
 

@@ -179,6 +179,7 @@ is the only intended trigger; leases still make a mixed rollout safe.
 | `exports:process` | every minute | Generate exports and remove expired files |
 | `announcements:process` | every minute | Queue due announcements and resume interrupted sends |
 | `webhooks:reclaim` | every minute | Return expired webhook processing leases to a retryable state |
+| `outbound-webhooks:deliver` | every minute | Deliver signed outbound webhook events, retrying with exponential backoff |
 | `reconcile-soft-deletes` | every 15 minutes | Retry failed/stale deletion batches and remove orphaned children |
 | `purge-deleted` | daily | Purge records past the deletion retention window |
 | `financial:integrity` | every 6 hours | Run the read-only financial-integrity report |
@@ -198,7 +199,7 @@ failed booking transition. See the deployment checklist for migration order.
 The OPS-4 encrypted backup runner is a **separate platform task** (daily at
 02:30 UTC): `NODE_ENV=production node scripts/backup-mongo.js` with
 `deploy/backup.env.example` secrets. It is not one of `scripts/run-worker.js`'s
-12 jobs; its `backup:mongodb` heartbeat and failure/staleness alerts are
+13 jobs; its `backup:mongodb` heartbeat and failure/staleness alerts are
 registered in the job health view.
 
 Behavior to expect:

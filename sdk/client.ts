@@ -410,6 +410,32 @@ export const createClient = (options: ApiClientOptions = {}) => {
     postPayoutsByPayoutIdFail: (args: PostPayoutsByPayoutIdFailRequest): Promise<PostPayoutsByPayoutIdFailResponse> => request<PostPayoutsByPayoutIdFailResponse>('POST', '/payouts/{payoutId}/fail', args),
     postWebhooksStripe: (args: PostWebhooksStripeRequest): Promise<PostWebhooksStripeResponse> => request<PostWebhooksStripeResponse>('POST', '/webhooks/stripe', args),
     postWebhooksPaynow: (args: PostWebhooksPaynowRequest): Promise<PostWebhooksPaynowResponse> => request<PostWebhooksPaynowResponse>('POST', '/webhooks/paynow', { ...(args ?? {}), mediaType: 'form' }),
+    postOauthToken: (args: PostOauthTokenRequest): Promise<PostOauthTokenResponse> => request<PostOauthTokenResponse>('POST', '/oauth/token', args),
+    getPartnerMe: (): Promise<GetPartnerMeResponse> => request<GetPartnerMeResponse>('GET', '/partner/me'),
+    getPartnerMeUsage: (args?: GetPartnerMeUsageRequest): Promise<GetPartnerMeUsageResponse> => request<GetPartnerMeUsageResponse>('GET', '/partner/me/usage', args),
+    getPartnerTours: (): Promise<GetPartnerToursResponse> => request<GetPartnerToursResponse>('GET', '/partner/tours'),
+    getPartnerToursByTourId: (args: GetPartnerToursByTourIdRequest): Promise<GetPartnerToursByTourIdResponse> => request<GetPartnerToursByTourIdResponse>('GET', '/partner/tours/{tourId}', args),
+    getPartnerAttractions: (): Promise<GetPartnerAttractionsResponse> => request<GetPartnerAttractionsResponse>('GET', '/partner/attractions'),
+    getPartnerAttractionsByAttractionId: (args: GetPartnerAttractionsByAttractionIdRequest): Promise<GetPartnerAttractionsByAttractionIdResponse> => request<GetPartnerAttractionsByAttractionIdResponse>('GET', '/partner/attractions/{attractionId}', args),
+    getPartnerDestinations: (): Promise<GetPartnerDestinationsResponse> => request<GetPartnerDestinationsResponse>('GET', '/partner/destinations'),
+    getPartnerDestinationsByDestinationId: (args: GetPartnerDestinationsByDestinationIdRequest): Promise<GetPartnerDestinationsByDestinationIdResponse> => request<GetPartnerDestinationsByDestinationIdResponse>('GET', '/partner/destinations/{destinationId}', args),
+    getPartnerGuides: (): Promise<GetPartnerGuidesResponse> => request<GetPartnerGuidesResponse>('GET', '/partner/guides'),
+    getAdminApiClients: (args?: GetAdminApiClientsRequest): Promise<GetAdminApiClientsResponse> => request<GetAdminApiClientsResponse>('GET', '/admin/api-clients', args),
+    postAdminApiClients: (args: PostAdminApiClientsRequest): Promise<PostAdminApiClientsResponse> => request<PostAdminApiClientsResponse>('POST', '/admin/api-clients', args),
+    getAdminApiClientsByClientId: (args: GetAdminApiClientsByClientIdRequest): Promise<GetAdminApiClientsByClientIdResponse> => request<GetAdminApiClientsByClientIdResponse>('GET', '/admin/api-clients/{clientId}', args),
+    patchAdminApiClientsByClientId: (args: PatchAdminApiClientsByClientIdRequest): Promise<PatchAdminApiClientsByClientIdResponse> => request<PatchAdminApiClientsByClientIdResponse>('PATCH', '/admin/api-clients/{clientId}', args),
+    postAdminApiClientsByClientIdRotateSecret: (args: PostAdminApiClientsByClientIdRotateSecretRequest): Promise<PostAdminApiClientsByClientIdRotateSecretResponse> => request<PostAdminApiClientsByClientIdRotateSecretResponse>('POST', '/admin/api-clients/{clientId}/rotate-secret', args),
+    postAdminApiClientsByClientIdDeactivate: (args: PostAdminApiClientsByClientIdDeactivateRequest): Promise<PostAdminApiClientsByClientIdDeactivateResponse> => request<PostAdminApiClientsByClientIdDeactivateResponse>('POST', '/admin/api-clients/{clientId}/deactivate', args),
+    getAdminApiClientsByClientIdUsage: (args: GetAdminApiClientsByClientIdUsageRequest): Promise<GetAdminApiClientsByClientIdUsageResponse> => request<GetAdminApiClientsByClientIdUsageResponse>('GET', '/admin/api-clients/{clientId}/usage', args),
+    getAdminOutboundWebhooks: (args?: GetAdminOutboundWebhooksRequest): Promise<GetAdminOutboundWebhooksResponse> => request<GetAdminOutboundWebhooksResponse>('GET', '/admin/outbound-webhooks', args),
+    postAdminOutboundWebhooks: (args: PostAdminOutboundWebhooksRequest): Promise<PostAdminOutboundWebhooksResponse> => request<PostAdminOutboundWebhooksResponse>('POST', '/admin/outbound-webhooks', args),
+    getAdminOutboundWebhooksDeliveries: (args?: GetAdminOutboundWebhooksDeliveriesRequest): Promise<GetAdminOutboundWebhooksDeliveriesResponse> => request<GetAdminOutboundWebhooksDeliveriesResponse>('GET', '/admin/outbound-webhooks/deliveries', args),
+    getAdminOutboundWebhooksDeliveriesByDeliveryId: (args: GetAdminOutboundWebhooksDeliveriesByDeliveryIdRequest): Promise<GetAdminOutboundWebhooksDeliveriesByDeliveryIdResponse> => request<GetAdminOutboundWebhooksDeliveriesByDeliveryIdResponse>('GET', '/admin/outbound-webhooks/deliveries/{deliveryId}', args),
+    postAdminOutboundWebhooksDeliveriesByDeliveryIdRetry: (args: PostAdminOutboundWebhooksDeliveriesByDeliveryIdRetryRequest): Promise<PostAdminOutboundWebhooksDeliveriesByDeliveryIdRetryResponse> => request<PostAdminOutboundWebhooksDeliveriesByDeliveryIdRetryResponse>('POST', '/admin/outbound-webhooks/deliveries/{deliveryId}/retry', args),
+    getAdminOutboundWebhooksByWebhookId: (args: GetAdminOutboundWebhooksByWebhookIdRequest): Promise<GetAdminOutboundWebhooksByWebhookIdResponse> => request<GetAdminOutboundWebhooksByWebhookIdResponse>('GET', '/admin/outbound-webhooks/{webhookId}', args),
+    patchAdminOutboundWebhooksByWebhookId: (args: PatchAdminOutboundWebhooksByWebhookIdRequest): Promise<PatchAdminOutboundWebhooksByWebhookIdResponse> => request<PatchAdminOutboundWebhooksByWebhookIdResponse>('PATCH', '/admin/outbound-webhooks/{webhookId}', args),
+    deleteAdminOutboundWebhooksByWebhookId: (args: DeleteAdminOutboundWebhooksByWebhookIdRequest): Promise<DeleteAdminOutboundWebhooksByWebhookIdResponse> => request<DeleteAdminOutboundWebhooksByWebhookIdResponse>('DELETE', '/admin/outbound-webhooks/{webhookId}', args),
+    postAdminOutboundWebhooksByWebhookIdRotateSecret: (args: PostAdminOutboundWebhooksByWebhookIdRotateSecretRequest): Promise<PostAdminOutboundWebhooksByWebhookIdRotateSecretResponse> => request<PostAdminOutboundWebhooksByWebhookIdRotateSecretResponse>('POST', '/admin/outbound-webhooks/{webhookId}/rotate-secret', args),
     getGiftCardsProducts: (): Promise<GetGiftCardsProductsResponse> => request<GetGiftCardsProductsResponse>('GET', '/gift-cards/products'),
     postGiftCardsOrders: (args: PostGiftCardsOrdersRequest): Promise<PostGiftCardsOrdersResponse> => request<PostGiftCardsOrdersResponse>('POST', '/gift-cards/orders', args),
     getGiftCardsOrdersByOrderId: (args: GetGiftCardsOrdersByOrderIdRequest): Promise<GetGiftCardsOrdersByOrderIdResponse> => request<GetGiftCardsOrdersByOrderIdResponse>('GET', '/gift-cards/orders/{orderId}', args),
@@ -2790,6 +2816,243 @@ export interface PostWebhooksPaynowRequest {
 }
 
 export type PostWebhooksPaynowResponse = unknown;
+
+export interface PostOauthTokenRequest {
+  body: {
+    grant_type: "client_credentials";
+    client_id?: string;
+    client_secret?: string;
+    scope?: string;
+  };
+}
+
+export type PostOauthTokenResponse = Schema.OAuthToken;
+
+export type GetPartnerMeResponse = {
+    status?: string;
+    client?: Schema.PartnerApiClient;
+  };
+
+export interface GetPartnerMeUsageRequest {
+  query?: {
+    days?: number;
+  };
+}
+
+export type GetPartnerMeUsageResponse = {
+    status?: string;
+    usage?: Schema.ApiClientUsage;
+  };
+
+export type GetPartnerToursResponse = unknown;
+
+export interface GetPartnerToursByTourIdRequest {
+  path: {
+    tourId: string;
+  };
+}
+
+export type GetPartnerToursByTourIdResponse = unknown;
+
+export type GetPartnerAttractionsResponse = unknown;
+
+export interface GetPartnerAttractionsByAttractionIdRequest {
+  path: {
+    attractionId: string;
+  };
+}
+
+export type GetPartnerAttractionsByAttractionIdResponse = unknown;
+
+export type GetPartnerDestinationsResponse = unknown;
+
+export interface GetPartnerDestinationsByDestinationIdRequest {
+  path: {
+    destinationId: string;
+  };
+}
+
+export type GetPartnerDestinationsByDestinationIdResponse = unknown;
+
+export type GetPartnerGuidesResponse = unknown;
+
+export interface GetAdminApiClientsRequest {
+  query?: {
+    active?: boolean;
+    scope?: string;
+    page?: number;
+    limit?: number;
+  };
+}
+
+export type GetAdminApiClientsResponse = unknown;
+
+export interface PostAdminApiClientsRequest {
+  body: {
+    name: string;
+    description?: string;
+    scopes?: Schema.ApiClientScope[];
+    quotaPerMinute?: number;
+    quotaPerDay?: number;
+  };
+}
+
+export type PostAdminApiClientsResponse = unknown;
+
+export interface GetAdminApiClientsByClientIdRequest {
+  path: {
+    clientId: string;
+  };
+}
+
+export type GetAdminApiClientsByClientIdResponse = unknown;
+
+export interface PatchAdminApiClientsByClientIdRequest {
+  path: {
+    clientId: string;
+  };
+  body: {
+    name?: string;
+    description?: string;
+    scopes?: Schema.ApiClientScope[];
+    quotaPerMinute?: number;
+    quotaPerDay?: number;
+    active?: boolean;
+  };
+}
+
+export type PatchAdminApiClientsByClientIdResponse = unknown;
+
+export interface PostAdminApiClientsByClientIdRotateSecretRequest {
+  path: {
+    clientId: string;
+  };
+}
+
+export type PostAdminApiClientsByClientIdRotateSecretResponse = unknown;
+
+export interface PostAdminApiClientsByClientIdDeactivateRequest {
+  path: {
+    clientId: string;
+  };
+}
+
+export type PostAdminApiClientsByClientIdDeactivateResponse = unknown;
+
+export interface GetAdminApiClientsByClientIdUsageRequest {
+  path: {
+    clientId: string;
+  };
+  query?: {
+    days?: number;
+  };
+}
+
+export type GetAdminApiClientsByClientIdUsageResponse = {
+    status?: string;
+    usage?: Schema.ApiClientUsage;
+  };
+
+export interface GetAdminOutboundWebhooksRequest {
+  query?: {
+    active?: boolean;
+    event?: string;
+    page?: number;
+    limit?: number;
+  };
+}
+
+export type GetAdminOutboundWebhooksResponse = unknown;
+
+export interface PostAdminOutboundWebhooksRequest {
+  body: {
+    name: string;
+    url: string;
+    events: string[];
+    active?: boolean;
+  };
+}
+
+export type PostAdminOutboundWebhooksResponse = unknown;
+
+export interface GetAdminOutboundWebhooksDeliveriesRequest {
+  query?: {
+    webhook?: string;
+    eventType?: string;
+    status?: "pending" | "processing" | "retrying" | "delivered" | "dead_letter";
+    eventId?: string;
+    page?: number;
+    limit?: number;
+  };
+}
+
+export type GetAdminOutboundWebhooksDeliveriesResponse = {
+    status?: string;
+    deliveries?: {
+      results?: Schema.OutboundWebhookDelivery[];
+      page?: number;
+      limit?: number;
+      totalPages?: number;
+      totalResults?: number;
+    };
+  };
+
+export interface GetAdminOutboundWebhooksDeliveriesByDeliveryIdRequest {
+  path: {
+    deliveryId: string;
+  };
+}
+
+export type GetAdminOutboundWebhooksDeliveriesByDeliveryIdResponse = {
+    status?: string;
+    delivery?: Schema.OutboundWebhookDelivery;
+  };
+
+export interface PostAdminOutboundWebhooksDeliveriesByDeliveryIdRetryRequest {
+  path: {
+    deliveryId: string;
+  };
+}
+
+export type PostAdminOutboundWebhooksDeliveriesByDeliveryIdRetryResponse = unknown;
+
+export interface GetAdminOutboundWebhooksByWebhookIdRequest {
+  path: {
+    webhookId: string;
+  };
+}
+
+export type GetAdminOutboundWebhooksByWebhookIdResponse = unknown;
+
+export interface PatchAdminOutboundWebhooksByWebhookIdRequest {
+  path: {
+    webhookId: string;
+  };
+  body: {
+    name?: string;
+    url?: string;
+    events?: string[];
+    active?: boolean;
+  };
+}
+
+export type PatchAdminOutboundWebhooksByWebhookIdResponse = unknown;
+
+export interface DeleteAdminOutboundWebhooksByWebhookIdRequest {
+  path: {
+    webhookId: string;
+  };
+}
+
+export type DeleteAdminOutboundWebhooksByWebhookIdResponse = void;
+
+export interface PostAdminOutboundWebhooksByWebhookIdRotateSecretRequest {
+  path: {
+    webhookId: string;
+  };
+}
+
+export type PostAdminOutboundWebhooksByWebhookIdRotateSecretResponse = unknown;
 
 export type GetGiftCardsProductsResponse = {
     status?: string;

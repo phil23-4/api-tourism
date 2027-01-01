@@ -773,6 +773,7 @@ Registered jobs:
 | `exports:process` | Generate exports and clean up expired files |
 | `announcements:process` | Queue due announcements and resume interrupted sends |
 | `webhooks:reclaim` | Mark webhook processing leases that expired without an outcome as retryable |
+| `outbound-webhooks:deliver` | Deliver signed outbound webhook events with retries and dead-lettering |
 | `reconcile-soft-deletes` | Retry failed/stale deletion batches and orphaned-child cleanup |
 | `purge-deleted` | Purge records past retention |
 | `financial:integrity` | Run the read-only financial-integrity report |

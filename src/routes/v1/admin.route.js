@@ -27,6 +27,8 @@ const accountingRoute = require('./accounting.route');
 const reportRoute = require('./report.route');
 const reportViewRoute = require('./reportView.route');
 const guideAdminRoute = require('./guideAdmin.route');
+const apiClientRoute = require('./apiClient.route');
+const outboundWebhookRoute = require('./outboundWebhook.route');
 
 const router = express.Router();
 
@@ -63,5 +65,7 @@ router.use('/accounting', accountingRoute);
 router.use('/reports', reportRoute);
 router.use('/report-views', reportViewRoute);
 router.use('/guides', guideAdminRoute);
+router.use('/api-clients', apiClientRoute);
+router.use('/outbound-webhooks', outboundWebhookRoute);
 
 module.exports = router;

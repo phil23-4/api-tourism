@@ -675,6 +675,97 @@ export interface RecentlyViewedItem {
   target?: DiscoveryTargetSummary;
 }
 
+export type ApiClientScope = "catalog:read" | "guides:read" | "usage:read";
+
+export interface PartnerApiClient {
+  clientId?: string;
+  name?: string;
+  description?: string;
+  scopes?: ApiClientScope[];
+  quotaPerMinute?: number;
+  quotaPerDay?: number;
+  active?: boolean;
+  lastUsedAt?: string | null;
+  lastTokenIssuedAt?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface ApiClientUsage {
+  client?: PartnerApiClient;
+  range?: {
+    days?: number;
+    fromDay?: string;
+    toDay?: string;
+  };
+  summary?: {
+    requests?: number;
+    clientErrors?: number;
+    serverErrors?: number;
+    totalErrors?: number;
+    totalDurationMs?: number;
+    averageDurationMs?: number;
+  };
+  daily?: {
+    day?: string;
+    requests?: number;
+    clientErrors?: number;
+    serverErrors?: number;
+    totalDurationMs?: number;
+  }[];
+}
+
+export interface OAuthToken {
+  access_token?: string;
+  token_type?: string;
+  expires_in?: number;
+  scope?: string;
+}
+
+export interface OutboundWebhook {
+  id?: string;
+  name?: string;
+  url?: string;
+  events?: string[];
+  active?: boolean;
+  secretPreview?: string | null;
+  lastDeliveryAt?: string | null;
+  lastSuccessAt?: string | null;
+  lastFailureAt?: string | null;
+  failureCount?: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface OutboundWebhookAttempt {
+  attempt?: number;
+  at?: string;
+  statusCode?: number | null;
+  durationMs?: number;
+  error?: string | null;
+}
+
+export interface OutboundWebhookDelivery {
+  id?: string;
+  webhook?: {
+    id?: string;
+    name?: string;
+    url?: string;
+  };
+  eventId?: string;
+  eventType?: string;
+  payload?: Record<string, unknown>;
+  status?: "pending" | "processing" | "retrying" | "delivered" | "dead_letter";
+  attempts?: number;
+  maxAttempts?: number;
+  nextAttemptAt?: string | null;
+  lastAttemptAt?: string | null;
+  deliveredAt?: string | null;
+  lastStatusCode?: number | null;
+  lastError?: string | null;
+  attemptsLog?: OutboundWebhookAttempt[];
+}
+
 export interface PromoCodeInput {
   code: string;
   description?: string;

@@ -159,6 +159,16 @@ Upload routes still enforce their own 5 MB/image checks.
 | `WORKER_INPROCESS_ENABLED` | No | `true` | Run due scheduled jobs from the API process itself. Job leases keep this safe alongside an external cron and multiple API instances; set `false` to rely only on the cron entry point |
 | `WORKER_INPROCESS_INTERVAL_SECONDS` | No | `60` | Delay between in-process worker cycles after the previous cycle finishes |
 | `MEDIA_ORPHAN_GRACE_HOURS` | No | `24` | Minimum age of an unreferenced media asset before orphan cleanup can delete it |
+| `OAUTH_ACCESS_TOKEN_MINUTES` | No | `60` | Lifetime of OAuth client-credentials access tokens |
+| `API_CLIENT_DEFAULT_QUOTA_PER_MINUTE` | No | `60` | Default per-minute request quota for new partner API clients |
+| `API_CLIENT_DEFAULT_QUOTA_PER_DAY` | No | `10000` | Default per-day request quota for new partner API clients |
+| `OUTBOUND_WEBHOOK_RETRY_BASE_SECONDS` | No | `60` | Base delay for exponential outbound webhook retries |
+| `OUTBOUND_WEBHOOK_MAX_ATTEMPTS` | No | `8` | Delivery attempts before an outbound webhook delivery is dead-lettered |
+| `OUTBOUND_WEBHOOK_TIMEOUT_MS` | No | `10000` | Per-attempt HTTP timeout for outbound webhook deliveries |
+| `OUTBOUND_WEBHOOK_RETENTION_DAYS` | No | `90` | Retention window for outbound webhook delivery records |
+| `REDIS_URL` | No | — | Optional `redis://` or `rediss://` URL; enables Redis rate-limit store, discovery cache, and session-listing cache with MongoDB fallback |
+| `REDIS_CACHE_TTL_SECONDS` | No | `30` | TTL for cached discovery responses when Redis is configured |
+| `REDIS_SESSION_CACHE_SECONDS` | No | `15` | TTL for the optional session-listing cache |
 | `DB_PASSWORD` | No | — | Declared for legacy tooling; **not used by application code** |
 
 Runtime behavior:

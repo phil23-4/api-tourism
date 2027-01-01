@@ -46,3 +46,5 @@ module.exports.wishlistValidation = require('./wishlist.validation');
 module.exports.itineraryValidation = require('./itinerary.validation');
 module.exports.recentlyViewedValidation = require('./recentlyViewed.validation');
 module.exports.guideValidation = require('./guide.validation');
+module.exports.apiClientValidation = require('./apiClient.validation');
+module.exports.outboundWebhookValidation = require('./outboundWebhook.validation');

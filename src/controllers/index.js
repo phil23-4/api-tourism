@@ -48,3 +48,6 @@ module.exports.itineraryController = require('./itinerary.controller');
 module.exports.recentlyViewedController = require('./recentlyViewed.controller');
 module.exports.guideController = require('./guide.controller');
 module.exports.guideAdminController = require('./guideAdmin.controller');
+module.exports.oauthController = require('./oauth.controller');
+module.exports.apiClientController = require('./apiClient.controller');
+module.exports.outboundWebhookController = require('./outboundWebhook.controller');
