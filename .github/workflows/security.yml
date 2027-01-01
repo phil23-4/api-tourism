@@ -50,7 +50,7 @@ jobs:
         run: docker build -t zim-tourism-app:${{ github.sha }} -t zim-tourism-app:latest .
 
       - name: Generate SBOM
-        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: zim-tourism-app:${{ github.sha }}
           format: cyclonedx
@@ -91,7 +91,7 @@ jobs:
         run: docker compose --env-file /dev/null -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.smoke.yml down -v --remove-orphans
 
       - name: Scan image for critical vulnerabilities
-        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: zim-tourism-app:${{ github.sha }}
           format: table
@@ -101,7 +101,7 @@ jobs:
           severity: CRITICAL
 
       - name: Report high vulnerabilities
-        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: zim-tourism-app:${{ github.sha }}
           format: table
