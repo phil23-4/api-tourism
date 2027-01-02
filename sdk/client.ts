@@ -372,6 +372,17 @@ export const createClient = (options: ApiClientOptions = {}) => {
     postAdminAccountingExports: (args: PostAdminAccountingExportsRequest): Promise<PostAdminAccountingExportsResponse> => request<PostAdminAccountingExportsResponse>('POST', '/admin/accounting/exports', args),
     getAdminAccountingExportsByExportId: (args: GetAdminAccountingExportsByExportIdRequest): Promise<GetAdminAccountingExportsByExportIdResponse> => request<GetAdminAccountingExportsByExportIdResponse>('GET', '/admin/accounting/exports/{exportId}', args),
     getAdminAccountingExportsByExportIdDownload: (args: GetAdminAccountingExportsByExportIdDownloadRequest): Promise<GetAdminAccountingExportsByExportIdDownloadResponse> => request<GetAdminAccountingExportsByExportIdDownloadResponse>('GET', '/admin/accounting/exports/{exportId}/download', args),
+    getLegal: (): Promise<GetLegalResponse> => request<GetLegalResponse>('GET', '/legal'),
+    getLegalByKind: (args: GetLegalByKindRequest): Promise<GetLegalByKindResponse> => request<GetLegalByKindResponse>('GET', '/legal/{kind}', args),
+    postLegalAcceptances: (args: PostLegalAcceptancesRequest): Promise<PostLegalAcceptancesResponse> => request<PostLegalAcceptancesResponse>('POST', '/legal/acceptances', args),
+    getAdminLegalDocuments: (args?: GetAdminLegalDocumentsRequest): Promise<GetAdminLegalDocumentsResponse> => request<GetAdminLegalDocumentsResponse>('GET', '/admin/legal/documents', args),
+    postAdminLegalDocuments: (args: PostAdminLegalDocumentsRequest): Promise<PostAdminLegalDocumentsResponse> => request<PostAdminLegalDocumentsResponse>('POST', '/admin/legal/documents', args),
+    getAdminLegalDocumentsByDocumentId: (args: GetAdminLegalDocumentsByDocumentIdRequest): Promise<GetAdminLegalDocumentsByDocumentIdResponse> => request<GetAdminLegalDocumentsByDocumentIdResponse>('GET', '/admin/legal/documents/{documentId}', args),
+    patchAdminLegalDocumentsByDocumentId: (args: PatchAdminLegalDocumentsByDocumentIdRequest): Promise<PatchAdminLegalDocumentsByDocumentIdResponse> => request<PatchAdminLegalDocumentsByDocumentIdResponse>('PATCH', '/admin/legal/documents/{documentId}', args),
+    postAdminLegalDocumentsByDocumentIdPublish: (args: PostAdminLegalDocumentsByDocumentIdPublishRequest): Promise<PostAdminLegalDocumentsByDocumentIdPublishResponse> => request<PostAdminLegalDocumentsByDocumentIdPublishResponse>('POST', '/admin/legal/documents/{documentId}/publish', args),
+    postAdminLegalDocumentsByDocumentIdRetire: (args: PostAdminLegalDocumentsByDocumentIdRetireRequest): Promise<PostAdminLegalDocumentsByDocumentIdRetireResponse> => request<PostAdminLegalDocumentsByDocumentIdRetireResponse>('POST', '/admin/legal/documents/{documentId}/retire', args),
+    getAdminLegalSettings: (): Promise<GetAdminLegalSettingsResponse> => request<GetAdminLegalSettingsResponse>('GET', '/admin/legal/settings'),
+    putAdminLegalSettings: (args: PutAdminLegalSettingsRequest): Promise<PutAdminLegalSettingsResponse> => request<PutAdminLegalSettingsResponse>('PUT', '/admin/legal/settings', args),
     getNotificationsPreferences: (): Promise<GetNotificationsPreferencesResponse> => request<GetNotificationsPreferencesResponse>('GET', '/notifications/preferences'),
     patchNotificationsPreferences: (args: PatchNotificationsPreferencesRequest): Promise<PatchNotificationsPreferencesResponse> => request<PatchNotificationsPreferencesResponse>('PATCH', '/notifications/preferences', args),
     getNotificationsUnsubscribe: (args: GetNotificationsUnsubscribeRequest): Promise<GetNotificationsUnsubscribeResponse> => request<GetNotificationsUnsubscribeResponse>('GET', '/notifications/unsubscribe', args),
@@ -2411,6 +2422,84 @@ export interface GetAdminAccountingExportsByExportIdDownloadRequest {
 }
 
 export type GetAdminAccountingExportsByExportIdDownloadResponse = unknown;
+
+export type GetLegalResponse = Schema.PublicLegalListResponse;
+
+export interface GetLegalByKindRequest {
+  path: {
+    kind: "privacy_policy" | "terms_of_service" | "refund_policy" | "partner_agreement_template" | "park_fee_notice";
+  };
+}
+
+export type GetLegalByKindResponse = Schema.PublicLegalDocumentResponse;
+
+export interface PostLegalAcceptancesRequest {
+  body: Schema.PolicyAcceptanceRequest;
+}
+
+export type PostLegalAcceptancesResponse = Schema.PolicyAcceptanceResponse;
+
+export interface GetAdminLegalDocumentsRequest {
+  query?: {
+    kind?: "privacy_policy" | "terms_of_service" | "refund_policy" | "partner_agreement_template" | "park_fee_notice";
+    version?: string;
+    status?: "draft" | "published" | "retired";
+    page?: number;
+    limit?: number;
+  };
+}
+
+export type GetAdminLegalDocumentsResponse = Schema.LegalDocumentListResponse;
+
+export interface PostAdminLegalDocumentsRequest {
+  body: Schema.LegalDocumentCreateRequest;
+}
+
+export type PostAdminLegalDocumentsResponse = Schema.LegalDocumentResponse;
+
+export interface GetAdminLegalDocumentsByDocumentIdRequest {
+  path: {
+    documentId: string;
+  };
+}
+
+export type GetAdminLegalDocumentsByDocumentIdResponse = Schema.LegalDocumentResponse;
+
+export interface PatchAdminLegalDocumentsByDocumentIdRequest {
+  path: {
+    documentId: string;
+  };
+  body: Schema.LegalDocumentUpdateRequest;
+}
+
+export type PatchAdminLegalDocumentsByDocumentIdResponse = Schema.LegalDocumentResponse;
+
+export interface PostAdminLegalDocumentsByDocumentIdPublishRequest {
+  path: {
+    documentId: string;
+  };
+}
+
+export type PostAdminLegalDocumentsByDocumentIdPublishResponse = Schema.LegalDocumentResponse;
+
+export interface PostAdminLegalDocumentsByDocumentIdRetireRequest {
+  path: {
+    documentId: string;
+  };
+  body?: {
+    reason?: string;
+  };
+}
+
+export type PostAdminLegalDocumentsByDocumentIdRetireResponse = Schema.LegalDocumentResponse;
+
+export type GetAdminLegalSettingsResponse = Schema.PlatformSettingsResponse;
+
+export interface PutAdminLegalSettingsRequest {
+  body: Schema.PlatformSettingsUpdateRequest;
+}
+
+export type PutAdminLegalSettingsResponse = Schema.PlatformSettingsResponse;
 
 export type GetNotificationsPreferencesResponse = {
     status?: string;

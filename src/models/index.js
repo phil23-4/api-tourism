@@ -74,3 +74,6 @@ module.exports.OutboundWebhookDelivery = require('./outboundWebhookDelivery.mode
 module.exports.SchemaMigration = require('./schemaMigration.model');
 module.exports.ConsentRecord = require('./consentRecord.model');
 module.exports.PrivacyRequest = require('./privacyRequest.model');
+module.exports.LegalDocument = require('./legalDocument.model');
+module.exports.PlatformSettings = require('./platformSettings.model');
+module.exports.PolicyAcceptance = require('./policyAcceptance.model');

@@ -49,3 +49,4 @@ module.exports.guideValidation = require('./guide.validation');
 module.exports.apiClientValidation = require('./apiClient.validation');
 module.exports.outboundWebhookValidation = require('./outboundWebhook.validation');
 module.exports.privacyValidation = require('./privacy.validation');
+module.exports.legalValidation = require('./legal.validation');

@@ -35,6 +35,7 @@
     "mfa:rotate-encryption": "node scripts/rotate-mfa-encryption.js",
     "password:benchmark": "node scripts/benchmark-password-hashing.js",
     "seed:zimbabwe": "node scripts/seed-zimbabwe.js",
+    "legal:seed": "node scripts/seed-legal-documents.js",
     "validate:staging": "node scripts/val1-staging-probe.js",
     "validate:staging:evidence": "node scripts/val1-staging-evidence.js",
     "restore:drill": "bash scripts/restore-drill.sh",

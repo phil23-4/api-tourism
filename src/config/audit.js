@@ -215,6 +215,13 @@ const auditActions = [
   'outbound_webhook.secret_rotated',
   'outbound_webhook.deleted',
   'outbound_webhook.delivery_retried',
+
+  // Legal content, platform settings, and policy acceptance
+  'legal_document.created',
+  'legal_document.updated',
+  'legal_document.published',
+  'legal_document.retired',
+  'platform_settings.updated',
 ];
 
 const auditResourceTypes = [
@@ -264,6 +271,9 @@ const auditResourceTypes = [
   'outbound_webhook',
   'consent_record',
   'privacy_request',
+  'legal_document',
+  'platform_settings',
+  'policy_acceptance',
 ];
 
 module.exports = { auditActions, auditResourceTypes };

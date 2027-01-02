@@ -70,6 +70,7 @@ const swaggerDef = {
     { name: 'Guides', description: 'Guide and operator profiles and verification' },
     { name: 'Partner API', description: 'OAuth client-credentials tokens, scopes, quotas, and per-client usage' },
     { name: 'Outbound webhooks', description: 'Signed outbound webhook endpoints, deliveries, retries, and event log' },
+    { name: 'Legal', description: 'Versioned legal documents, platform settings, and policy acceptance evidence' },
   ],
 };
 
