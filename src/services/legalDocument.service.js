@@ -83,7 +83,7 @@ const publicDocumentView = (doc) => {
 
 const getCurrentPublishedDocument = async (kind) => {
   assertKind(kind);
-  const document = await LegalDocument.findOne({ kind, status: 'published' });
+  const document = await LegalDocument.findOne({ kind: { $eq: kind }, status: { $eq: 'published' } });
   if (!document) {
     throw new ApiError(
       httpStatus.NOT_FOUND,
@@ -104,8 +104,8 @@ const getDocumentByVersion = async (kind, version) => {
   assertKind(kind);
   assertVersion(version);
   const document = await LegalDocument.findOne({
-    kind,
-    version,
+    kind: { $eq: kind },
+    version: { $eq: version },
     status: { $in: ['published', 'retired'] },
   });
   if (!document) {
@@ -134,9 +134,9 @@ const listAdminDocuments = async ({ kind, version, status, page = 1, limit = 25 
   const safePage = Math.max(1, Number(page) || 1);
   const safeLimit = Math.min(100, Math.max(1, Number(limit) || 25));
   const filter = {};
-  if (kind) filter.kind = kind;
-  if (version) filter.version = version;
-  if (status) filter.status = status;
+  if (kind) filter.kind = { $eq: kind };
+  if (version) filter.version = { $eq: version };
+  if (status) filter.status = { $eq: status };
   const [results, totalResults] = await Promise.all([
     LegalDocument.find(filter)
       .sort({ kind: 1, effectiveAt: -1, createdAt: -1, _id: -1 })

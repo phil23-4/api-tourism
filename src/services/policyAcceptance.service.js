@@ -190,9 +190,9 @@ const recordAcceptance = async ({
   } catch (error) {
     if (error.code === 11000) {
       const existing = await PolicyAcceptance.findOne({
-        subjectKey: subject.subjectKey,
-        kind,
-        version: current.version,
+        subjectKey: { $eq: subject.subjectKey },
+        kind: { $eq: kind },
+        version: { $eq: current.version },
       });
       if (existing) return { acceptance: existing, created: false };
       throw new ApiError(
