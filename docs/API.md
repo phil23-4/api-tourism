@@ -233,6 +233,11 @@ The `operational-data` group includes `bookings.read`, `payments.read`,
 reserved for forthcoming operational read/export surfaces; no existing route
 requires them yet.
 
+The `content` group also includes `legal.read` (view legal document versions
+and platform settings) and `legal.publish` (create/edit drafts, publish, retire,
+and edit platform settings). Public legal document reads need no permission,
+and any authenticated user may record acceptance of their own policies.
+
 When the security policy enables an admin IP allowlist or requires MFA for a
 role, `auth()` blocks affected authenticated requests before the route runs.
 MFA enrollment routes under `/v1/auth/mfa/` remain reachable so an administrator
@@ -648,6 +653,14 @@ refer to the matrix above.
 | POST | `/v1/admin/guides/:guideId/verify` | Auth | `manageGuides` |
 | POST | `/v1/admin/guides/:guideId/reject` | Auth | `manageGuides` |
 | POST | `/v1/admin/guides/:guideId/suspend` | Auth | `manageGuides` |
+| GET | `/v1/legal` | Public | — |
+| GET | `/v1/legal/:kind` | Public | — |
+| POST | `/v1/legal/acceptances` | Auth | — |
+| GET/POST | `/v1/admin/legal/documents` | Auth | `legal.read` / `legal.publish` |
+| GET/PATCH | `/v1/admin/legal/documents/:documentId` | Auth | `legal.read` / `legal.publish` |
+| POST | `/v1/admin/legal/documents/:documentId/publish` | Auth | `legal.publish` |
+| POST | `/v1/admin/legal/documents/:documentId/retire` | Auth | `legal.publish` |
+| GET/PUT | `/v1/admin/legal/settings` | Auth | `legal.read` / `legal.publish` |
 | GET/POST | `/v1/users/me/favourites` | Auth | — |
 | DELETE | `/v1/users/me/favourites/:targetType/:targetId` | Auth | — |
 | GET/POST | `/v1/users/me/wishlists` | Auth | — |
@@ -3255,6 +3268,97 @@ request record remain under the retention exceptions in
 `dueAt` (`PRIVACY_REQUEST_DUE_DAYS`, default 30) and `expireAt`
 (`PRIVACY_REQUEST_RETENTION_DAYS`, default 1095) for the TTL.
 
+## Legal content registry and policy acceptance
+
+Legal and policy documents are versioned runtime records, not hand-edited
+pages. The registry supports five kinds: `privacy_policy`, `terms_of_service`,
+`refund_policy`, `partner_agreement_template`, and `park_fee_notice`. The
+source templates and publication workflow are documented in
+[docs/legal/README.md](./legal/README.md); counsel review remains a release
+gate before anything is published.
+
+### Public documents
+
+| Method | Path | Behavior |
+| --- | --- | --- |
+| GET | `/v1/legal` | `{ status, documents }` — one current published version per kind; drafts and retired versions never appear |
+| GET | `/v1/legal/:kind` | `{ status, document }`; unknown kind `400 VALIDATION_ERROR`, no current published version `404 LEGAL_DOCUMENT_NOT_PUBLISHED` |
+
+Each public document contains `kind`, `title`, `version`, `effectiveAt`,
+`publishedAt`, `checksum`, `content` (sanitised HTML rendered from the
+resolved Markdown), and optional `data`. Raw Markdown, author/admin ids, and
+draft bodies are not exposed. `content` escapes HTML and only renders a
+conservative Markdown subset; links are limited to `http(s)` and `mailto`.
+
+Publishing resolves `{{token}}` placeholders from `PlatformSettings` and the
+document metadata, then stores the SHA-256 hex digest of the resolved Markdown
+as `checksum`. Required platform settings are legal name, trading name,
+website, support WhatsApp (E.164), support email, DPO email, authorised
+signatory name/title, and a business-hours calendar in `Africa/Harare`.
+Missing settings return `400 PLATFORM_SETTINGS_INCOMPLETE`; any unknown, empty,
+or malformed placeholder returns `400 LEGAL_DOCUMENT_PLACEHOLDERS_UNRESOLVED`.
+Published versions are immutable in the model and service; a later edit
+requires a new version. Publishing a new version retires the previously
+published version of that kind in one transaction, but retired versions stay
+retrievable for snapshot and acceptance evidence.
+
+`effectiveAt` is recorded and returned as the document's declared legal
+effective date. Publishing makes the version the current published version
+immediately (there is no separate scheduler in Phase 0), so confirm the
+effective date before publishing.
+
+### Admin versioning and settings
+
+Admin routes require `legal.read` or `legal.publish` and are mounted under
+`/v1/admin/legal`. Draft create, edit, publish, retire, and settings changes
+accept `Idempotency-Key` and are audited (`legal_document.created`,
+`legal_document.updated`, `legal_document.published`,
+`legal_document.retired`, `platform_settings.updated`). Audit metadata records
+kind/version/checksum and changed field names only, never document bodies or
+contact values.
+
+| Method | Path | Behavior |
+| --- | --- | --- |
+| GET | `/v1/admin/legal/documents` | Paginated version history; query `kind`, `version`, `status`, `page`, `limit` (max 100); returns `{ status, documents: { results, page, limit, totalPages, totalResults } }` |
+| POST | `/v1/admin/legal/documents` | Create draft `{ kind, version, effectiveAt, bodyMarkdown, data? }`; `201`; duplicate kind/version `409 LEGAL_DOCUMENT_VERSION_EXISTS` |
+| GET | `/v1/admin/legal/documents/:documentId` | Full version including status, `bodyMarkdown`, `data`, `checksum`, publisher/retirer ids |
+| PATCH | `/v1/admin/legal/documents/:documentId` | Edit draft `{ effectiveAt?, bodyMarkdown?, data? }`; published/retired `409 LEGAL_DOCUMENT_IMMUTABLE` |
+| POST | `/v1/admin/legal/documents/:documentId/publish` | Resolve placeholders, set checksum, retire the superseded published version, and publish atomically; `200`; retired document `409 LEGAL_DOCUMENT_RETIRED`; concurrent conflict `409 LEGAL_DOCUMENT_PUBLISH_CONFLICT` |
+| POST | `/v1/admin/legal/documents/:documentId/retire` | Body `{ reason? }`; retire the current version; public reads then return `404` until a new version is published; idempotent for an already retired document |
+| GET | `/v1/admin/legal/settings` | `{ status, settings }`; `null` before first save |
+| PUT | `/v1/admin/legal/settings` | Replace the singleton settings object; all fields required; business hours use weekday numbers 1 (Monday)–7, `HH:mm` open/close with open before close, and unique weekdays |
+
+`version` must match `^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$`. `bodyMarkdown` is
+bounded at 200,000 characters. `data` is an optional JSON object bounded at
+32 KiB with `$`-prefixed, dotted, and prototype-pollution keys rejected.
+
+### Recording acceptance
+
+| Method | Path | Behavior |
+| --- | --- | --- |
+| POST | `/v1/legal/acceptances` | Bearer auth. Body `{ kind, version, checksum?, context, operatorId?, source? }`; `201` when created, `200` when the subject already accepted the same kind/version |
+
+`kind` must be one of `privacy_policy`, `terms_of_service`, `refund_policy`,
+or `park_fee_notice` (the partner agreement template uses its own Phase 2
+signature flow). `context` is `account_creation`, `checkout`, or
+`operator_submission`; `source` is `web`, `mobile`, or `api` (default `api`).
+`operator_submission` requires `operatorId`, and the unique subject is the
+operator; other authenticated contexts use the caller as the subject.
+Verified guest-contact acceptance is supported by the service for later guest
+checkout flows but is not exposed on this endpoint in Phase 0.
+
+The server compares `version` with the currently published document and
+rejects stale versions with `409 LEGAL_DOCUMENT_VERSION_STALE`; a supplied
+checksum that differs from the current checksum returns
+`409 LEGAL_DOCUMENT_CHECKSUM_MISMATCH`. The server sets `acceptedAt` and
+records the current checksum. Acceptance records are append-only and unique
+per subject + kind + version. The response contains `id`, `kind`, `version`,
+`checksum`, `context`, `subjectType`, `userId`, `operatorId`, `acceptedAt`,
+and `source`; minimal evidence (`requestId`) is retained server-side. IP and
+user-agent hashes are not collected by default pending counsel confirmation
+(section 18 item 10 of the onboarding plan) and are never placed in audit
+metadata or logs.
+
 ## Route mounting and aliases
 
 The routers are mounted in `src/routes/v1/index.js`:
@@ -3291,6 +3395,8 @@ The routers are mounted in `src/routes/v1/index.js`:
 | `/v1/partner` | `partner.route.js` — API-client catalog and usage endpoints |
 | `/v1/admin/api-clients` | `apiClient.route.js` — partner API client management |
 | `/v1/admin/outbound-webhooks` | `outboundWebhook.route.js` — outbound webhook endpoints and event log |
+| `/v1/legal` | `legal.route.js` — public published legal documents and policy acceptance |
+| `/v1/admin/legal` | `legalAdmin.route.js` — legal version history, publish/retire, platform settings |
 
 Aliases:
 

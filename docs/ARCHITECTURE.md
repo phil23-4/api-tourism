@@ -204,6 +204,9 @@ erDiagram
 | `schemamigrations` | Applied tracked schema migrations | `name` unique, SHA-256 `checksum`, `appliedAt`, `durationMs`, `executedBy` |
 | `consentrecords` | Per-user/purpose marketing consent state and history | unique `{user, purpose}`, `status`, `policyVersion`, `source`, `grantedAt`/`withdrawnAt`, append-only `history` |
 | `privacyrequests` | DSAR access and erasure request records | `user`, `type` (`access`/`erasure`), `status`, `requestedAt`, `dueAt`, `decision`, `processedBy`, `outcome`, TTL `expireAt`; one pending erasure per user |
+| `legaldocuments` | Versioned legal/policy content registry | unique `{kind, version}`; partial unique `{kind}` where `status: "published"` (at most one current version); `effectiveAt`, `publishedAt`, `status` (`draft`/`published`/`retired`), `bodyMarkdown`, optional `data`, SHA-256 `checksum`, publisher/retirer ids; published versions are immutable |
+| `platformsettings` | Singleton platform identity/contact settings for placeholder resolution | keyed `platform`; legal/trading name, website, support WhatsApp/email, DPO contact, `Africa/Harare` business-hours schedule, authorised signatory; no secrets |
+| `policyacceptances` | Append-only acceptance evidence | unique `{subjectKey, kind, version}`; `checksum`, `context`, `subjectType` (`user`/`operator`/`guest_contact`), user/operator/guest subject, server `acceptedAt`, `source`, minimal evidence |
 | `idempotency_keys` | Replayable mutation responses | compound unique `{user,key}`, `requestHash`, `state` (`processing`/`completed`/`retryable`), TTL `expiresAt`; processing records are never auto-reclaimed to rerun an unknown outcome |
 | `bookings` | Tour reservations | user/tour ids, departure date, party size, minor-unit price snapshot, currency, status, hold expiry; actor-scoped idempotency key partial unique index |
 | `tour_departures` | Per-date capacity ledger | unique `{tour,date}`, `capacity`, `remaining` |

@@ -52,3 +52,5 @@ module.exports.oauthController = require('./oauth.controller');
 module.exports.apiClientController = require('./apiClient.controller');
 module.exports.outboundWebhookController = require('./outboundWebhook.controller');
 module.exports.privacyController = require('./privacy.controller');
+module.exports.legalController = require('./legal.controller');
+module.exports.legalAdminController = require('./legalAdmin.controller');

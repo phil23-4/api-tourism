@@ -60,3 +60,7 @@ module.exports.apiClientService = require('./apiClient.service');
 module.exports.outboundWebhookService = require('./outboundWebhook.service');
 module.exports.consentService = require('./consent.service');
 module.exports.privacyService = require('./privacy.service');
+module.exports.legalDocumentService = require('./legalDocument.service');
+module.exports.platformSettingsService = require('./platformSettings.service');
+module.exports.policyAcceptanceService = require('./policyAcceptance.service');
+module.exports.legalSeedService = require('./legalSeed.service');

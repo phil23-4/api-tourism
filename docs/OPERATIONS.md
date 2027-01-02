@@ -145,6 +145,39 @@ illustrative Unsplash/avatar image URLs with licensed Cloudinary uploads, and
 remove accounts you do not need. Production seeding requires the explicit flag,
 a non-default `SEED_USER_PASSWORD`, and is almost never appropriate.
 
+### Legal content seed and publication
+
+Legal documents are versioned runtime records and are **not** part of the demo
+seed. Source files live in [docs/legal/](./legal/README.md) with a manifest and
+a change log; publication is gated on qualified Zimbabwean counsel review and
+the open business decisions in
+[OPERATOR_ONBOARDING_IMPLEMENTATION.md](./OPERATOR_ONBOARDING_IMPLEMENTATION.md)
+(section 18). Drafts may be seeded at any time; publishing validates that every
+`{{placeholder}}` resolves from the platform settings singleton and that the
+settings are complete.
+
+```bash
+yarn migrate:indexes                               # builds new legal indexes after deploy
+yarn legal:seed --dry-run                          # inspect manifest/files only
+yarn legal:seed                                    # upsert draft versions; never modifies published/retired rows
+yarn legal:seed --publish --actor-email admin@example.com --kind privacy_policy,terms_of_service
+```
+
+In production, write commands additionally require `--allow-production`.
+`--publish` requires an actor account with the `legal.publish` permission; it is
+recorded as `publishedBy` and in the audit event. Set platform settings first
+through `PUT /v1/admin/legal/settings` (permission `legal.publish`). Refund
+policy, park-fee notice, and partner agreement seeds intentionally contain
+unresolved `refundPolicy.*`, `parkFees.*`, or `agreement.*` tokens and fail
+publish until those section 18 decisions are made in code/content.
+
+Published content is immutable. To correct or update a document, add a new
+manifest entry with a new `version` (for example `1.0.1`), seed it, and publish
+it; the previously published version is retired in the same transaction.
+Retiring a document without a replacement removes it from public reads
+immediately. Search audit events for `legal_document.published`,
+`legal_document.retired`, and `platform_settings.updated` to review changes.
+
 ## Scheduled maintenance jobs
 
 There is **one worker runtime** (see

@@ -79,13 +79,15 @@ const permissionGroups = [
   },
   {
     key: 'content',
-    label: 'Content and deletion',
+    label: 'Content, legal, and deletion',
     permissions: [
       { key: 'media.read', label: 'Browse the media library', risk: 'low' },
       { key: 'media.manage', label: 'Upload, attach, and edit media', risk: 'medium' },
       { key: 'media.cleanup', label: 'Run orphan media cleanup', risk: 'high' },
       { key: 'deletionBatches.read', label: 'View deletion batches', risk: 'medium' },
       { key: 'deletionBatches.manage', label: 'Restore or purge deletion batches', risk: 'high' },
+      { key: 'legal.read', label: 'View legal document versions and platform settings', risk: 'medium' },
+      { key: 'legal.publish', label: 'Publish and retire legal documents and edit platform settings', risk: 'high' },
     ],
   },
   {

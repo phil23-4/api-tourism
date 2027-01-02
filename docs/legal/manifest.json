@@ -1,0 +1,34 @@
+{
+  "documents": [
+    {
+      "kind": "privacy_policy",
+      "version": "1.0.0",
+      "effectiveAt": "2027-01-01",
+      "file": "privacy-policy.md"
+    },
+    {
+      "kind": "terms_of_service",
+      "version": "1.0.0",
+      "effectiveAt": "2027-01-01",
+      "file": "terms-of-service.md"
+    },
+    {
+      "kind": "refund_policy",
+      "version": "1.0.0",
+      "effectiveAt": "2027-01-01",
+      "file": "refund-policy.md"
+    },
+    {
+      "kind": "park_fee_notice",
+      "version": "1.0.0",
+      "effectiveAt": "2027-01-01",
+      "file": "park-fee-notice.md"
+    },
+    {
+      "kind": "partner_agreement_template",
+      "version": "1.0.0",
+      "effectiveAt": "2027-01-01",
+      "file": "partner-agreement-template.md"
+    }
+  ]
+}

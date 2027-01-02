@@ -80,6 +80,14 @@ describe('OpenAPI artifact', () => {
     expect(res.body.paths['/admin/privacy/requests']).toBeDefined();
     expect(res.body.paths['/admin/privacy/requests/{requestId}']).toBeDefined();
     expect(res.body.paths['/admin/privacy/requests/{requestId}/decision']).toBeDefined();
+    expect(res.body.paths['/legal']).toBeDefined();
+    expect(res.body.paths['/legal/{kind}']).toBeDefined();
+    expect(res.body.paths['/legal/acceptances']).toBeDefined();
+    expect(res.body.paths['/admin/legal/documents']).toBeDefined();
+    expect(res.body.paths['/admin/legal/documents/{documentId}']).toBeDefined();
+    expect(res.body.paths['/admin/legal/documents/{documentId}/publish']).toBeDefined();
+    expect(res.body.paths['/admin/legal/documents/{documentId}/retire']).toBeDefined();
+    expect(res.body.paths['/admin/legal/settings']).toBeDefined();
     expect(res.body.components.schemas.Error.properties.errorCode).toBeDefined();
     expect(res.body.components.schemas.EffectivePermissions).toBeDefined();
     expect(res.body.components.schemas.BulkActionDescriptor).toBeDefined();
@@ -91,6 +99,11 @@ describe('OpenAPI artifact', () => {
     expect(res.body.components.schemas.ConsentRecord).toBeDefined();
     expect(res.body.components.schemas.PrivacyRequest).toBeDefined();
     expect(res.body.components.schemas.PrivacyExport).toBeDefined();
+    expect(res.body.components.schemas.PublicLegalDocument).toBeDefined();
+    expect(res.body.components.schemas.LegalDocument).toBeDefined();
+    expect(res.body.components.schemas.PolicyAcceptance).toBeDefined();
+    expect(res.body.components.schemas.PlatformSettings).toBeDefined();
+    expect(res.body.components.schemas.LegalDocumentListResponse).toBeDefined();
     expect(res.body.components.schemas.PublicSupportTicket).toBeDefined();
     expect(res.body.components.schemas.TravellerInvoice).toBeDefined();
     expect(res.body.components.schemas.InboxItem).toBeDefined();

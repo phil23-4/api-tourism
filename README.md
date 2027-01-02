@@ -24,6 +24,9 @@ and an append-only audit trail.
 | [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | Every environment variable, defaults, and validation rules |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | Setup, seeding, cron jobs, deployment, runbook, backups |
 | [docs/PRIVACY.md](docs/PRIVACY.md) | Consent, DSAR access/erasure, retention schedule, and CDPA compliance mapping |
+| [docs/OPERATOR_ONBOARDING_IMPLEMENTATION.md](docs/OPERATOR_ONBOARDING_IMPLEMENTATION.md) | Operator onboarding, legal content, media rights, booking fulfilment, and refund plan |
+| [docs/OPERATOR_PHASE_0_IMPLEMENTATION.md](docs/OPERATOR_PHASE_0_IMPLEMENTATION.md) | Phase 0 delivery notes: legal content registry, platform settings, and policy acceptance |
+| [docs/legal/README.md](docs/legal/README.md) | Version-controlled legal seed content, placeholder tokens, and publication workflow |
 | [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md) | Reviewed auth, upload, CORS, proxy, and production-secret controls |
 | [monitoring/README.md](monitoring/README.md) | Metrics, SLOs, Prometheus alerts, and Grafana dashboard |
 | [docs/openapi.json](docs/openapi.json) / [sdk/README.md](sdk/README.md) | Generated OpenAPI document, TypeScript types and typed fetch client |

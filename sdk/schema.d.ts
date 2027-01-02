@@ -800,6 +800,165 @@ export interface SettlementImport {
   }[];
 }
 
+export type LegalDocumentKind = "privacy_policy" | "terms_of_service" | "refund_policy" | "partner_agreement_template" | "park_fee_notice";
+
+export interface PublicLegalDocument {
+  kind: LegalDocumentKind;
+  title: string;
+  version: string;
+  effectiveAt: string;
+  publishedAt: string | null;
+  /** SHA-256 hex digest of the resolved Markdown body */
+  checksum: string;
+  /** Sanitised HTML rendered from the resolved Markdown body */
+  content: string;
+  /** Optional structured data attached to the document */
+  data?: Record<string, unknown> | null;
+}
+
+export interface LegalDocument {
+  id?: string;
+  kind?: LegalDocumentKind;
+  version?: string;
+  status?: "draft" | "published" | "retired";
+  effectiveAt?: string;
+  publishedAt?: string | null;
+  retiredAt?: string | null;
+  checksum?: string | null;
+  bodyMarkdown?: string;
+  data?: Record<string, unknown> | null;
+  publishedBy?: string | null;
+  retiredBy?: string | null;
+  createdBy?: string | null;
+  updatedBy?: string | null;
+}
+
+export interface LegalDocumentListResponse {
+  status?: string;
+  documents?: {
+    results?: LegalDocument[];
+    page?: number;
+    limit?: number;
+    totalPages?: number;
+    totalResults?: number;
+  };
+}
+
+export interface LegalDocumentResponse {
+  status?: string;
+  document?: LegalDocument;
+}
+
+export interface PublicLegalListResponse {
+  status?: string;
+  documents?: PublicLegalDocument[];
+}
+
+export interface PublicLegalDocumentResponse {
+  status?: string;
+  document?: PublicLegalDocument;
+}
+
+export interface LegalDocumentCreateRequest {
+  kind: LegalDocumentKind;
+  version: string;
+  effectiveAt: string;
+  bodyMarkdown: string;
+  data?: Record<string, unknown> | null;
+}
+
+export interface LegalDocumentUpdateRequest {
+  effectiveAt?: string;
+  bodyMarkdown?: string;
+  data?: Record<string, unknown> | null;
+}
+
+export interface PolicyAcceptanceRequest {
+  kind: "privacy_policy" | "terms_of_service" | "refund_policy" | "park_fee_notice";
+  version: string;
+  /** Optional client-observed SHA-256 checksum of the current version */
+  checksum?: string;
+  context: "account_creation" | "checkout" | "operator_submission";
+  /** Required when context is operator_submission */
+  operatorId?: string;
+  source?: "web" | "mobile" | "api";
+}
+
+export interface PolicyAcceptance {
+  id?: string;
+  kind?: LegalDocumentKind;
+  version?: string;
+  checksum?: string;
+  context?: "account_creation" | "checkout" | "operator_submission";
+  subjectType?: "user" | "operator" | "guest_contact";
+  userId?: string | null;
+  operatorId?: string | null;
+  acceptedAt?: string;
+  source?: "web" | "mobile" | "api" | "admin" | "system";
+}
+
+export interface PolicyAcceptanceResponse {
+  status?: string;
+  acceptance?: PolicyAcceptance;
+}
+
+export interface PlatformSettings {
+  id?: string;
+  legalName?: string;
+  tradingName?: string;
+  website?: string;
+  supportWhatsApp?: string;
+  supportEmail?: string;
+  dpoContact?: {
+    name?: string | null;
+    email?: string;
+    phone?: string | null;
+  };
+  businessHours?: {
+    timezone?: "Africa/Harare";
+    schedule?: {
+      dayOfWeek?: number;
+      open?: string;
+      close?: string;
+    }[];
+  };
+  authorisedSignatory?: {
+    name?: string;
+    title?: string;
+  };
+  updatedBy?: string | null;
+}
+
+export interface PlatformSettingsUpdateRequest {
+  legalName: string;
+  tradingName: string;
+  website: string;
+  supportWhatsApp: string;
+  supportEmail: string;
+  dpoContact: {
+    name?: string | null;
+    email: string;
+    phone?: string | null;
+  };
+  businessHours: {
+    timezone?: "Africa/Harare";
+    schedule: {
+      dayOfWeek: number;
+      open: string;
+      close: string;
+    }[];
+  };
+  authorisedSignatory: {
+    name: string;
+    title: string;
+  };
+}
+
+export interface PlatformSettingsResponse {
+  status?: string;
+  settings?: PlatformSettings;
+}
+
 export interface NotificationPreferences {
   /** Booking created/confirmed/cancelled/refunded emails */
   bookingUpdates?: boolean;

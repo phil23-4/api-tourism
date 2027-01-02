@@ -1,0 +1,734 @@
+paths:
+  /legal:
+    get:
+      summary: List the currently published legal documents
+      description: >-
+        Returns one current published version per document kind. Drafts and
+        retired versions are never exposed publicly. Each document includes
+        its version, effective date, checksum, and sanitised rendered HTML.
+      tags: [Legal]
+      responses:
+        '200':
+          description: Currently published legal documents
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicLegalListResponse'
+
+  /legal/{kind}:
+    get:
+      summary: Read the currently published version of a legal document
+      description: >-
+        Supported kinds are privacy_policy, terms_of_service, refund_policy,
+        partner_agreement_template, and park_fee_notice. Returns 404 when the
+        kind has no published version.
+      tags: [Legal]
+      parameters:
+        - in: path
+          name: kind
+          required: true
+          schema:
+            type: string
+            enum:
+              - privacy_policy
+              - terms_of_service
+              - refund_policy
+              - partner_agreement_template
+              - park_fee_notice
+      responses:
+        '200':
+          description: Current published legal document
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicLegalDocumentResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /legal/acceptances:
+    post:
+      summary: Record acceptance of a currently published legal document
+      description: >-
+        Compares the client-supplied version (and optional checksum) with the
+        currently published version and rejects stale or mismatched
+        acceptance with 409. The acceptance timestamp and checksum are set by
+        the server. Repeating the same subject, kind, and version returns the
+        existing acceptance with 200. At checkout, an operator_submission
+        context requires operatorId. Guest acceptances use an internal
+        service after contact verification and are not exposed here.
+      tags: [Legal]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PolicyAcceptanceRequest'
+      responses:
+        '200':
+          description: Existing acceptance returned idempotently
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PolicyAcceptanceResponse'
+        '201':
+          description: Acceptance recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PolicyAcceptanceResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Stale version, checksum mismatch, or acceptance conflict
+
+  /admin/legal/documents:
+    get:
+      summary: List legal document versions
+      description: Admin version history including drafts, published, and retired versions.
+      tags: [Legal]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: kind
+          schema:
+            type: string
+            enum:
+              - privacy_policy
+              - terms_of_service
+              - refund_policy
+              - partner_agreement_template
+              - park_fee_notice
+        - in: query
+          name: version
+          schema:
+            type: string
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [draft, published, retired]
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: Paginated legal document versions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegalDocumentListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      summary: Create a legal document draft
+      description: >-
+        Creates a draft for a kind/version pair. Requires legal.publish.
+        Placeholders may remain unresolved in drafts; publishing validates
+        them.
+      tags: [Legal]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LegalDocumentCreateRequest'
+      responses:
+        '201':
+          description: Draft created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegalDocumentResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: A version for this kind already exists
+
+  /admin/legal/documents/{documentId}:
+    get:
+      summary: Read one legal document version
+      description: Requires legal.read. Includes draft or retired bodyMarkdown.
+      tags: [Legal]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: documentId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Legal document version
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegalDocumentResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      summary: Edit a legal document draft
+      description: Only draft documents can be edited. Published versions are immutable.
+      tags: [Legal]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: documentId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LegalDocumentUpdateRequest'
+      responses:
+        '200':
+          description: Draft updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegalDocumentResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Document is published/retired and immutable
+
+  /admin/legal/documents/{documentId}/publish:
+    post:
+      summary: Publish a legal document draft
+      description: >-
+        Resolves placeholders from PlatformSettings, stores the SHA-256
+        checksum of the resolved body, and retires the previously published
+        version of the same kind in one transaction. Requires legal.publish.
+        Audited as legal_document.published (and legal_document.retired for
+        the superseded version).
+      tags: [Legal]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: documentId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Published legal document
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegalDocumentResponse'
+        '400':
+          description: Incomplete settings or unresolved placeholders
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Retired document or concurrent publish conflict
+
+  /admin/legal/documents/{documentId}/retire:
+    post:
+      summary: Retire a published legal document
+      description: >-
+        Retires the current published version, leaving no public document of
+        that kind until a new version is published. Requires legal.publish and
+        is audited as legal_document.retired.
+      tags: [Legal]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: documentId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  maxLength: 500
+      responses:
+        '200':
+          description: Retired legal document
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegalDocumentResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Document is not published
+
+  /admin/legal/settings:
+    get:
+      summary: Read platform settings
+      description: Requires legal.read. Returns null when settings have not been created.
+      tags: [Legal]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Platform settings singleton
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformSettingsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    put:
+      summary: Create or replace platform settings
+      description: >-
+        Requires legal.publish. Replaces the singleton fields used to resolve
+        legal document placeholders. Contains no secrets. Audited as
+        platform_settings.updated with changed field names only.
+      tags: [Legal]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlatformSettingsUpdateRequest'
+      responses:
+        '200':
+          description: Updated platform settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformSettingsResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+components:
+  schemas:
+    LegalDocumentKind:
+      type: string
+      enum:
+        - privacy_policy
+        - terms_of_service
+        - refund_policy
+        - partner_agreement_template
+        - park_fee_notice
+
+    PublicLegalDocument:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/LegalDocumentKind'
+        title:
+          type: string
+        version:
+          type: string
+        effectiveAt:
+          type: string
+          format: date-time
+        publishedAt:
+          type: string
+          format: date-time
+          nullable: true
+        checksum:
+          type: string
+          description: SHA-256 hex digest of the resolved Markdown body
+        content:
+          type: string
+          description: Sanitised HTML rendered from the resolved Markdown body
+        data:
+          type: object
+          nullable: true
+          description: Optional structured data attached to the document
+      required: [kind, title, version, effectiveAt, publishedAt, checksum, content]
+
+    LegalDocument:
+      type: object
+      properties:
+        id:
+          type: string
+        kind:
+          $ref: '#/components/schemas/LegalDocumentKind'
+        version:
+          type: string
+        status:
+          type: string
+          enum: [draft, published, retired]
+        effectiveAt:
+          type: string
+          format: date-time
+        publishedAt:
+          type: string
+          format: date-time
+          nullable: true
+        retiredAt:
+          type: string
+          format: date-time
+          nullable: true
+        checksum:
+          type: string
+          nullable: true
+        bodyMarkdown:
+          type: string
+        data:
+          type: object
+          nullable: true
+        publishedBy:
+          type: string
+          nullable: true
+        retiredBy:
+          type: string
+          nullable: true
+        createdBy:
+          type: string
+          nullable: true
+        updatedBy:
+          type: string
+          nullable: true
+
+    LegalDocumentListResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          example: success
+        documents:
+          type: object
+          properties:
+            results:
+              type: array
+              items:
+                $ref: '#/components/schemas/LegalDocument'
+            page:
+              type: integer
+            limit:
+              type: integer
+            totalPages:
+              type: integer
+            totalResults:
+              type: integer
+
+    LegalDocumentResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          example: success
+        document:
+          $ref: '#/components/schemas/LegalDocument'
+
+    PublicLegalListResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          example: success
+        documents:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicLegalDocument'
+
+    PublicLegalDocumentResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          example: success
+        document:
+          $ref: '#/components/schemas/PublicLegalDocument'
+
+    LegalDocumentCreateRequest:
+      type: object
+      required: [kind, version, effectiveAt, bodyMarkdown]
+      properties:
+        kind:
+          $ref: '#/components/schemas/LegalDocumentKind'
+        version:
+          type: string
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$'
+        effectiveAt:
+          type: string
+          format: date-time
+        bodyMarkdown:
+          type: string
+          maxLength: 200000
+        data:
+          type: object
+          nullable: true
+
+    LegalDocumentUpdateRequest:
+      type: object
+      minProperties: 1
+      properties:
+        effectiveAt:
+          type: string
+          format: date-time
+        bodyMarkdown:
+          type: string
+          maxLength: 200000
+        data:
+          type: object
+          nullable: true
+
+    PolicyAcceptanceRequest:
+      type: object
+      required: [kind, version, context]
+      properties:
+        kind:
+          type: string
+          enum: [privacy_policy, terms_of_service, refund_policy, park_fee_notice]
+        version:
+          type: string
+        checksum:
+          type: string
+          description: Optional client-observed SHA-256 checksum of the current version
+        context:
+          type: string
+          enum: [account_creation, checkout, operator_submission]
+        operatorId:
+          type: string
+          description: Required when context is operator_submission
+        source:
+          type: string
+          enum: [web, mobile, api]
+      example:
+        kind: terms_of_service
+        version: 1.0.0
+        context: checkout
+
+    PolicyAcceptance:
+      type: object
+      properties:
+        id:
+          type: string
+        kind:
+          $ref: '#/components/schemas/LegalDocumentKind'
+        version:
+          type: string
+        checksum:
+          type: string
+        context:
+          type: string
+          enum: [account_creation, checkout, operator_submission]
+        subjectType:
+          type: string
+          enum: [user, operator, guest_contact]
+        userId:
+          type: string
+          nullable: true
+        operatorId:
+          type: string
+          nullable: true
+        acceptedAt:
+          type: string
+          format: date-time
+        source:
+          type: string
+          enum: [web, mobile, api, admin, system]
+
+    PolicyAcceptanceResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          example: success
+        acceptance:
+          $ref: '#/components/schemas/PolicyAcceptance'
+
+    PlatformSettings:
+      type: object
+      properties:
+        id:
+          type: string
+        legalName:
+          type: string
+        tradingName:
+          type: string
+        website:
+          type: string
+        supportWhatsApp:
+          type: string
+        supportEmail:
+          type: string
+        dpoContact:
+          type: object
+          properties:
+            name:
+              type: string
+              nullable: true
+            email:
+              type: string
+            phone:
+              type: string
+              nullable: true
+        businessHours:
+          type: object
+          properties:
+            timezone:
+              type: string
+              enum: [Africa/Harare]
+            schedule:
+              type: array
+              items:
+                type: object
+                properties:
+                  dayOfWeek:
+                    type: integer
+                    minimum: 1
+                    maximum: 7
+                  open:
+                    type: string
+                    example: '08:00'
+                  close:
+                    type: string
+                    example: '17:00'
+        authorisedSignatory:
+          type: object
+          properties:
+            name:
+              type: string
+            title:
+              type: string
+        updatedBy:
+          type: string
+          nullable: true
+
+    PlatformSettingsUpdateRequest:
+      type: object
+      required:
+        - legalName
+        - tradingName
+        - website
+        - supportWhatsApp
+        - supportEmail
+        - dpoContact
+        - businessHours
+        - authorisedSignatory
+      properties:
+        legalName:
+          type: string
+          maxLength: 200
+        tradingName:
+          type: string
+          maxLength: 200
+        website:
+          type: string
+          format: uri
+        supportWhatsApp:
+          type: string
+          pattern: '^\+[1-9]\d{7,14}$'
+        supportEmail:
+          type: string
+          format: email
+        dpoContact:
+          type: object
+          required: [email]
+          properties:
+            name:
+              type: string
+              nullable: true
+            email:
+              type: string
+              format: email
+            phone:
+              type: string
+              nullable: true
+        businessHours:
+          type: object
+          required: [schedule]
+          properties:
+            timezone:
+              type: string
+              enum: [Africa/Harare]
+            schedule:
+              type: array
+              minItems: 1
+              maxItems: 7
+              items:
+                type: object
+                required: [dayOfWeek, open, close]
+                properties:
+                  dayOfWeek:
+                    type: integer
+                    minimum: 1
+                    maximum: 7
+                  open:
+                    type: string
+                    example: '08:00'
+                  close:
+                    type: string
+                    example: '17:00'
+        authorisedSignatory:
+          type: object
+          required: [name, title]
+          properties:
+            name:
+              type: string
+            title:
+              type: string
+
+    PlatformSettingsResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          example: success
+        settings:
+          allOf:
+            - $ref: '#/components/schemas/PlatformSettings'
+          nullable: true
